@@ -13,7 +13,7 @@ Name hiding also uses neutral labels in suggested filenames for For You source e
 
 Before taking a screenshot, check the whole screen and cover or crop anything you do not want to share.
 
-![Diagram for Hide labels in screenshots](../diagrams/guide-flows/sharing/hide-labels-in-screenshots.svg)
+<p align="center"><a href="../diagrams/guide-flows/sharing/hide-labels-in-screenshots.svg"><img src="../diagrams/guide-flows/sharing/hide-labels-in-screenshots.svg" width="277" alt="Diagram for Hide labels in screenshots"></a></p>
 
 ## Share a recommendation list
 
@@ -34,7 +34,7 @@ If the review offers several extensions for a missing source, compare the store 
 
 An extension export contains the selected installed extension package, or an archive of selected packages. It is not a backup of your library, ratings, reading history, or tracker accounts. Share only extensions you trust and have permission to distribute.
 
-![Diagram for Share a recommendation list](../diagrams/guide-flows/sharing/share-a-recommendation-list.svg)
+<p align="center"><a href="../diagrams/guide-flows/sharing/share-a-recommendation-list.svg"><img src="../diagrams/guide-flows/sharing/share-a-recommendation-list.svg" width="262" alt="Diagram for Share a recommendation list"></a></p>
 
 ## If an export fails
 
@@ -49,7 +49,7 @@ If the app cannot confirm whether the export finished, it leaves the file as it 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="If an export fails — Only the unfinished file is affected by this choice"></p>
 <p align="center"><em>v0.9.3 development build · Sample prompt offering Keep or Remove for the identified export file.</em></p>
 
-![Diagram for If an export fails](../diagrams/guide-flows/sharing/if-an-export-fails.svg)
+<p align="center"><a href="../diagrams/guide-flows/sharing/if-an-export-fails.svg"><img src="../diagrams/guide-flows/sharing/if-an-export-fails.svg" width="478" alt="Diagram for If an export fails"></a></p>
 
 ## Check before sending
 
@@ -67,4 +67,4 @@ Name hiding is a screenshot aid, not a privacy guarantee. Check each image or fi
 <p align="center"><img src="../visual-guide/browse-evaluation-mode.png" width="280" alt="Browse with neutral source labels such as Source A and Source B"></p>
 <p align="center"><em>v0.8.20-fix5 · Browse with neutral source labels. Check the rest of the screen before sending it.</em></p>
 
-![Diagram for Check before sending](../diagrams/guide-flows/sharing/check-before-sending.svg)
+<p align="center"><a href="../diagrams/guide-flows/sharing/check-before-sending.svg"><img src="../diagrams/guide-flows/sharing/check-before-sending.svg" width="300" alt="Diagram for Check before sending"></a></p>

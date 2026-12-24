@@ -13,7 +13,7 @@ Queued chapters show the manga cover when it’s available. You can also open th
 
 Drag a chapter or source to reorder it. Use a source’s menu to retry its failed chapters or cancel its queued chapters. Swipe a chapter to bring up a cancellation prompt. Finished downloads stay on your device.
 
-![Diagram for Open the download queue from History](../diagrams/guide-flows/downloads/open-the-download-queue-from-history.svg)
+<p align="center"><a href="../diagrams/guide-flows/downloads/open-the-download-queue-from-history.svg"><img src="../diagrams/guide-flows/downloads/open-the-download-queue-from-history.svg" width="384" alt="Diagram for Open the download queue from History"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/more.png" width="300" alt="Open the download queue from More — The same queue is available in More, with the number of chapters left"></p>
 <p align="center"><em>v0.9.3 development build · The same queue is available in More, with the number of chapters left.</em></p>
@@ -28,7 +28,7 @@ Some series list the same chapter several times, once for each scanlator (the gr
 
 Turn **Settings > Downloads > Download one copy of each chapter** off to let eligible copies from multiple scanlators enter the queue. The switch applies to **Download next** and **Download unread**. Bookmark downloads, explicit chapter selections, and bulk downloads for merged Library entries use their own rules.
 
-![Diagram for One copy of each chapter](../diagrams/guide-flows/downloads/one-copy-of-each-chapter.svg)
+<p align="center"><a href="../diagrams/guide-flows/downloads/one-copy-of-each-chapter.svg"><img src="../diagrams/guide-flows/downloads/one-copy-of-each-chapter.svg" width="433" alt="Diagram for One copy of each chapter"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/downloads.png" width="280" alt="One copy of each chapter — Turn on Download one copy of each chapter to avoid duplicate translations"></p>
 <p align="center"><em>v0.9.3 development build · Turn on Download one copy of each chapter to avoid duplicate translations.</em></p>
@@ -37,7 +37,7 @@ Turn **Settings > Downloads > Download one copy of each chapter** off to let eli
 
 In **Settings > Downloads > Download ahead**, choose how many unread chapters to queue with **Auto download while reading**. The check starts once you pass about a quarter of a downloaded chapter, and requires the next chapter to be downloaded too.
 
-![Diagram for Download ahead](../diagrams/guide-flows/downloads/download-ahead.svg)
+<p align="center"><a href="../diagrams/guide-flows/downloads/download-ahead.svg"><img src="../diagrams/guide-flows/downloads/download-ahead.svg" width="374" alt="Diagram for Download ahead"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/download-ahead.png" width="280" alt="Download ahead — Choose how many unread chapters to save ahead"></p>
 <p align="center"><em>v0.9.3 development build · Choose how many unread chapters to save ahead.</em></p>
@@ -46,7 +46,7 @@ In **Settings > Downloads > Download ahead**, choose how many unread chapters to
 
 Choose an amount in **Auto download while reading**, then turn on **Preload while reading online**. After you read past about a quarter of a chapter in a library title, the app can save upcoming chapters if there is a next chapter. The app queues its temporary downloads for removal once read, subject to your download protections. Downloads you start yourself follow the usual delete settings.
 
-![Diagram for Preload while reading online](../diagrams/guide-flows/downloads/preload-while-reading-online.svg)
+<p align="center"><a href="../diagrams/guide-flows/downloads/preload-while-reading-online.svg"><img src="../diagrams/guide-flows/downloads/preload-while-reading-online.svg" width="300" alt="Diagram for Preload while reading online"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.1/preload-while-reading.png" width="280" alt="Preload while reading online — Preload upcoming chapters while reading online"></p>
 <p align="center"><em>v0.9.1 · Preload upcoming chapters while reading online.</em></p>
@@ -55,7 +55,7 @@ Choose an amount in **Auto download while reading**, then turn on **Preload whil
 
 **Settings > Downloads > How often to check for downloaded chapters** controls when the app can rescan chapter files on this device. When the interval has elapsed, the app can check the files the next time it needs to update the download list. Choose **Manual** to skip interval-based scans. If you moved files yourself and the download badges still look wrong, use **Settings > Advanced > Reindex downloads** to rescan now.
 
-![Diagram for Recheck downloaded chapters](../diagrams/guide-flows/downloads/recheck-downloaded-chapters.svg)
+<p align="center"><a href="../diagrams/guide-flows/downloads/recheck-downloaded-chapters.svg"><img src="../diagrams/guide-flows/downloads/recheck-downloaded-chapters.svg" width="480" alt="Diagram for Recheck downloaded chapters"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/download-interval.png" width="280" alt="Recheck downloaded chapters — Choose when to check for files added or removed outside the app"></p>
 <p align="center"><em>v0.9.3 development build · Choose when to check for files added or removed outside the app.</em></p>
@@ -76,7 +76,7 @@ If some chapters cannot enter the queue, the dialog keeps your choices and shows
 
 After **Use only**, **From one scanlator…** is still offered, and the dialog says which scanlator the manga shows. Choose another scanlator to switch, or untick the box and choose **Show all scanlators** to show every scanlator again.
 
-![Diagram for Download from one scanlator](../diagrams/guide-flows/downloads/download-from-one-scanlator.svg)
+<p align="center"><a href="../diagrams/guide-flows/downloads/download-from-one-scanlator.svg"><img src="../diagrams/guide-flows/downloads/download-from-one-scanlator.svg" width="480" alt="Diagram for Download from one scanlator"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/choose-scanlator.png" width="280" alt="Download from one scanlator — Choose a team and check how many chapters will download"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Choose a team and check how many chapters will download.</em></p>
@@ -93,7 +93,7 @@ Pages are saved in the app's own storage while a chapter downloads, and the fini
 
 If Android stops the app during the final copy, a temporary file or folder can remain in your download folder and take up space.
 
-![Diagram for When a download fails](../diagrams/guide-flows/downloads/when-a-download-fails.svg)
+<p align="center"><a href="../diagrams/guide-flows/downloads/when-a-download-fails.svg"><img src="../diagrams/guide-flows/downloads/when-a-download-fails.svg" width="480" alt="Diagram for When a download fails"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-top.png" width="280" alt="Data and storage shows Storage location near the top."></p>
 <p align="center"><em>v0.9.3 development build · Use Storage location to reselect a folder the app can no longer open.</em></p>
@@ -104,18 +104,18 @@ When two sources use the same folder name, Komikku FC saves new downloads separa
 
 On a manga's chapter list, turning on the **Downloaded** filter also checks its older shared folders. Matching chapters appear as the check finishes. If two sources could own the same file, the chapter stays hidden from this view and the file stays on disk.
 
-![Diagram for Sources that share a download folder](../diagrams/guide-flows/downloads/sources-that-share-a-download-folder.svg)
+<p align="center"><a href="../diagrams/guide-flows/downloads/sources-that-share-a-download-folder.svg"><img src="../diagrams/guide-flows/downloads/sources-that-share-a-download-folder.svg" width="431" alt="Diagram for Sources that share a download folder"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-top.png" width="280" alt="Sources that share a download folder — Check the storage location before moving any download folders"></p>
 <p align="center"><em>v0.9.3 development build · Check the storage location before moving any download folders.</em></p>
 
 ## Removing chapters after reading
 
-**Settings > Downloads > Delete downloads after reading** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished when you leave the reader. **Second to last read chapter** removes the chapter before it. **Excluded categories** keeps downloads in the categories you choose. Turn off **Allow deleting bookmarked chapters** to keep bookmarks downloaded. **Delete downloads when you mark chapters as read** is a separate switch. It removes a downloaded chapter when you mark it read yourself, for example from the chapter list.
+**Settings > Downloads > Delete downloads after reading** chooses which chapter is removed when you finish one. **Last read chapter** removes the chapter you just finished once you move on to the next chapter or leave the reader. If the file is still in use, the app queues it for another attempt. **Second to last read chapter** removes the chapter before it. **Excluded categories** keeps downloads in the categories you choose. Turn off **Allow deleting bookmarked chapters** to keep bookmarks downloaded. **Delete downloads when you mark chapters as read** is a separate switch. It removes a downloaded chapter when you mark it read yourself, for example from the chapter list.
 
 To delete older downloads for one manga, hold a chapter, tap the **Select read** icon at the top, then tap **Delete**. Use the **Select unread** icon to select unread chapters for download. Both actions follow the chapter filters.
 
-![Diagram for Removing chapters after reading](../diagrams/guide-flows/downloads/removing-chapters-after-reading.svg)
+<p align="center"><a href="../diagrams/guide-flows/downloads/removing-chapters-after-reading.svg"><img src="../diagrams/guide-flows/downloads/removing-chapters-after-reading.svg" width="480" alt="Diagram for Removing chapters after reading"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/delete-after-reading.png" width="280" alt="Removing chapters after reading — Choose when to delete read chapters and which chapters to protect"></p>
 <p align="center"><em>v0.9.3 development build · Choose when to delete read chapters and which chapters to protect.</em></p>
@@ -132,7 +132,7 @@ Go to **Settings > Data and storage > Storage cleanup**. Choose what to remove.
 
 Clearing either cache asks for confirmation. Your downloaded chapters stay on the device.
 
-![Diagram for Free up space](../diagrams/guide-flows/downloads/free-up-space.svg)
+<p align="center"><a href="../diagrams/guide-flows/downloads/free-up-space.svg"><img src="../diagrams/guide-flows/downloads/free-up-space.svg" width="480" alt="Diagram for Free up space"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3/storage-cleanup.png" width="300" alt="Data and storage settings with separate options for downloads, chapter pages and previews"></p>
 <p align="center"><em>v0.9.3 · Choose the files you want to remove in Storage cleanup.</em></p>

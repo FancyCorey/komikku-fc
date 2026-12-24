@@ -12,7 +12,7 @@ Komikku FC builds on Komikku's library, reader, downloads, tracking, backups, an
 
 Komikku FC does not add a separate recommendation account or server. Local tools can use saved data, but online searches still need a working source and connection.
 
-![Diagram for What the app uses](diagrams/guide-flows/how-kmk-works/what-the-app-uses.svg)
+<p align="center"><a href="diagrams/guide-flows/how-kmk-works/what-the-app-uses.svg"><img src="diagrams/guide-flows/how-kmk-works/what-the-app-uses.svg" width="267" alt="Diagram for What the app uses"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="What the app uses — Select a source to browse its manga"></p>
 <p align="center"><em>v0.9.3 development build · Select a source to browse its manga.</em></p>
@@ -21,7 +21,7 @@ Komikku FC does not add a separate recommendation account or server. Local tools
 
 For You can show saved results when you return to the page. Refreshing asks sources for new results, using your preferences, recent reading, and previously shown manga.
 
-![Refresh For You using saved preferences and recent reading, search sources, filter results, then remember what was shown.](diagrams/how-kmk-works/recommendations.svg)
+<p align="center"><a href="diagrams/how-kmk-works/recommendations.svg"><img src="diagrams/how-kmk-works/recommendations.svg" width="230" alt="Refresh For You using saved preferences and recent reading, search sources, filter results, then remember what was shown."></a></p>
 
 The app favors matches to your taste when enough are available. New releases can add variety, but still pass through your filters. A title with an unknown chapter count may appear even when you set a minimum. Each row also has a result limit, so passing the filters does not guarantee a place.
 
@@ -34,7 +34,7 @@ The app favors matches to your taste when enough are available. New releases can
 
 Choose **Love**, **Like**, **Dislike**, or **Not interested**. You can choose another rating or clear it later. Each rating has a marker and collection.
 
-![Choose a rating, save it, then change or clear it later.](diagrams/how-kmk-works/ratings.svg)
+<p align="center"><a href="diagrams/how-kmk-works/ratings.svg"><img src="diagrams/how-kmk-works/ratings.svg" width="271" alt="Choose a rating, save it, then change or clear it later."></a></p>
 
 Some successful changes offer **Undo** in **Action History**. Undo can restore the previous value if the current value still matches. It cannot undo every action, and it does not replace a backup. See [Ratings](feature-guides/ratings.md).
 
@@ -47,7 +47,7 @@ The reading schedule is optional and off by default. The reader checks it when o
 
 After you finish the latest available chapter, the app can offer a rating when you leave the reader. This needs **Ask for a rating after finishing**, an unrated manga, and a normal reader session without an active alternate-source session. No offer appears if the schedule blocks the session at completion.
 
-![After finishing the latest chapter, an eligible session can offer a rating on exit. Saving the rating may lead to an optional other-version search.](diagrams/how-kmk-works/completion.svg)
+<p align="center"><a href="diagrams/how-kmk-works/completion.svg"><img src="diagrams/how-kmk-works/completion.svg" width="300" alt="After finishing the latest chapter, an eligible session can offer a rating on exit. Saving the rating may lead to an optional other-version search."></a></p>
 
 **Ask about other sources** controls the separate follow-up after a rating. Cancelling that search offer keeps the rating you already saved. See [Reading](feature-guides/reading.md).
 
@@ -62,7 +62,7 @@ Local tracking applies saved progress when a manga opens or refreshes. To join a
 
 When a participating version opens or refreshes, an available confirmed chapter match takes priority. Otherwise the app uses the highest chapter number available at or below the saved progress.
 
-![Use the confirmed chapter match if available. Otherwise mark chapters through the highest available number at or below saved progress.](diagrams/local-tracking/chapter-match.svg)
+<p align="center"><a href="diagrams/local-tracking/chapter-match.svg"><img src="diagrams/local-tracking/chapter-match.svg" width="472" alt="Use the confirmed chapter match if available. Otherwise mark chapters through the highest available number at or below saved progress."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/tracking-middle.png" width="280" alt="Tracking settings for sharing progress between versions"></p>
 <p align="center"><em>v0.9.3 development build · Review sharing options in Settings &gt; Tracking.</em></p>
@@ -73,7 +73,7 @@ One source failing does not necessarily erase useful results from another. Some 
 
 Cancelling stops pending work where supported. It does not reverse an extension already installed, a file already exported, or an update already sent to an external tracker. Check the result before retrying or assuming nothing changed.
 
-![A source check failure can leave other checks running. Finished results can remain available when you stop or cancel.](diagrams/source-evaluation/failure-handling.svg)
+<p align="center"><a href="diagrams/source-evaluation/failure-handling.svg"><img src="diagrams/source-evaluation/failure-handling.svg" width="396" alt="A source check failure can leave other checks running. Finished results can remain available when you stop or cancel."></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.24/for-you-failed-source.png" width="280" alt="For You shows an extension error and retry controls for failed source rows"></p>
 <p align="center"><em>v0.8.24 · Use Try again on a failed source row or Retry on the failure card.</em></p>
@@ -86,7 +86,7 @@ Cancelling stops pending work where supported. It does not reverse an extension 
 
 See [Privacy and data](privacy-and-data.md) and [Backups](feature-guides/backups.md).
 
-![Diagram for Privacy and backups](diagrams/guide-flows/how-kmk-works/privacy-and-backups.svg)
+<p align="center"><a href="diagrams/guide-flows/how-kmk-works/privacy-and-backups.svg"><img src="diagrams/guide-flows/how-kmk-works/privacy-and-backups.svg" width="264" alt="Diagram for Privacy and backups"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3/backup-options.png" width="280" alt="Privacy and backups — Check which details your file will contain"></p>
 <p align="center"><em>v0.9.3 · Check which details your file will contain.</em></p>

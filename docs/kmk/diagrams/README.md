@@ -14,3 +14,5 @@ The guides show diagrams as SVG images. The editable Mermaid source (`.mmd`) sit
 3. Check the labels and arrow directions at desktop and phone widths. Keep the source and SVG together when you update the guide.
 
 Use short labels and line breaks to keep diagrams readable at phone widths. Keep the white image background so the labels stay readable in light and dark themes.
+
+Embed each SVG with an explicit width and descriptive alt text. Keep the diagram within its original width and aim for at most 480 pixels wide and 480 pixels tall. Link to the full image so readers can enlarge detailed labels.

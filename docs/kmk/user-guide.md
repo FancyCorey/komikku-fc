@@ -20,7 +20,7 @@ At the end of setup, tap **Finish and show me how** to open **How to get manga**
 
 You supply your own extension store or read files from **Local**. See [Managing extensions](feature-guides/extensions.md) for installation and trust.
 
-![Diagram for Get manga](diagrams/guide-flows/user-guide/get-manga.svg)
+<p align="center"><a href="diagrams/guide-flows/user-guide/get-manga.svg"><img src="diagrams/guide-flows/user-guide/get-manga.svg" width="275" alt="Diagram for Get manga"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/setup-entry.png" width="280" alt="Get manga — Open the setup guide for adding a source"></p>
 <p align="center"><em>v0.9.3 development build · Open the setup guide for adding a source.</em></p>
@@ -33,7 +33,7 @@ You supply your own extension store or read files from **Local**. See [Managing 
 4. Select a manga card to open its details, or select the arrow at the end of a row to see more results from that source.
 5. Use refresh after changing ratings, filters, source order, or discovery settings.
 
-![A For You refresh uses saved choices and recent reading, searches sources, filters results, and remembers what appeared.](diagrams/how-kmk-works/recommendations.svg)
+<p align="center"><a href="diagrams/how-kmk-works/recommendations.svg"><img src="diagrams/how-kmk-works/recommendations.svg" width="230" alt="A For You refresh uses saved choices and recent reading, searches sources, filters results, and remembers what appeared."></a></p>
 
 <p align="center"><img src="visual-guide/for-you-evaluation-mode.png" width="260" alt="For You with personalized manga rows, matching tags, and hidden source names"></p>
 
@@ -61,7 +61,7 @@ Use **Focus** at the top of For You to narrow the page to a few tags for now: ta
 3. Tap **Rate** and choose Love, Like, Dislike, or Not interested. Tap **Track locally** to track the selection. With one card selected, you can also open the manga or compare versions.
 4. Read the completion message before leaving selection mode. Supported local changes also appear in Action History.
 
-![Diagram for Top Picks and bulk actions](diagrams/guide-flows/user-guide/top-picks-and-bulk-actions.svg)
+<p align="center"><a href="diagrams/guide-flows/user-guide/top-picks-and-bulk-actions.svg"><img src="diagrams/guide-flows/user-guide/top-picks-and-bulk-actions.svg" width="278" alt="Diagram for Top Picks and bulk actions"></a></p>
 
 <p align="center"><img src="visual-guide/top-picks-preference-actions.png" width="280" alt="Top Picks and bulk actions — Choose an action for the selected recommendations"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Choose an action for the selected recommendations.</em></p>
@@ -75,7 +75,7 @@ Use **Focus** at the top of For You to narrow the page to a few tags for now: ta
 
 Opening a bundle never adds manga automatically. Invalid structure and unresolved sources remain visible instead of being guessed.
 
-![Diagram for Recommendation bundles](diagrams/guide-flows/user-guide/recommendation-bundles.svg)
+<p align="center"><a href="diagrams/guide-flows/user-guide/recommendation-bundles.svg"><img src="diagrams/guide-flows/user-guide/recommendation-bundles.svg" width="257" alt="Diagram for Recommendation bundles"></a></p>
 
 <p align="center"><img src="visual-guide/recommendation-bundle-export.png" width="280" alt="Recommendation bundles — Open the export menu in For You"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Open the export menu in For You.</em></p>
@@ -87,7 +87,7 @@ Opening a bundle never adds manga automatically. Invalid structure and unresolve
 3. Review the progressive source rows. A row can time out or fail without removing results from another source.
 4. Open a source row to continue beyond its configured initial preview.
 
-![Diagram for Group recommendations](diagrams/guide-flows/user-guide/group-recommendations.svg)
+<p align="center"><a href="diagrams/guide-flows/user-guide/group-recommendations.svg"><img src="diagrams/guide-flows/user-guide/group-recommendations.svg" width="274" alt="Diagram for Group recommendations"></a></p>
 
 <p align="center"><img src="visual-guide/group-recommendations.png" width="280" alt="Group recommendations — Compare recommendations for the group"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Compare recommendations for the group.</em></p>
@@ -101,7 +101,7 @@ Opening a bundle never adds manga automatically. Invalid structure and unresolve
 
 On a wider screen, the list of entries stays beside the page you opened.
 
-![Open For You settings, choose a feature, and open its settings page.](diagrams/recommendation-settings/navigation.svg)
+<p align="center"><a href="diagrams/recommendation-settings/navigation.svg"><img src="diagrams/recommendation-settings/navigation.svg" width="259" alt="Open For You settings, choose a feature, and open its settings page."></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.24/recommendation-settings.png" width="260" alt="Recommendation Settings first page with one entry per feature"></p>
 
@@ -142,12 +142,14 @@ Open **History** and tap the clock to [undo supported changes](feature-guides/re
 
 Action History keeps a limited record in memory, not a permanent backup. Undo is available only while its entry remains, and can refuse to overwrite a newer choice.
 
-![Save a preference for a manga and revisit it to change or clear the rating.](diagrams/how-kmk-works/ratings.svg)
+<p align="center"><a href="diagrams/how-kmk-works/ratings.svg"><img src="diagrams/how-kmk-works/ratings.svg" width="271" alt="Save a preference for a manga and revisit it to change or clear the rating."></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.24/manga-page.png" width="280" alt="Manga preferences — Look for the current rating below the cover"></p>
 <p align="center"><em>v0.8.24 · Look for the current rating below the cover.</em></p>
 
 ## Local tracking
+
+To keep progress on your device, follow the steps below. To share it with [MangaBaka or Comick](feature-guides/local-tracking.md#sign-in-to-mangabaka-or-comick), sign in under **Settings > Tracking** and link the manga.
 
 1. Open a manga, then tap **Tracking** or the tracker count below its title.
 2. Under **Your progress**, select the status, chapter, score, or date to change it. The chapter picker supports scrolling and direct entry, including zero and decimal chapter numbers.
@@ -158,7 +160,7 @@ To add this manga to a group you already have, choose **Track on other sources**
 
 For example, progress at chapter 15 can mark available chapters through the matching point read on another participating version. A confirmed chapter match takes priority; otherwise the app uses the highest available number at or below 15. This does not download pages, make later chapters unread, or send an outside tracker update. If you mark an earlier chapter unread but leave saved progress farther ahead, loading or refreshing can mark it read again. See [Local tracking](feature-guides/local-tracking.md) for matching limits and separate external-tracker settings.
 
-![Open or refresh a version that shares progress. Use the confirmed chapter match when available, or the highest available number at or below saved progress.](diagrams/local-tracking/chapter-match.svg)
+<p align="center"><a href="diagrams/local-tracking/chapter-match.svg"><img src="diagrams/local-tracking/chapter-match.svg" width="472" alt="Open or refresh a version that shares progress. Use the confirmed chapter match when available, or the highest available number at or below saved progress."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/local-progress.png" width="280" alt="Local tracking — Open Your progress to update the chapter or reading status"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Open Your progress to update the chapter or reading status.</em></p>
@@ -171,7 +173,7 @@ Komikku samples manga from extensions you haven’t installed yet. To check For 
 2. For one batch, choose a size under **Sources to check at once** and tap **Check N sources**. For all remaining eligible sources, use **Run all eligible sources** when available. See [Start a check](feature-guides/source-evaluation.md#before-starting-a-check) for filters, installer setup, and cleanup.
 3. Review the results and any cleanup warnings. After a single batch, use **Continue next batch** if more sources are waiting.
 
-![Check one batch or run all eligible sources. After a single batch, continue if sources remain.](diagrams/source-evaluation/overview.svg)
+<p align="center"><a href="diagrams/source-evaluation/overview.svg"><img src="diagrams/source-evaluation/overview.svg" width="314" alt="Check one batch or run all eligible sources. After a single batch, continue if sources remain."></a></p>
 
 In **Find new sources**, use **Refresh suggestions** to recheck eligible saved results. To schedule For You search checks on installed sources with eligible saved evaluations, use **Settings > Recommendations > Automatic checks**.
 
@@ -185,7 +187,7 @@ Source evaluation samples how well a source fits your preferences and separately
 
 See [Sources to try and source priority](feature-guides/sources.md) for suggestion, filtering, and installation handoff states.
 
-![Diagram for Sources to try](diagrams/guide-flows/user-guide/sources-to-try.svg)
+<p align="center"><a href="diagrams/guide-flows/user-guide/sources-to-try.svg"><img src="diagrams/guide-flows/user-guide/sources-to-try.svg" width="275" alt="Diagram for Sources to try"></a></p>
 
 <p align="center"><img src="visual-guide/sources-to-try-evaluation-mode.png" width="260" alt="Sources to try with ranked suggestions and hidden source names"></p>
 
@@ -221,7 +223,7 @@ See [Finding and comparing manga versions](feature-guides/versions.md) for searc
 
 Viewing the comparison leaves your library entry in place. Select another version and confirm **Copy** or **Migrate** to apply the chosen steps. The confirmed link is saved before those steps run.
 
-![After you confirm Copy or Migrate, Komikku FC saves the link and applies the selected steps. If a step fails, review the result before retrying.](diagrams/versions/migration-result.svg)
+<p align="center"><a href="diagrams/versions/migration-result.svg"><img src="diagrams/versions/migration-result.svg" width="427" alt="After you confirm Copy or Migrate, Komikku FC saves the link and applies the selected steps. If a step fails, review the result before retrying."></a></p>
 
 If you cancel a search, or one source fails, versions you already accepted remain selected. Migration shows which steps succeeded and which failed. It does not claim to reverse changes that already finished or happened outside the app.
 
@@ -229,7 +231,7 @@ If you cancel a search, or one source fails, versions you already accepted remai
 
 See [Reading schedule, completion, and chapter navigation](feature-guides/reading.md) for schedule checks, completion prompts, linked-version ratings, and Jump to last read.
 
-![When a series uses a reader preset, it applies before the first page. Closing the reader restores your usual settings.](diagrams/reading/reader-preset.svg)
+<p align="center"><a href="diagrams/reading/reader-preset.svg"><img src="diagrams/reading/reader-preset.svg" width="335" alt="When a series uses a reader preset, it applies before the first page. Closing the reader restores your usual settings."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/reader-layout.png" width="280" alt="Reader controls — Choose how the reader displays pages"></p>
 <p align="center"><em>v0.9.3 development build · Choose how the reader displays pages.</em></p>
@@ -240,7 +242,7 @@ Open the reader's alternate-source chooser and select another source offering th
 
 While that reading pair is active, **Choose another source** lets you choose a chapter from the other source in either direction. Returning to the source you started from does not end the pair. If the pair is unavailable after the session ends, open the alternate-source chooser again. Switching does not add manga to your library or bypass reading-time restrictions. See [Switch between sources](feature-guides/reading.md#switch-between-sources) for the complete steps.
 
-![Diagram for Switch between sources](diagrams/guide-flows/user-guide/switch-between-sources.svg)
+<p align="center"><a href="diagrams/guide-flows/user-guide/switch-between-sources.svg"><img src="diagrams/guide-flows/user-guide/switch-between-sources.svg" width="267" alt="Diagram for Switch between sources"></a></p>
 
 <p align="center"><img src="visual-guide/reading-schedule.png" width="260" alt="Reading schedule with recurring time windows"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Choose recurring reading windows.</em></p>
@@ -256,7 +258,7 @@ While that reading pair is active, **Choose another source** lets you choose a c
 
 The action is unavailable when no valid read position exists.
 
-![Diagram for Jump to last read](diagrams/guide-flows/user-guide/jump-to-last-read.svg)
+<p align="center"><a href="diagrams/guide-flows/user-guide/jump-to-last-read.svg"><img src="diagrams/guide-flows/user-guide/jump-to-last-read.svg" width="252" alt="Diagram for Jump to last read"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/jump-to-last-read.png" width="300" alt="Jump to last read — Tap the clock with the arrow beside Filter"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Tap the clock with the arrow beside Filter.</em></p>
@@ -271,7 +273,7 @@ In v0.8.25 the reader's schedule dialog also has an **Enable reading schedule** 
 
 The schedule is off by default. If you open the reader during a restricted time, reading is blocked immediately. If the restriction begins while you are reading, the visible grace message explains whether you may finish the current chapter. Switching chapters cannot bypass the restriction.
 
-![Diagram for Reading schedule](diagrams/guide-flows/user-guide/reading-schedule.svg)
+<p align="center"><a href="diagrams/guide-flows/user-guide/reading-schedule.svg"><img src="diagrams/guide-flows/user-guide/reading-schedule.svg" width="395" alt="Diagram for Reading schedule"></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="280" alt="Reading schedule — Add a time window for reading"></p>
 <p align="center"><em>v0.8.25 development build · Add a time window for reading.</em></p>
@@ -280,7 +282,7 @@ The schedule is off by default. If you open the reader during a restricted time,
 
 Enable **Ask for a rating after finishing** under **Settings > Recommendations > Groups and ratings** for an offer when you leave after reaching the end of the latest chapter. Already-rated manga do not trigger it; reading that chapter again can still qualify if the manga remains unrated. Choose a rating or skip the prompt. **Ask about other sources** controls the later offer to rate other versions; dismissing that offer keeps the rating you already saved.
 
-![Finish the latest chapter in an eligible session and leave the reader. Save or skip the rating, then choose whether to search other versions if asked.](diagrams/how-kmk-works/completion.svg)
+<p align="center"><a href="diagrams/how-kmk-works/completion.svg"><img src="diagrams/how-kmk-works/completion.svg" width="300" alt="Finish the latest chapter in an eligible session and leave the reader. Save or skip the rating, then choose whether to search other versions if asked."></a></p>
 
 <p align="center"><img src="visual-guide/reader-linked-version-follow-up.png" width="260" alt="Reader follow-up for applying the preference to matching versions"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Earlier follow-up for applying a rating to matching versions.</em></p>
@@ -289,7 +291,7 @@ Enable **Ask for a rating after finishing** under **Settings > Recommendations >
 
 In v0.8.25, **More > About** has two sections. **Komikku FC** has **What's new in Komikku FC** (a few highlights first, then the full notes for each version), What's coming, the Komikku FC privacy notes, licenses and this repository. **Original Komikku** has **What's new in Komikku**, the original project's release notes, fetched from GitHub, Help translate, Komikku's privacy policy (written for the original app), Sponsor, the website, Discord and GitHub. The Sponsor item reads **Sponsor the original developer**.
 
-![Diagram for About and the original Komikku](diagrams/guide-flows/user-guide/about-and-the-original-komikku.svg)
+<p align="center"><a href="diagrams/guide-flows/user-guide/about-and-the-original-komikku.svg"><img src="diagrams/guide-flows/user-guide/about-and-the-original-komikku.svg" width="460" alt="Diagram for About and the original Komikku"></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.25/about-komikku-fc.png" width="260" alt="About page, Komikku FC section"></p>
 <p align="center"><em>v0.8.25 · The Komikku FC section of About.</em></p>
@@ -309,7 +311,7 @@ See [Name hiding and exports](feature-guides/sharing.md) for presentation privac
 
 Name hiding (**Settings > Advanced > Developer tools > Hide source names and related labels**) replaces supported source names and other labels with neutral text. It does not change saved data, actions, source requests, or network behavior. Download queue headings use neutral source labels too. Chapter titles and artwork remain visible. Review the whole screenshot before sharing it.
 
-![Diagram for Name hiding and Action History](diagrams/guide-flows/user-guide/name-hiding-and-action-history.svg)
+<p align="center"><a href="diagrams/guide-flows/user-guide/name-hiding-and-action-history.svg"><img src="diagrams/guide-flows/user-guide/name-hiding-and-action-history.svg" width="480" alt="Diagram for Name hiding and Action History"></a></p>
 
 <p align="center"><img src="visual-guide/browse-evaluation-mode.png" width="260" alt="Browse with source names replaced by name hiding"></p>
 
@@ -328,7 +330,7 @@ Extension, recommendation, and library exports use Android's document picker. Ch
 
 If an export is incomplete, fails, or is cancelled, the app can offer **Keep** or **Remove** for the file it identified. Remove affects only that file; it does not scan other storage. A failed removal leaves the file in place. Cancelling an export does not by itself remove an already-created file.
 
-![Remove targets the identified incomplete file. If removal fails, the file stays in place.](diagrams/safety/remove-file.svg)
+<p align="center"><a href="diagrams/safety/remove-file.svg"><img src="diagrams/safety/remove-file.svg" width="409" alt="Remove targets the identified incomplete file. If removal fails, the file stays in place."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Remove incomplete export file with Keep and Remove buttons"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Keep or remove just the incomplete file.</em></p>
@@ -343,7 +345,7 @@ See [Searching downloaded pages with OCR](feature-guides/ocr.md) for indexing, c
 4. Search the recognized text and select a result to return to its manga, chapter, and page context.
 5. Use the result menu or index controls to clear one chapter, one manga, failed rows, old-version rows, or the entire index.
 
-![Search for words and select a result to open its saved chapter and page. If the page is unavailable, check your downloads before scanning again.](diagrams/ocr/search-result.svg)
+<p align="center"><a href="diagrams/ocr/search-result.svg"><img src="diagrams/ocr/search-result.svg" width="364" alt="Search for words and select a result to open its saved chapter and page. If the page is unavailable, check your downloads before scanning again."></a></p>
 
 Recognition runs on the device. The extracted text stays on the device, is excluded from backup and sync, and can be removed without deleting downloaded pages. It works best with Latin-script text; stylized or non-Latin pages may produce incomplete results.
 
@@ -366,7 +368,7 @@ A partial restore reports what could not be restored instead of calling the enti
 
 OCR text is excluded from backup because it can be regenerated from local downloads. Action History also cannot roll back changes made by outside services or installed packages.
 
-![On restore, Komikku FC can use the saved preferred version when the current choice is missing or older.](diagrams/backups/preferred-version.svg)
+<p align="center"><a href="diagrams/backups/preferred-version.svg"><img src="diagrams/backups/preferred-version.svg" width="366" alt="On restore, Komikku FC can use the saved preferred version when the current choice is missing or older."></a></p>
 
 <p align="center"><img src="visual-guide/backup-and-restore.png" width="260" alt="Data and storage settings with backup, restore, scheduling, and privacy guidance"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Earlier backup and restore settings.</em></p>
@@ -377,7 +379,7 @@ See [Extension management](feature-guides/extensions.md) for isolation, consent,
 
 Choose the ordinary installer under **Settings > Advanced > Extensions > Extension installer**. Available methods depend on your build; private installation is not offered in public builds. Android prompts depend on the method and permissions. Source evaluation has a separate installer choice for its checks. A failing extension does not necessarily affect unrelated sources, but a source failure is not a guarantee that every crash will be contained. Extension export uses Android's document picker and acts only on extensions you select. Cleanup is limited to the document created by that export.
 
-![Choose an extension action, review its confirmation, and check the outcome.](diagrams/extensions/action-result.svg)
+<p align="center"><a href="diagrams/extensions/action-result.svg"><img src="diagrams/extensions/action-result.svg" width="295" alt="Choose an extension action, review its confirmation, and check the outcome."></a></p>
 
 <p align="center"><img src="visual-guide/extension-export-confirmation.png" width="260" alt="Extension export confirmation explaining the executable package boundary"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Confirm export of an installed extension.</em></p>
@@ -390,7 +392,7 @@ Choose the ordinary installer under **Settings > Advanced > Extensions > Extensi
 - A source-specific error should be retried or reassessed independently; it should not require clearing app data.
 - Backup and restore protect supported local app data, but they are not a substitute for reversing tracker writes, extension installation, or other external effects.
 
-![Diagram for Privacy and troubleshooting](diagrams/guide-flows/user-guide/privacy-and-troubleshooting.svg)
+<p align="center"><a href="diagrams/guide-flows/user-guide/privacy-and-troubleshooting.svg"><img src="diagrams/guide-flows/user-guide/privacy-and-troubleshooting.svg" width="274" alt="Diagram for Privacy and troubleshooting"></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Privacy and troubleshooting — Check which names are hidden before sharing"></p>
 <p align="center"><em>v0.8.24 · Check which names are hidden before sharing.</em></p>

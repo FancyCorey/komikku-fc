@@ -10,7 +10,7 @@ After a link opens, check that the manga and source are the ones you expected.
 
 A source can be unavailable even when its address is correct. [Source evaluation](source-evaluation.md) checks how a source works with the app; it is not a security check of that source.
 
-![Diagram for Opening links](../diagrams/guide-flows/safety/opening-links.svg)
+<p align="center"><a href="../diagrams/guide-flows/safety/opening-links.svg"><img src="../diagrams/guide-flows/safety/opening-links.svg" width="480" alt="Diagram for Opening links"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="Sources tab in Browse showing installed sources"></p>
 <p align="center"><em>v0.9.3 development build · If a link fails, open a known source in Browse and search for the title.</em></p>
@@ -28,7 +28,7 @@ Read the message for the action that failed. A temporary connection problem may 
 
 Cancelling does not necessarily reverse work already completed. For example, an interrupted restore may have restored some items. See [Backups](backups.md) and [Troubleshooting](troubleshooting.md) for the relevant recovery steps.
 
-![Diagram for When an action fails](../diagrams/guide-flows/safety/when-an-action-fails.svg)
+<p align="center"><a href="../diagrams/guide-flows/safety/when-an-action-fails.svg"><img src="../diagrams/guide-flows/safety/when-an-action-fails.svg" width="463" alt="Diagram for When an action fails"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/retry-after-disconnect.png" width="280" alt="After a lost connection, the results of completed checks stay saved."></p>
 <p align="center"><em>v0.9.3 development build · After a lost connection, the results of completed checks stay saved.</em></p>
@@ -37,7 +37,7 @@ Cancelling does not necessarily reverse work already completed. For example, an 
 
 Open **History** and tap the clock at the top to review [Action history](reading.md#action-history). Use **Undo** when it is offered for the change you want to reverse. Not every action is reversible.
 
-![Diagram for Undoing supported changes](../diagrams/guide-flows/safety/undoing-supported-changes.svg)
+<p align="center"><a href="../diagrams/guide-flows/safety/undoing-supported-changes.svg"><img src="../diagrams/guide-flows/safety/undoing-supported-changes.svg" width="442" alt="Diagram for Undoing supported changes"></a></p>
 
 <p align="center"><img src="../visual-guide/action-history-undo.png" width="360" alt="Action history showing Undo beside a rating change"></p>
 <p align="center"><em>v0.8.20-fix5 · Undo is available for this rating change.</em></p>
@@ -61,7 +61,7 @@ A successful export is kept. If an export fails or is interrupted after the app 
 
 Choose **Keep** to leave the incomplete file. If you choose **Remove**, check whether removal succeeds:
 
-<img src="../diagrams/safety/remove-file.svg" width="420" alt="Remove targets only the identified file. Check the result: success removes it; failure leaves it in place.">
+<p align="center"><a href="../diagrams/safety/remove-file.svg"><img src="../diagrams/safety/remove-file.svg" width="420" alt="Remove targets only the identified file. Check the result: success removes it; failure leaves it in place."></a></p>
 
 If the app cannot identify the export or removal fails, open the folder you chose and check the specific file before removing it yourself.
 

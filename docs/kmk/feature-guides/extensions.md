@@ -6,7 +6,7 @@ Extensions connect Komikku FC to manga sources. Install only extensions you trus
 
 Open **Browse > Extensions** to install, update, trust, remove, or export extensions. If the list is empty, tap **How to get manga** for help adding your first extension store. [Suggested sources for you](sources.md) suggests extensions you do not have yet.
 
-![Diagram for Where you find it](../diagrams/guide-flows/extensions/where-you-find-it.svg)
+<p align="center"><a href="../diagrams/guide-flows/extensions/where-you-find-it.svg"><img src="../diagrams/guide-flows/extensions/where-you-find-it.svg" width="480" alt="Diagram for Where you find it"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-extensions.png" width="260" alt="The Extensions tab in Browse shows pending extension updates"></p>
 <p align="center"><em>v0.9.3 development build · Browse > Extensions lists extensions and updates.</em></p>
@@ -36,7 +36,7 @@ Set the installer for source checks under **Settings > Recommendations > Find ne
 - **Export:** save a copy of installed extension files. Check what you are sharing and whether you may distribute it.
 - **Evaluate:** check recommendation fit separately. A successful installation does not prove the source is useful or safe.
 
-![Diagram for Installation and trust](../diagrams/guide-flows/extensions/installation-and-trust.svg)
+<p align="center"><a href="../diagrams/guide-flows/extensions/installation-and-trust.svg"><img src="../diagrams/guide-flows/extensions/installation-and-trust.svg" width="300" alt="Diagram for Installation and trust"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/installer.png" width="280" alt="Installation and trust — Select the installer for extension installs and updates"></p>
 <p align="center"><em>v0.9.3 development build · Select the installer for extension installs and updates.</em></p>
@@ -45,14 +45,14 @@ Set the installer for source checks under **Settings > Recommendations > Find ne
 
 Read its trust or compatibility warning in **Browse > Extensions**. Resolve the warning only if you trust the extension, or choose another one. Repeatedly retrying its manga will not fix an incompatible extension. Other extensions may still work. See [Safety](safety.md) and [Troubleshooting](troubleshooting.md).
 
-![Diagram for If an extension cannot load](../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg)
+<p align="center"><a href="../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg"><img src="../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg" width="480" alt="Diagram for If an extension cannot load"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-extensions.png" width="280" alt="Extension rows in Browse with update and management controls."></p>
 <p align="center"><em>v0.9.3 development build · This is where you can open the affected extension. A warning appears only when there is a compatibility or trust problem.</em></p>
 
 ## Install and remove
 
-<img src="../diagrams/extensions/action-result.svg" width="295" alt="Choose an extension action, respond to any confirmation, then check whether it succeeded, failed or was cancelled.">
+<p align="center"><a href="../diagrams/extensions/action-result.svg"><img src="../diagrams/extensions/action-result.svg" width="295" alt="Choose an extension action, respond to any confirmation, then check whether it succeeded, failed or was cancelled."></a></p>
 
 Do not assume the requested version was installed just because you pressed its button. Check the result after a cancelled or failed install or update. Supported action-history entries are not a backup of extension files or a guarantee that every package action can be undone.
 
@@ -77,7 +77,7 @@ Export copies an already-installed extension file without modifying or re-signin
 
 Development builds can offer **Keep** or **Remove** after a successful export. They identify the export as successful and wait for your choice. Cleanup targets only the file created by this export. A failed removal leaves it in place. See [Sharing](sharing.md) for more about cleanup and cancellation.
 
-![Diagram for Exported-file cleanup](../diagrams/guide-flows/extensions/exported-file-cleanup.svg)
+<p align="center"><a href="../diagrams/guide-flows/extensions/exported-file-cleanup.svg"><img src="../diagrams/guide-flows/extensions/exported-file-cleanup.svg" width="480" alt="Diagram for Exported-file cleanup"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Exported-file cleanup — Keep or remove just the unfinished file"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Keep or remove just the unfinished file.</em></p>
@@ -88,7 +88,7 @@ Development builds can offer **Keep** or **Remove** after a successful export. T
 
 Keep your extension list private unless you intend to share it: names and repositories can identify your reading setup.
 
-![Diagram for Continue to Source evaluation](../diagrams/guide-flows/extensions/continue-to-source-evaluation.svg)
+<p align="center"><a href="../diagrams/guide-flows/extensions/continue-to-source-evaluation.svg"><img src="../diagrams/guide-flows/extensions/continue-to-source-evaluation.svg" width="480" alt="Diagram for Continue to Source evaluation"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/find-new.png" width="280" alt="Continue to Source evaluation — Open Check new sources against your taste to compare extensions"></p>
 <p align="center"><em>v0.9.3 development build · Open Check new sources against your taste to compare extensions.</em></p>

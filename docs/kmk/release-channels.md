@@ -8,7 +8,7 @@ Public Komikku FC uses the package ID `app.komikku.kmk`. Published releases are 
 
 A new public release must keep that package ID and signing identity and use a higher Android `versionCode`. The Komikku FC version shown under **What’s new in Komikku FC** is a separate label. For the Android versioning rules, see [Version your app](https://developer.android.com/studio/publish/versioning).
 
-![Diagram for Public releases](diagrams/guide-flows/release-channels/public-releases.svg)
+<p align="center"><a href="diagrams/guide-flows/release-channels/public-releases.svg"><img src="diagrams/guide-flows/release-channels/public-releases.svg" width="239" alt="Diagram for Public releases"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-fix2/about.png" width="280" alt="Stable About screen with Check for updates and the Komikku FC feature version"></p>
 <p align="center"><em>v0.9.3-fix2 · Open More > About to check for updates and see the feature version.</em></p>
@@ -21,7 +21,7 @@ The push CI and manual development workflows produce debug APKs for testing, not
 
 Keep unpublished development history locally or in a private repository if it must remain private. A branch in a public repository is public. Private release files require authenticated access and cannot serve as this app's anonymous public update feed.
 
-![Diagram for Development builds](diagrams/guide-flows/release-channels/development-builds.svg)
+<p align="center"><a href="diagrams/guide-flows/release-channels/development-builds.svg"><img src="diagrams/guide-flows/release-channels/development-builds.svg" width="467" alt="Diagram for Development builds"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/about.png" width="280" alt="The development app shows Debug under Version and checks for a preview release"></p>
 <p align="center"><em>v0.9.3 development build · Look for Debug under Version.</em></p>
@@ -34,7 +34,7 @@ The workflow checks the tag against the feature version, runs formatting and uni
 
 Before creating the draft, the workflow checks that the remote tag still points to the commit it built. If the tag moved or was deleted during the build, it stops and keeps the signed build artifact in the Actions run for review. It also leaves any existing release or draft alone. If a draft was created but an upload failed, review the signed build record and finish the upload to that draft explicitly.
 
-![Diagram for For release maintainers](diagrams/guide-flows/release-channels/for-release-maintainers.svg)
+<p align="center"><a href="diagrams/guide-flows/release-channels/for-release-maintainers.svg"><img src="diagrams/guide-flows/release-channels/for-release-maintainers.svg" width="271" alt="Diagram for For release maintainers"></a></p>
 
 ### Signing and Google Drive sync
 
@@ -49,7 +49,7 @@ Set these GitHub repository secrets:
 
 Google Drive sync requires Google Play services and an Android OAuth client registered for the application's ID and signing certificate. Use the same Google Cloud project to keep access to existing Drive app data. App updates and local backups work without Google Play services. See [Google Drive sync](feature-guides/backups.md#google-drive-sync) for choosing which data to sync.
 
-![Diagram for Signing and Google Drive sync](diagrams/guide-flows/release-channels/signing-and-google-drive-sync.svg)
+<p align="center"><a href="diagrams/guide-flows/release-channels/signing-and-google-drive-sync.svg"><img src="diagrams/guide-flows/release-channels/signing-and-google-drive-sync.svg" width="480" alt="Diagram for Signing and Google Drive sync"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/storage-cloud.png" width="280" alt="Google Drive appears under Sync in Data and storage"></p>
 <p align="center"><em>v0.9.3 development build · This is where readers connect Google Drive.</em></p>
@@ -68,7 +68,7 @@ Google Drive sync requires Google Play services and an Android OAuth client regi
 
 The workflow can also be started manually for an existing `v*` tag. Use that to rebuild a reviewed tag only after the signing secrets are configured. Do not move a published tag or treat a rebuild as permission to replace published assets.
 
-![Diagram for Release checklist](diagrams/guide-flows/release-channels/release-checklist.svg)
+<p align="center"><a href="diagrams/guide-flows/release-channels/release-checklist.svg"><img src="diagrams/guide-flows/release-channels/release-checklist.svg" width="270" alt="Diagram for Release checklist"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-fix2/about.png" width="280" alt="About shows Check for updates and the Komikku FC feature version"></p>
 <p align="center"><em>v0.9.3-fix2 · After the signed upgrade, check the installed feature version in About.</em></p>

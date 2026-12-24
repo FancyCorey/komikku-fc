@@ -8,7 +8,7 @@ Open **Settings > Data and storage**. Tap **Create backup** to save a copy or **
 
 Automatic backups need a storage location. Choose one under **Storage location** at the top of Data and storage. Until you do, the line under **Automatic backup frequency** says automatic backups are paused and shows when the last one ran.
 
-![Diagram for Where you find it](../diagrams/guide-flows/backups/where-you-find-it.svg)
+<p align="center"><a href="../diagrams/guide-flows/backups/where-you-find-it.svg"><img src="../diagrams/guide-flows/backups/where-you-find-it.svg" width="480" alt="Diagram for Where you find it"></a></p>
 
 <p align="center"><img src="../visual-guide/backup-and-restore.png" width="260" alt="Backup and restore choices"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Backup and restore actions in Data and storage.</em></p>
@@ -34,7 +34,7 @@ The **Preview For You** list stays on this device. After restoring on another de
 
 For a backup of linked reading progress, include **Ratings, tags and manga groups** and **Local tracking**, along with the library and chapter data you want to keep. These are separate choices: saving ratings does not automatically save local tracking. A backup does not undo changes on a tracker website or other outside service.
 
-![Diagram for What Komikku FC adds to a backup](../diagrams/guide-flows/backups/what-komikku-fc-adds-to-a-backup.svg)
+<p align="center"><a href="../diagrams/guide-flows/backups/what-komikku-fc-adds-to-a-backup.svg"><img src="../diagrams/guide-flows/backups/what-komikku-fc-adds-to-a-backup.svg" width="480" alt="Diagram for What Komikku FC adds to a backup"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3/backup-options.png" width="280" alt="What Komikku FC adds to a backup — Include Local tracking to keep progress alongside your library"></p>
 <p align="center"><em>v0.9.3 · Include Local tracking to keep progress alongside your library.</em></p>
@@ -47,7 +47,7 @@ Use a file backup to transfer **Local tracking**, saved For You focus modes, and
 
 With **SyncYomi v1**, let the first device finish its initial sync before starting sync on a second device. Komikku checks again just before creating the first backup, but the server can still accept a competing first upload between that check and the upload.
 
-![Diagram for Choose what to sync](../diagrams/guide-flows/backups/choose-what-to-sync.svg)
+<p align="center"><a href="../diagrams/guide-flows/backups/choose-what-to-sync.svg"><img src="../diagrams/guide-flows/backups/choose-what-to-sync.svg" width="480" alt="Diagram for Choose what to sync"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/sync-options.png" width="280" alt="Choose what to sync — Check which groups of data you want to share between devices"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Check which groups of data you want to share between devices.</em></p>
@@ -63,7 +63,7 @@ With **Local tracking** selected for backup and restore, a file can carry your c
 
 Cancelling stops the remaining work and keeps entries already restored. Check the result notification for errors, then review the affected sections before retrying. You may need to reinstall a source extension or sign in again. A backup can restore only fields it saved.
 
-![Diagram for Restore and check the result](../diagrams/guide-flows/backups/restore-and-check-the-result.svg)
+<p align="center"><a href="../diagrams/guide-flows/backups/restore-and-check-the-result.svg"><img src="../diagrams/guide-flows/backups/restore-and-check-the-result.svg" width="271" alt="Diagram for Restore and check the result"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-top.png" width="280" alt="Restore and check the result — Restore backup sits beside Create backup"></p>
 <p align="center"><em>v0.9.3 development build · Restore backup sits beside Create backup.</em></p>
@@ -72,9 +72,11 @@ Cancelling stops the remaining work and keeps entries already restored. Check th
 
 In **Settings > Data and storage > Sync**, tap **Service**, select **Google Drive**, then tap **Sign in**. Google Drive must be enabled in your build and requires Google Play services. Under **Choose what to sync**, select the parts of your library to keep in Drive. Tap **Sync now** to sync them. On another device, sign in with the same account, choose the data to sync there, and tap **Sync now**.
 
-Drive sync requires Google Play services. You can back up and restore a local file on any supported device. Local backups exclude your Drive account and its authorization.
+If you close Google’s permission screen before finishing, return to **Sign in** and complete the request. If another device changes the Drive file during sync, the app checks the newer version before saving. If the changes keep overlapping, let the other device finish and tap **Sync now** again.
 
-![Diagram for Google Drive sync](../diagrams/guide-flows/backups/google-drive-sync.svg)
+You can back up and restore a local file on any supported device. Local backups exclude your Drive account and its authorization.
+
+<p align="center"><a href="../diagrams/guide-flows/backups/google-drive-sync.svg"><img src="../diagrams/guide-flows/backups/google-drive-sync.svg" width="265" alt="Diagram for Google Drive sync"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-cloud.png" width="280" alt="Google Drive sync — Choose Google Drive under Sync, then sign in"></p>
 <p align="center"><em>v0.9.3 development build · Choose Google Drive under Sync, then sign in.</em></p>
@@ -85,14 +87,14 @@ Keep the backup somewhere you trust. It can reveal your library, ratings, readin
 
 If a manual backup fails after the app has registered its destination, the file may be incomplete. If prompted, choose **Keep** to leave it in place or **Remove** to delete that file. If the app cannot verify the destination after returning from the file picker, it leaves the file in place. Check a kept file before relying on it.
 
-![Diagram for Protect your backup](../diagrams/guide-flows/backups/protect-your-backup.svg)
+<p align="center"><a href="../diagrams/guide-flows/backups/protect-your-backup.svg"><img src="../diagrams/guide-flows/backups/protect-your-backup.svg" width="418" alt="Diagram for Protect your backup"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.1/create-backup.png" width="280" alt="Protect your backup — Review what the file will contain before you save it"></p>
 <p align="center"><em>v0.9.1 · Review what the file will contain before you save it.</em></p>
 
 ## Preferred versions after restoring
 
-![Restore valid saved preferences without replacing a newer or equally recent current choice; if the chosen version is unavailable, show another group member.](../diagrams/backups/preferred-version.svg)
+<p align="center"><a href="../diagrams/backups/preferred-version.svg"><img src="../diagrams/backups/preferred-version.svg" width="366" alt="Restore valid saved preferences without replacing a newer or equally recent current choice; if the chosen version is unavailable, show another group member."></a></p>
 
 **In v0.9.0**, restore checks each version by source and URL. An older backup membership cannot move a version out of a newer group. If the timestamps match, your current membership stays. A saved primary version can be restored only if it belongs to that group after the memberships are restored.
 
@@ -117,7 +119,7 @@ Sign-in details depend on the sensitive-settings option. You may need to sign in
 
 See [Local tracking](local-tracking.md) for shared chapter progress and [Ratings](ratings.md) for linked groups and preferred versions.
 
-![Diagram for What a backup does not save](../diagrams/guide-flows/backups/what-a-backup-does-not-save.svg)
+<p align="center"><a href="../diagrams/guide-flows/backups/what-a-backup-does-not-save.svg"><img src="../diagrams/guide-flows/backups/what-a-backup-does-not-save.svg" width="480" alt="Diagram for What a backup does not save"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-bottom.png" width="280" alt="What a backup does not save — Downloads take up space separately from your backup"></p>
 <p align="center"><em>v0.9.3 development build · Downloads take up space separately from your backup.</em></p>

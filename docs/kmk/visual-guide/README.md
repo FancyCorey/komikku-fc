@@ -14,7 +14,13 @@
 
 ## Komikku FC v0.9.6
 
-[Read the v0.9.6 release notes](../releases/v0.9.6.md)
+[Read the v0.9.6 release notes](../releases/v0.9.6.md) · [Connect a tracker](../feature-guides/local-tracking.md#sign-in-to-mangabaka-or-comick) · [Review cleanup](../feature-guides/troubleshooting.md#free-up-space-without-losing-ratings-or-tracking)
+
+<p align="center"><img src="v0.9.6/tracker-accounts.png" width="420" alt="MangaBaka and Comick appear together under Settings > Tracking. A check mark means you’re signed in."></p>
+<p align="center"><em>v0.9.6 development build · MangaBaka and Comick appear together under Settings > Tracking. A check mark means you’re signed in.</em></p>
+
+<p align="center"><img src="v0.9.6/cleanup.png" width="280" alt="Manga to remove shows how many entries each selected source would lose."></p>
+<p align="center"><em>v0.9.6 development build · Manga to remove shows how many entries each selected source would lose.</em></p>
 
 <p align="center"><img src="v0.9.6/reader-offline.png" width="280" alt="Offline reader with Retry, Try another source and Back buttons"></p>
 <p align="center"><em>v0.9.6 development build · After you reconnect, Retry loads the chapter.</em></p>
@@ -76,7 +82,7 @@ In For You, hold the manga and tap **More > Why this?**. [How For You ranks your
 
 ## Komikku FC v0.9.3-fix1
 
-![Confirmed versions can share one local tracking record.](../diagrams/local-tracking/linked-record.svg)
+<p align="center"><a href="../diagrams/local-tracking/linked-record.svg"><img src="../diagrams/local-tracking/linked-record.svg" width="253" alt="Confirmed versions can share one local tracking record."></a></p>
 
 <p align="center"><img src="v0.9.3-fix1/whats-new.png" width="300" alt="What’s new in v0.9.3-fix1 with highlights for group tracking, MyAnimeList and feature guides"></p>
 <p align="center"><em>v0.9.3-fix1 development build · Tap the version number to expand or collapse its notes.</em></p>
@@ -90,7 +96,7 @@ In For You, hold the manga and tap **More > Why this?**. [How For You ranks your
 
 ### Find a missing chapter
 
-![Two sources can use different numbers for the same chapter.](../diagrams/local-tracking/chapter-match.svg)
+<p align="center"><a href="../diagrams/local-tracking/chapter-match.svg"><img src="../diagrams/local-tracking/chapter-match.svg" width="472" alt="Two sources can use different numbers for the same chapter."></a></p>
 
 <p align="center"><img src="v0.9.3/best-version-comparison-phone.png" width="320" alt="Chapter 24 is missing on Source A and available on Source B. Source C has chapter 23."></p>
 <p align="center"><em>v0.9.3 · Phone layout with sample titles. Tap Read Chapter 24 to start reading, or Compare chapters to check the translation first.</em></p>
@@ -102,7 +108,7 @@ In For You, hold the manga and tap **More > Why this?**. [How For You ranks your
 
 ### Check your tracker links
 
-![Check which versions share the group’s tracking record.](../diagrams/local-tracking/linked-record.svg)
+<p align="center"><a href="../diagrams/local-tracking/linked-record.svg"><img src="../diagrams/local-tracking/linked-record.svg" width="253" alt="Check which versions share the group’s tracking record."></a></p>
 
 <p align="center"><img src="v0.9.3/aggregator-tracker-card-phone.png" width="280" alt="Two tracker accounts each show zero of one manga linked."></p>
 <p align="center"><em>v0.9.3 · Sample selection at double text size. Link on all trackers applies to the accounts shown.</em></p>
@@ -121,7 +127,7 @@ In For You, hold the manga and tap **More > Why this?**. [How For You ranks your
 <p align="center"><img src="v0.9.3/storage-cleanup.png" width="280" alt="Storage cleanup separates downloads and the two caches"></p>
 <p align="center"><em>v0.9.3 · Choose the data you want to remove.</em></p>
 
-![Check which edition will be shown after restoring a backup.](../diagrams/backups/preferred-version.svg)
+<p align="center"><a href="../diagrams/backups/preferred-version.svg"><img src="../diagrams/backups/preferred-version.svg" width="366" alt="Check which edition will be shown after restoring a backup."></a></p>
 
 ### Read the release highlights
 
@@ -132,7 +138,7 @@ In For You, hold the manga and tap **More > Why this?**. [How For You ranks your
 
 ### Compare chapters
 
-![Check the chapter match before reading another version.](../diagrams/local-tracking/chapter-match.svg)
+<p align="center"><a href="../diagrams/local-tracking/chapter-match.svg"><img src="../diagrams/local-tracking/chapter-match.svg" width="472" alt="Check the chapter match before reading another version."></a></p>
 
 <p align="center"><img src="v0.9.2/best-version-comparison-phone.png" width="320" alt="Phone edition comparison showing an exact chapter match and a nearby chapter"></p>
 <p align="center"><em>v0.9.2 candidate · Preview opens chapter 24 on Source B. Use Choose chapter on Source C to check the nearest match.</em></p>
@@ -141,7 +147,7 @@ In For You, hold the manga and tap **More > Why this?**. [How For You ranks your
 
 ### Track several manga from For You
 
-![Review and confirm matching editions before saving them together.](../diagrams/local-tracking/add-version.svg)
+<p align="center"><a href="../diagrams/local-tracking/add-version.svg"><img src="../diagrams/local-tracking/add-version.svg" width="277" alt="Review and confirm matching editions before saving them together."></a></p>
 
 <p align="center"><img src="v0.9.2/for-you-track-locally-phone.png" width="320" alt="For You selection bar with Track locally, Rate and More"></p>
 <p align="center"><em>v0.9.2 candidate · Track locally appears beside Rate in the phone selection bar.</em></p>
@@ -156,7 +162,7 @@ In For You, hold the manga and tap **More > Why this?**. [How For You ranks your
 <p align="center"><img src="v0.9.2/action-history-empty.png" width="280" alt="Action history with no recent actions"></p>
 <p align="center"><em>Development capture · Action history is included in v0.9.2.</em></p>
 
-![Open a search result at its matching downloaded page.](../diagrams/ocr/search-result.svg)
+<p align="center"><a href="../diagrams/ocr/search-result.svg"><img src="../diagrams/ocr/search-result.svg" width="364" alt="Open a search result at its matching downloaded page."></a></p>
 
 <p align="center"><img src="v0.9.2/guide-examples/ocr-search-result.png" width="280" alt="A text search result identifies a matching downloaded page"></p>
 <p align="center"><em>v0.9.2 candidate · UI mockup of a matching page in Search text in downloads.</em></p>
@@ -167,7 +173,7 @@ In For You, hold the manga and tap **More > Why this?**. [How For You ranks your
 
 Open **Settings > Data and storage > Create backup** and choose what to include. [Backups and restores](../feature-guides/backups.md)
 
-![Restore a saved preference if it is valid for the group.](../diagrams/backups/preferred-version.svg)
+<p align="center"><a href="../diagrams/backups/preferred-version.svg"><img src="../diagrams/backups/preferred-version.svg" width="366" alt="Restore a saved preference if it is valid for the group."></a></p>
 
 <p align="center"><img src="v0.9.1/create-backup.png" width="420" alt="Create backup showing Ratings, tags and manga groups and Local tracking as separate options"></p>
 <p align="center"><em>v0.9.1 · Choose whether to include local tracking independently of ratings, tags and manga groups.</em></p>
@@ -176,7 +182,7 @@ Open **Settings > Data and storage > Create backup** and choose what to include.
 
 Open **Settings > Downloads**, choose an amount under **Auto download while reading**, and turn on **Preload while reading online**. [Download ahead](../feature-guides/downloads.md#download-ahead)
 
-![Diagram for Preload chapters while reading](../diagrams/guide-flows/visual-guide-index/preload-chapters-while-reading.svg)
+<p align="center"><a href="../diagrams/guide-flows/visual-guide-index/preload-chapters-while-reading.svg"><img src="../diagrams/guide-flows/visual-guide-index/preload-chapters-while-reading.svg" width="278" alt="Diagram for Preload chapters while reading"></a></p>
 
 <p align="center"><img src="v0.9.1/preload-while-reading.png" width="420" alt="Downloads settings with Preload while reading online turned on"></p>
 <p align="center"><em>v0.9.1 · Preload while reading online is enabled under Download ahead.</em></p>
@@ -196,7 +202,7 @@ These screens show 0.9.0 development builds. On a wide screen, some pages open b
 
 At the end of setup, tap **Finish and show me how** to open **How to get manga**. To read from an extension, add an extension store you trust, install an extension in **Browse > Extensions**, then open it in **Browse > Sources**.
 
-![Diagram for Getting started](../diagrams/guide-flows/visual-guide-index/getting-started.svg)
+<p align="center"><a href="../diagrams/guide-flows/visual-guide-index/getting-started.svg"><img src="../diagrams/guide-flows/visual-guide-index/getting-started.svg" width="275" alt="Diagram for Getting started"></a></p>
 
 <p align="center"><img src="v0.9.0/how-to-get-manga.png" width="420" alt="How to get manga shows Open extension stores and explains how to install an extension."></p>
 <p align="center"><em>v0.9.0 development build · Start with Open extension stores.</em></p>
@@ -210,7 +216,7 @@ In an empty **Library**, the **Get started** card shows your next step. Tap **Hi
 
 Open **Library > Tracked manga groups** to search by title. Filter by reading status or scroll the filters sideways to find ratings. When **Tidy up** appears, tap **Review** to see possible matches before changing your groups. [Manage groups you already have](../feature-guides/local-tracking.md#manage-groups-you-already-have)
 
-![Check matching versions before creating a group.](../diagrams/local-tracking/add-version.svg)
+<p align="center"><a href="../diagrams/local-tracking/add-version.svg"><img src="../diagrams/local-tracking/add-version.svg" width="277" alt="Check matching versions before creating a group."></a></p>
 
 <p align="center"><img src="v0.9.0/tracked-manga-groups.png" width="420" alt="Tracked manga groups with a search field, reading status filters, a Tidy up card, and example groups."></p>
 <p align="center"><em>v0.9.0 development build · Search and filters sit above the group list. These example groups use sample titles.</em></p>
@@ -222,7 +228,7 @@ Open **Library > Tracked manga groups** to search by title. Filter by reading st
 
 Open **Settings > For You > Find new sources**. **Check new sources against your taste** temporarily installs extensions to sample their manga. **Suggested for you** lets you choose which extensions to install. For scheduled checks of installed sources, open **Settings > For You > Automatic checks**. [Source checks and results](../feature-guides/source-evaluation.md)
 
-![Choose a batch or check all eligible extensions and review the results.](../diagrams/source-evaluation/overview.svg)
+<p align="center"><a href="../diagrams/source-evaluation/overview.svg"><img src="../diagrams/source-evaluation/overview.svg" width="314" alt="Choose a batch or check all eligible extensions and review the results."></a></p>
 
 <p align="center"><img src="v0.9.0/find-new-sources.png" width="420" alt="Find new sources with Check new sources against your taste, Suggested for you, and automatic source checks switched off."></p>
 <p align="center"><em>v0.9.0 development build · This earlier layout includes the controls now under Automatic checks.</em></p>
@@ -262,7 +268,7 @@ Labels and layouts in these examples belong to the versions shown.
 
 ### v0.8.25 development build
 
-![Apply a saved reader preset to a manga.](../diagrams/reading/reader-preset.svg)
+<p align="center"><a href="../diagrams/reading/reader-preset.svg"><img src="../diagrams/reading/reader-preset.svg" width="335" alt="Apply a saved reader preset to a manga."></a></p>
 
 <p align="center"><img src="v0.8.25/reader-presets.png" width="420" alt="The v0.8.25 reader settings show a saved Webtoon preset and controls to save, update, or delete it."></p>
 <p align="center"><em>Reader presets in the v0.8.25 development build.</em></p>

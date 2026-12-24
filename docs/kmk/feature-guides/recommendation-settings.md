@@ -22,13 +22,13 @@ On a phone, choose an entry to open its page, then press Back to return to the l
 <p align="center"><img src="../visual-guide/v0.9.4/for-you-settings.png" width="280" alt="Recommendation settings list with Automatic checks and Focus modes"></p>
 <p align="center"><em>v0.9.4 development preview · Choose a page under Settings > Recommendations.</em></p>
 
-![Diagram for Where you find it](../diagrams/guide-flows/recommendation-settings/where-you-find-it.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/where-you-find-it.svg"><img src="../diagrams/guide-flows/recommendation-settings/where-you-find-it.svg" width="355" alt="Diagram for Where you find it"></a></p>
 
 ## How the settings are organized
 
 Each page groups related controls under short headings. [Settings search](#search-for-a-setting) finds controls by name or summary and opens their pages. In v0.9.0, search for **tracked manga groups** (older words such as **linked manga** also work) and choose **Manga groups** to open group management directly. See [Manage groups you already have](local-tracking.md#manage-groups-you-already-have).
 
-![Diagram for How the settings are organized](../diagrams/guide-flows/recommendation-settings/how-the-settings-are-organized.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/how-the-settings-are-organized.svg"><img src="../diagrams/guide-flows/recommendation-settings/how-the-settings-are-organized.svg" width="480" alt="Diagram for How the settings are organized"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="Tap a topic to open its settings page."></p>
 <p align="center"><em>v0.9.3 development build · Tap a topic to open its settings page.</em></p>
@@ -40,7 +40,7 @@ Open **Your taste** to review the ratings, reading history, tags, and languages 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/taste-main.png" width="280" alt="Your taste with controls for familiar manga, chapter count and recent reading"></p>
 <p align="center"><em>v0.9.3 development build · Start with ratings and known manga, minimum chapter count, or recent reading.</em></p>
 
-![Diagram for Your taste](../diagrams/guide-flows/recommendation-settings/your-taste.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/your-taste.svg"><img src="../diagrams/guide-flows/recommendation-settings/your-taste.svg" width="480" alt="Diagram for Your taste"></a></p>
 
 ### Choose how much there is to read
 
@@ -53,7 +53,7 @@ Some sources do not give a chapter count with their search results. For You chec
 
 The setting does not guarantee that every suggested manga has the requested number of chapters. Lower the number or turn it off if too few results remain.
 
-![Diagram for Choose how much there is to read](../diagrams/guide-flows/recommendation-settings/choose-how-much-there-is-to-read.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/choose-how-much-there-is-to-read.svg"><img src="../diagrams/guide-flows/recommendation-settings/choose-how-much-there-is-to-read.svg" width="480" alt="Diagram for Choose how much there is to read"></a></p>
 
 ### Use recent reading
 
@@ -64,7 +64,7 @@ The setting does not guarantee that every suggested manga has the requested numb
 <p align="center"><img src="../visual-guide/v0.9.3-dev/preferred-tags.png" width="280" alt="Your taste showing the recent-reading window and minimum reading length above tag preferences"></p>
 <p align="center"><em>v0.9.3 development build · Set the recent-reading window and minimum length above Tag preferences.</em></p>
 
-![Diagram for Use recent reading](../diagrams/guide-flows/recommendation-settings/use-recent-reading.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/use-recent-reading.svg"><img src="../diagrams/guide-flows/recommendation-settings/use-recent-reading.svg" width="452" alt="Diagram for Use recent reading"></a></p>
 
 ### Control familiar manga and tags
 
@@ -77,7 +77,7 @@ Add a genre or tag as **Preferred** to favor matching manga, or as **Blocked** t
 <p align="center"><img src="../visual-guide/v0.9.3-dev/blocked-tags.png" width="280" alt="Blocked tags and an unapplied preferred-tag suggestion in Your taste"></p>
 <p align="center"><em>v0.9.3 development build · Review your blocked tags. Tap Prefer to apply a suggested preference.</em></p>
 
-![Diagram for Control familiar manga and tags](../diagrams/guide-flows/recommendation-settings/control-familiar-manga-and-tags.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/control-familiar-manga-and-tags.svg"><img src="../diagrams/guide-flows/recommendation-settings/control-familiar-manga-and-tags.svg" width="407" alt="Diagram for Control familiar manga and tags"></a></p>
 
 ### Source match
 
@@ -86,7 +86,7 @@ In **Your taste**, find **Source match** above **Languages for recommendations**
 <p align="center"><img src="../visual-guide/v0.8.25/your-taste-source-match.png" width="280" alt="Source match showing that no saved checks are available"></p>
 <p align="center"><em>v0.8.25 development build · The empty state appears when there are no eligible saved checks.</em></p>
 
-![Diagram for Source match](../diagrams/guide-flows/recommendation-settings/source-match.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/source-match.svg"><img src="../diagrams/guide-flows/recommendation-settings/source-match.svg" width="480" alt="Diagram for Source match"></a></p>
 
 ## For You feed
 
@@ -111,7 +111,7 @@ In **Your taste**, find **Source match** above **Languages for recommendations**
 
 **Higher priority** identifies sources at the top of your enabled order. **Great fit** describes fit evidence. The **Top Picks** count records past contributions, and **Shown** counts matches in the latest refresh after filters and duplicate handling.
 
-![Diagram for For You feed](../diagrams/guide-flows/recommendation-settings/for-you-feed.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/for-you-feed.svg"><img src="../diagrams/guide-flows/recommendation-settings/for-you-feed.svg" width="480" alt="Diagram for For You feed"></a></p>
 
 ## Focus modes
 
@@ -122,7 +122,7 @@ Rename, reorder, or delete saved modes under **Focus modes**. Deleting a mode le
 <p align="center"><img src="../visual-guide/v0.9.4/focus-modes.png" width="280" alt="Focus modes with Open Focus on For You"></p>
 <p align="center"><em>v0.9.4 development preview · Open the Focus picker from Settings.</em></p>
 
-![Diagram for Focus modes](../diagrams/guide-flows/recommendation-settings/focus-modes.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/focus-modes.svg"><img src="../diagrams/guide-flows/recommendation-settings/focus-modes.svg" width="480" alt="Diagram for Focus modes"></a></p>
 
 ## Find new sources
 
@@ -137,7 +137,7 @@ Use this page to choose or check sources.
 <p align="center"><img src="../visual-guide/v0.9.3-dev/find-new.png" width="280" alt="Find new sources with a check entry, suggestions and Refresh suggestions"></p>
 <p align="center"><em>v0.9.3 development build · Choose a new-source check, review suggestions or refresh saved results.</em></p>
 
-![Diagram for Find new sources](../diagrams/guide-flows/recommendation-settings/find-new-sources.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/find-new-sources.svg"><img src="../diagrams/guide-flows/recommendation-settings/find-new-sources.svg" width="480" alt="Diagram for Find new sources"></a></p>
 
 ## Automatic checks
 
@@ -158,7 +158,7 @@ Look under **Troubleshooting** to see sources skipped by **Skip sources that fin
 <p align="center"><img src="../visual-guide/v0.9.4/automatic-checks.png" width="280" alt="Automatic checks with schedule, network, and battery options"></p>
 <p align="center"><em>v0.9.4 development preview · Choose when installed sources are checked.</em></p>
 
-![Diagram for Automatic check](../diagrams/guide-flows/recommendation-settings/automatic-check.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/automatic-check.svg"><img src="../diagrams/guide-flows/recommendation-settings/automatic-check.svg" width="300" alt="Diagram for Automatic check"></a></p>
 
 ## Speed and data
 
@@ -167,7 +167,7 @@ Open **Speed and data**. **Use less data on recommendations** is first. Below it
 <p align="center"><img src="../visual-guide/v0.9.3-dev/speed-data.png" width="280" alt="Speed and data with result limits, detail limits and extra search pages"></p>
 <p align="center"><em>v0.9.3 development build · Choose limits for results, details and extra pages.</em></p>
 
-![Diagram for Speed and data](../diagrams/guide-flows/recommendation-settings/speed-and-data.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/speed-and-data.svg"><img src="../diagrams/guide-flows/recommendation-settings/speed-and-data.svg" width="245" alt="Diagram for Speed and data"></a></p>
 
 ### Use less data on recommendations
 
@@ -188,7 +188,7 @@ While saving data, For You:
 
 A manga’s Recommendations and the library recommendation search use at most 6 sources instead of 20 and fetch fewer details. During a For You refresh, data saving caps the initial chapter-count check at 20 titles and skips checks triggered by scrolling.
 
-![Diagram for Use less data on recommendations](../diagrams/guide-flows/recommendation-settings/use-less-data-on-recommendations.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/use-less-data-on-recommendations.svg"><img src="../diagrams/guide-flows/recommendation-settings/use-less-data-on-recommendations.svg" width="480" alt="Diagram for Use less data on recommendations"></a></p>
 
 ### Choose result and search limits
 
@@ -202,7 +202,7 @@ Choose a limit based on whether you want to show more cards, look up missing tag
 | Search more pages | **Off** checks only the first page. **Standard** checks one additional page per source. **Extended** can check up to three additional pages. More searching can use more data and take longer. |
 | Results from extra pages | Limits extra manga checked on additional pages. A value of 0 turns off that extra checking. Raising it does not guarantee more manga will pass your filters. |
 
-![Diagram for Choose result and search limits](../diagrams/guide-flows/recommendation-settings/choose-result-and-search-limits.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/choose-result-and-search-limits.svg"><img src="../diagrams/guide-flows/recommendation-settings/choose-result-and-search-limits.svg" width="480" alt="Diagram for Choose result and search limits"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/speed-data.png" width="280" alt="Set the results per source, detail page limit, and how many additional pages the app searches."></p>
 <p align="center"><em>v0.9.3 development build · Set the results per source, detail page limit, and how many additional pages the app searches.</em></p>
@@ -214,7 +214,7 @@ Choose a limit based on whether you want to show more cards, look up missing tag
 <p align="center"><img src="../visual-guide/v0.9.3-dev/data-and-discovery-history.png" width="280" alt="Manage remembered discoveries — Find Reset For You discovery history below the search limits"></p>
 <p align="center"><em>v0.9.3 development build · Find Reset For You discovery history below the search limits.</em></p>
 
-![Diagram for Manage remembered discoveries](../diagrams/guide-flows/recommendation-settings/manage-remembered-discoveries.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/manage-remembered-discoveries.svg"><img src="../diagrams/guide-flows/recommendation-settings/manage-remembered-discoveries.svg" width="276" alt="Diagram for Manage remembered discoveries"></a></p>
 
 <a name="linked-versions-and-ratings"></a>
 
@@ -244,7 +244,7 @@ See [Ratings](ratings.md) for group actions and [Local tracking](local-tracking.
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-sharing.png" width="280" alt="Groups and ratings with controls for shared ratings, tracking and automatic grouping"></p>
 <p align="center"><em>v0.9.3 development build · Choose which actions apply across versions of the same manga.</em></p>
 
-![Diagram for Groups and ratings](../diagrams/guide-flows/recommendation-settings/groups-and-ratings.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/groups-and-ratings.svg"><img src="../diagrams/guide-flows/recommendation-settings/groups-and-ratings.svg" width="471" alt="Diagram for Groups and ratings"></a></p>
 
 ### Choose comparison previews
 
@@ -257,7 +257,7 @@ These settings control which sample pages appear. Tap **Preview chapter** to ins
 <p align="center"><img src="../visual-guide/v0.9.3-dev/comparison-options.png" width="280" alt="Choose comparison previews — Choose how many sample pages to load per source"></p>
 <p align="center"><em>v0.9.3 development build · Choose how many sample pages to load per source.</em></p>
 
-![Diagram for Choose comparison previews](../diagrams/guide-flows/recommendation-settings/choose-comparison-previews.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/choose-comparison-previews.svg"><img src="../diagrams/guide-flows/recommendation-settings/choose-comparison-previews.svg" width="480" alt="Diagram for Choose comparison previews"></a></p>
 
 ## Troubleshooting
 
@@ -274,20 +274,20 @@ These sections explain what the app knows about your sources and preferences. De
 <p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Troubleshooting showing Source diagnostics and Reset and clear"></p>
 <p align="center"><em>v0.8.25 · Open Details for the source-loading warning or scroll to Reset and clear.</em></p>
 
-![Diagram for Troubleshooting](../diagrams/guide-flows/recommendation-settings/troubleshooting.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/troubleshooting.svg"><img src="../diagrams/guide-flows/recommendation-settings/troubleshooting.svg" width="455" alt="Diagram for Troubleshooting"></a></p>
 
 ## Apply a change
 
 Settings save automatically. Return to For You and refresh when prompted to use your new choices.
 
-![Diagram for Apply a change](../diagrams/guide-flows/recommendation-settings/apply-a-change.svg)
+<p align="center"><a href="../diagrams/guide-flows/recommendation-settings/apply-a-change.svg"><img src="../diagrams/guide-flows/recommendation-settings/apply-a-change.svg" width="272" alt="Diagram for Apply a change"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/speed-data.png" width="280" alt="The note below Display and performance tells you that changes apply on the next For You refresh."></p>
 <p align="center"><em>v0.9.3 development build · The note below Display and performance tells you that changes apply on the next For You refresh.</em></p>
 
 ## Navigation map
 
-![Open Recommendation settings, choose a feature, then open its page.](../diagrams/recommendation-settings/navigation.svg)
+<p align="center"><a href="../diagrams/recommendation-settings/navigation.svg"><img src="../diagrams/recommendation-settings/navigation.svg" width="259" alt="Open Recommendation settings, choose a feature, then open its page."></a></p>
 
 Each entry opens one page. **Find new sources** links to **Check sources against your taste** and **Suggested sources for you**. **Search settings** is a separate way to jump directly to a control; it is not another entry.
 
@@ -296,7 +296,7 @@ Each entry opens one page. **Find new sources** links to **Check sources against
 
 ## Search for a setting
 
-![Search for a setting, choose a result, then review or change its value.](../diagrams/recommendation-settings/search.svg)
+<p align="center"><a href="../diagrams/recommendation-settings/search.svg"><img src="../diagrams/recommendation-settings/search.svg" width="257" alt="Search for a setting, choose a result, then review or change its value."></a></p>
 
 Search results explain both the setting and the page that contains it. In v0.9.0, changing your search takes you to the first match. Open a result and tap Back to return to your place.
 
@@ -305,7 +305,7 @@ Search results explain both the setting and the page that contains it. In v0.9.0
 
 ## Quick-access panel
 
-![Open the edge panel, choose a settings shortcut, or close it with Back or the handle.](../diagrams/recommendation-settings/quick-access.svg)
+<p align="center"><a href="../diagrams/recommendation-settings/quick-access.svg"><img src="../diagrams/recommendation-settings/quick-access.svg" width="433" alt="Open the edge panel, choose a settings shortcut, or close it with Back or the handle."></a></p>
 
 On a rated manga list, use the handle at the edge of the screen to open settings shortcuts. Close the panel with **Back** or choose an entry. In For You, use the gear in the toolbar to open Recommendation settings.
 

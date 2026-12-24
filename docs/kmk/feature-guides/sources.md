@@ -25,7 +25,7 @@ When the list is shortened, use **Show more** to see the remaining suggestions. 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/suggested-extensions.png" width="280" alt="Suggested for you section in Browse Extensions with a Strong fit suggestion and See all"></p>
 <p align="center"><em>v0.9.3 development build · Scroll to Suggested for you in Extensions. Tap See all for the full list.</em></p>
 
-![Diagram for Find a source to try](../diagrams/guide-flows/sources/find-a-source-to-try.svg)
+<p align="center"><a href="../diagrams/guide-flows/sources/find-a-source-to-try.svg"><img src="../diagrams/guide-flows/sources/find-a-source-to-try.svg" width="475" alt="Diagram for Find a source to try"></a></p>
 
 ## Install deliberately
 
@@ -50,7 +50,7 @@ Cancellation does not guarantee that completed installs were reversed. A failed 
 
 After installation, open **For You feed** to see whether the source is enabled. If it has an eligible saved check, use [Source match](source-evaluation.md#source-match) under **Your taste** to check its For You searches. See [Extensions](extensions.md) for installation and trust.
 
-![Diagram for Install deliberately](../diagrams/guide-flows/sources/install-deliberately.svg)
+<p align="center"><a href="../diagrams/guide-flows/sources/install-deliberately.svg"><img src="../diagrams/guide-flows/sources/install-deliberately.svg" width="433" alt="Diagram for Install deliberately"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-detail.png" width="280" alt="The separate Check new sources page shows Install next to an evaluated extension."></p>
 <p align="center"><em>v0.9.3 development build · The separate Check new sources page shows Install next to an evaluated extension.</em></p>
@@ -68,7 +68,7 @@ A higher-priority source is considered earlier. It does not bypass your manga fi
 
 The **Higher priority** badge identifies sources at the top of your enabled order. **Great fit** describes fit evidence. **Top Picks** counts past contributions, and **Shown** counts matches from the latest refresh. **Preview For You** shows your last saved results. See [Recommendation settings](recommendation-settings.md) and [Recommendations](recommendations.md).
 
-![Diagram for Set the priority of installed sources](../diagrams/guide-flows/sources/set-the-priority-of-installed-sources.svg)
+<p align="center"><a href="../diagrams/guide-flows/sources/set-the-priority-of-installed-sources.svg"><img src="../diagrams/guide-flows/sources/set-the-priority-of-installed-sources.svg" width="480" alt="Diagram for Set the priority of installed sources"></a></p>
 
 ## Filter manga within a source
 
@@ -76,7 +76,7 @@ Tap the arrow on a source row in **For You** to browse that source. Komikku appl
 
 Recommendation searches use a source's selector only when its label identifies a **genre**, **tag**, **category**, or **theme**. Format and status selectors are left unchanged. Unmatched labels are not guessed as genre filters; the requested terms remain in the source-search text.
 
-![Diagram for Filter manga within a source](../diagrams/guide-flows/sources/filter-manga-within-a-source.svg)
+<p align="center"><a href="../diagrams/guide-flows/sources/filter-manga-within-a-source.svg"><img src="../diagrams/guide-flows/sources/filter-manga-within-a-source.svg" width="480" alt="Diagram for Filter manga within a source"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="280" alt="Tap the arrow beside the source name to browse that source from For You."></p>
 <p align="center"><em>v0.8.24 · Tap the arrow beside the source name to browse that source from For You.</em></p>
@@ -88,7 +88,7 @@ In **Browse > Extensions** or the source list in **Settings > Recommendations > 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/extension-menu.png" width="280" alt="Rate a source — Choose how you feel about a source"></p>
 <p align="center"><em>v0.9.3 development build · Choose how you feel about a source.</em></p>
 
-![Diagram for Rate a source](../diagrams/guide-flows/sources/rate-a-source.svg)
+<p align="center"><a href="../diagrams/guide-flows/sources/rate-a-source.svg"><img src="../diagrams/guide-flows/sources/rate-a-source.svg" width="480" alt="Diagram for Rate a source"></a></p>
 
 ## Keep preference and quality separate
 
@@ -110,4 +110,4 @@ For information you should check before sharing a screenshot or export, see [Sha
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-menu.png" width="280" alt="Checked source menu with Mark source as poor and Mark source as too explicit"></p>
 <p align="center"><em>v0.9.3 development build · Open the checked source’s menu to mark its catalogue as poor or too explicit.</em></p>
 
-![Diagram for Keep preference and quality separate](../diagrams/guide-flows/sources/keep-preference-and-quality-separate.svg)
+<p align="center"><a href="../diagrams/guide-flows/sources/keep-preference-and-quality-separate.svg"><img src="../diagrams/guide-flows/sources/keep-preference-and-quality-separate.svg" width="480" alt="Diagram for Keep preference and quality separate"></a></p>

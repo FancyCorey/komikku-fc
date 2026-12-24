@@ -10,7 +10,7 @@ The app temporarily avoids repeated calls to a recently failed source. This does
 
 Source evaluation has a separate restriction for extensions associated with a detected crash during evaluation. A normal connection failure and an evaluation crash restriction are not the same thing. Follow the message on the evaluation page rather than repeatedly forcing the source to run.
 
-![Diagram for A source cannot load](../diagrams/guide-flows/troubleshooting/a-source-cannot-load.svg)
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/a-source-cannot-load.svg"><img src="../diagrams/guide-flows/troubleshooting/a-source-cannot-load.svg" width="415" alt="Diagram for A source cannot load"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/review-extensions.png" width="280" alt="Review the trust warning for an installed extension the app has not loaded."></p>
 <p align="center"><em>v0.9.3 development build with sample data · Review the trust warning for an installed extension the app has not loaded.</em></p>
@@ -23,7 +23,7 @@ On other screens, Komikku FC may try the saved image address if it can reach the
 
 Open **Library > Tracked manga groups** and check the group's versions. If you want to read from the missing source again, check **Browse > Extensions** for its extension.
 
-![Diagram for A cover is missing after removing an extension](../diagrams/guide-flows/troubleshooting/a-cover-is-missing-after-removing-an-extension.svg)
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/a-cover-is-missing-after-removing-an-extension.svg"><img src="../diagrams/guide-flows/troubleshooting/a-cover-is-missing-after-removing-an-extension.svg" width="381" alt="Diagram for A cover is missing after removing an extension"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-list.png" width="280" alt="Tracked manga groups with a placeholder on one group"></p>
 <p align="center"><em>v0.9.3 development build · Sample groups. The book icon shows what an unavailable cover looks like.</em></p>
@@ -35,7 +35,7 @@ Open **Library > Tracked manga groups** and check the group's versions. If you w
 3. Read each source row's message, then refresh For You after changing a setting.
 4. If results are still missing, use **Check source** when offered, or open **Settings > Recommendations > Troubleshooting** to see the loading problem and its options.
 
-![Diagram for For You shows few or no manga](../diagrams/guide-flows/troubleshooting/for-you-shows-few-or-no-manga.svg)
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/for-you-shows-few-or-no-manga.svg"><img src="../diagrams/guide-flows/troubleshooting/for-you-shows-few-or-no-manga.svg" width="413" alt="Diagram for For You shows few or no manga"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed-sources.png" width="260" alt="For You feed source list with enabled switches"></p>
 <p align="center"><em>v0.8.24 · Check which sources are enabled under For You feed.</em></p>
@@ -55,7 +55,7 @@ Tap **Try again** on one row or **Retry** on the failure card for all failed sou
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-failed-source.png" width="260" alt="Failed For You rows with Try again, Check source, Manage extension and Don't use in For You"></p>
 <p align="center"><em>v0.8.24 · Check source and Don’t use in For You on a failed row.</em></p>
 
-<img src="../diagrams/recommendations/failed-source.svg" width="460" alt="Read the failed row's hint and use Check source when offered. Keep a source that works for reading, manage a broken extension, or disable the source only in For You.">
+<p align="center"><a href="../diagrams/recommendations/failed-source.svg"><img src="../diagrams/recommendations/failed-source.svg" width="460" alt="Read the failed row's hint and use Check source when offered. Keep a source that works for reading, manage a broken extension, or disable the source only in For You."></a></p>
 
 For You can retry a slow source up to three times per refresh while online. If it still fails, select **Try again**. The time limit for each attempt adapts to other sources in that refresh, between 30 seconds and 3 minutes. It can still time out on a slow connection; it is not an unlimited wait.
 
@@ -65,7 +65,7 @@ For You can retry a slow source up to three times per refresh while online. If i
 
 An ordinary image or page-list failure does not automatically suppress every later download from that source. Open **More > Download queue**. If the queue is paused, tap **Resume**. If chapters failed, check their messages and use the source menu to retry failed chapters. A broken or incompatible extension can still hold back reading and downloading; it may need an update or replacement. See [Extensions](extensions.md).
 
-![Diagram for A large download stops partway](../diagrams/guide-flows/troubleshooting/a-large-download-stops-partway.svg)
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/a-large-download-stops-partway.svg"><img src="../diagrams/guide-flows/troubleshooting/a-large-download-stops-partway.svg" width="361" alt="Diagram for A large download stops partway"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/more.png" width="280" alt="More screen showing a paused Download queue with three chapters remaining"></p>
 <p align="center"><em>v0.9.3 development build · Tap Download queue to check the paused chapters.</em></p>
@@ -74,7 +74,7 @@ An ordinary image or page-list failure does not automatically suppress every lat
 
 In **Find best version**, tap **Retry** if a chapter list fails. If the comparison opens but the chapter does not load, tap **Retry loading chapter**. Choose **Back to versions** to check a different chapter or source.
 
-In **0.9.6 Dev**, if a chapter won’t open, check the message in the reader. If you’re offline, reconnect and tap **Retry**. **Back** returns to the screen you came from.
+In **v0.9.6**, if a chapter won’t open, check the message in the reader. If you’re offline, reconnect and tap **Retry**. **Back** returns to the screen you came from.
 
 To check another edition, tap **Try another source**. [Find Best Version](versions.md) opens at the chapter you tried to read. This shortcut is available for ordinary chapter requests when the manga is available. Previews and text search results stay tied to the edition you chose.
 
@@ -85,7 +85,7 @@ If alternate-source switching cannot find the matching chapter, check the chapte
 
 For downloaded-page text searches, check that the pages are still downloaded and process those pages again if old results no longer open. See [Search downloaded pages](ocr.md).
 
-![Diagram for Preview or reader pages fail](../diagrams/guide-flows/troubleshooting/preview-or-reader-pages-fail.svg)
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/preview-or-reader-pages-fail.svg"><img src="../diagrams/guide-flows/troubleshooting/preview-or-reader-pages-fail.svg" width="354" alt="Diagram for Preview or reader pages fail"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="280" alt="If the reader cannot find an alternate source, use Compare versions to check other editions."></p>
 <p align="center"><em>v0.8.25 development build · If the reader cannot find an alternate source, use Compare versions to check other editions.</em></p>
@@ -94,7 +94,10 @@ For downloaded-page text searches, check that the pages are still downloaded and
 
 **Settings > Advanced > Clean up non-library manga** removes saved data for manga outside your library from the sources you choose. It keeps every manga you rated, grouped or tracked, on this device or with a tracker, so ratings, groups and tracker links stay. Turn off **Keep entries with read chapters** only if you also want to remove reading progress for the other manga.
 
-It doesn’t clear cached pages or delete downloaded chapters. To clear cached pages, use **Clear chapter cache** in **Settings > Data and storage**.
+<p align="center"><img src="../visual-guide/v0.9.6/cleanup.png" width="280" alt="Manga to remove shows how many entries each selected source would lose."></p>
+<p align="center"><em>v0.9.6 development build · Manga to remove shows how many entries each selected source would lose.</em></p>
+
+Cleanup doesn’t clear cached pages or delete downloaded chapters. To clear cached pages, use **Clear chapter cache** in **Settings > Data and storage**.
 
 ## The app closes or an action stops partway through
 
@@ -115,7 +118,7 @@ Check screenshots and logs before sharing: logs can contain source names and tec
 
 For interrupted restores and supported Undo actions, see [Backups](backups.md) and [Links, Undo, and file safety](safety.md). Cancellation is not a promise that all completed work was reversed.
 
-![Diagram for The app closes or an action stops partway through](../diagrams/guide-flows/troubleshooting/the-app-closes-or-an-action-stops-partway-throug.svg)
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/the-app-closes-or-an-action-stops-partway-throug.svg"><img src="../diagrams/guide-flows/troubleshooting/the-app-closes-or-an-action-stops-partway-throug.svg" width="480" alt="Diagram for The app closes or an action stops partway through"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/advanced.png" width="280" alt="The app closes or an action stops partway through — Find Share crash logs under Advanced"></p>
 <p align="center"><em>v0.9.3 development build · Find Share crash logs under Advanced.</em></p>

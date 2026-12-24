@@ -10,7 +10,7 @@ Komikku FC helps you find manga, compare sources, track reading, and manage your
 - **Want the bigger picture?** Read [How Komikku FC works](how-kmk-works.md) to see how recommendations, sources, reading, and saved data fit together.
 - **Looking for changes?** Read the [release history](release-notes.md) or jump to [v0.9.3](releases/v0.9.3.md), [v0.9.2](releases/v0.9.2.md), [v0.9.1](releases/v0.9.1.md) or [v0.9.0](releases/v0.9.0.md).
 
-![Diagram for Start here](diagrams/guide-flows/kmk-index/start-here.svg)
+<p align="center"><a href="diagrams/guide-flows/kmk-index/start-here.svg"><img src="diagrams/guide-flows/kmk-index/start-here.svg" width="480" alt="Diagram for Start here"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.0/how-to-get-manga.png" width="280" alt="Start here — Find out how to add your first source"></p>
 <p align="center"><em>v0.9.0 development build · Find out how to add your first source.</em></p>
@@ -22,7 +22,7 @@ Komikku FC helps you find manga, compare sources, track reading, and manage your
 - [Security policy](../../SECURITY.md): how to report a vulnerability without posting sensitive details publicly.
 - [Third-party components](third-party-components.md): additional libraries and their terms.
 
-![Diagram for Privacy and help](diagrams/guide-flows/kmk-index/privacy-and-help.svg)
+<p align="center"><a href="diagrams/guide-flows/kmk-index/privacy-and-help.svg"><img src="diagrams/guide-flows/kmk-index/privacy-and-help.svg" width="480" alt="Diagram for Privacy and help"></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Privacy and help — Hide identifying labels before sharing screenshots"></p>
 <p align="center"><em>v0.8.24 · Hide identifying labels before sharing screenshots.</em></p>
@@ -44,7 +44,7 @@ A failed source does not necessarily stop every other source, but some extension
 
 **Name hiding** changes supported labels—not saved data or file contents—and it does not hide manga artwork or every name on every screen. Check screenshots and files before sharing. See [Privacy and data](privacy-and-data.md).
 
-![Diagram for Important limits](diagrams/guide-flows/kmk-index/important-limits.svg)
+<p align="center"><a href="diagrams/guide-flows/kmk-index/important-limits.svg"><img src="diagrams/guide-flows/kmk-index/important-limits.svg" width="480" alt="Diagram for Important limits"></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.24/for-you-failed-source.png" width="280" alt="Important limits — Check a source that could not return results"></p>
 <p align="center"><em>v0.8.24 · Check a source that could not return results.</em></p>

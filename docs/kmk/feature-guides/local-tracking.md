@@ -15,7 +15,7 @@ The chapter picker lets you scroll to a chapter. You can also enter a number, in
 
 The tracking sheet and Local tracking details show the same start and finish dates. You can choose the same day for both, and saving only a score keeps your saved dates. Dates based on a recorded time can show a different day if you change your device's time zone. This can also affect a date you picked to match an automatically recorded one.
 
-![Diagram for Open your progress](../diagrams/guide-flows/local-tracking/open-your-progress.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/open-your-progress.svg"><img src="../diagrams/guide-flows/local-tracking/open-your-progress.svg" width="200" alt="Diagram for Open your progress"></a></p>
 
 ## Remove local tracking from one version
 
@@ -26,7 +26,7 @@ Open that manga’s **Trackers**, tap **Remove local tracking** under **Your pro
 
 Include **Local tracking** when creating and restoring a [file backup](backups.md#restore-and-check-the-result) to carry this removal to another device. If that device already has a choice for the same version, restore keeps its current choice.
 
-![Diagram for Remove local tracking from one version](../diagrams/guide-flows/local-tracking/remove-local-tracking-from-one-version.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/remove-local-tracking-from-one-version.svg"><img src="../diagrams/guide-flows/local-tracking/remove-local-tracking-from-one-version.svg" width="330" alt="Diagram for Remove local tracking from one version"></a></p>
 
 ## Track a Local source folder
 
@@ -37,7 +37,7 @@ Open a manga from **Local**, tap **Tracking**, and choose **Track locally**. The
 
 Include **Local tracking** when you create a file backup. Use Komikku FC v0.9.0 or later to restore this folder's tracking. Older versions such as v0.8.25 can't restore it.
 
-![Diagram for Track a Local source folder](../diagrams/guide-flows/local-tracking/track-a-local-source-folder.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/track-a-local-source-folder.svg"><img src="../diagrams/guide-flows/local-tracking/track-a-local-source-folder.svg" width="298" alt="Diagram for Track a Local source folder"></a></p>
 
 ## Keep another source caught up
 
@@ -59,7 +59,7 @@ For example:
 
 Recognized decimal numbers such as 4.1 count too. Multiple translations with the same number can all be marked read through that point.
 
-<img src="../diagrams/local-tracking/chapter-match.svg" width="460" alt="Use an available confirmed chapter match first; otherwise use the highest available chapter number at or below saved progress.">
+<p align="center"><a href="../diagrams/local-tracking/chapter-match.svg"><img src="../diagrams/local-tracking/chapter-match.svg" width="460" alt="Use an available confirmed chapter match first; otherwise use the highest available chapter number at or below saved progress."></a></p>
 
 A chapter match you previously confirmed takes priority over comparing numbers. If two sources use different numbering, the matched chapter can therefore have a different number. Unnumbered chapters need an identifiable chapter match; the app cannot reliably guess their place from the title alone. No matching available chapter means there may be nothing to mark yet.
 
@@ -73,7 +73,7 @@ When your settings let confirmed sources share local tracking, a match can conne
 
 When local tracking starts, it begins at the chapter you read most recently on any linked version. If the latest history entry points to a chapter that disappeared, the app looks for the most recent read it can still find. If chapters are marked read further than that on any linked version, it starts there instead. Chapters can be marked read by hand, from a backup, or from a tracker.
 
-<img src="../diagrams/local-tracking/linked-record.svg" width="281" alt="Confirm A with B and B with C; all three versions share one local-tracking record.">
+<p align="center"><a href="../diagrams/local-tracking/linked-record.svg"><img src="../diagrams/local-tracking/linked-record.svg" width="281" alt="Confirm A with B and B with C; all three versions share one local-tracking record."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.0/manage-group-members.png" width="280" alt="Manage group lists four sample editions together and marks the main edition."></p>
 <p align="center"><em>v0.9.0 development build · Sample group. Open Manage group to see all its editions under Sources.</em></p>
@@ -87,7 +87,7 @@ Choosing **Track on other sources** in a manga's **Trackers**, adding a manga to
 - An existing tracker entry can be shared with sources that do not have an entry on that service, when **Track a group together** is on.
 - Saved progress is applied where the app can match it to available chapters. For newly linked sources with no chapter list, the app tries to fetch chapters in the background and then applies progress. A source error or a missing match can leave progress unset on that source.
 
-<img src="../diagrams/local-tracking/add-version.svg" width="300" alt="After confirmation, sharing follows your settings. Existing records can be shared, and sources need a chapter match to show saved progress.">
+<p align="center"><a href="../diagrams/local-tracking/add-version.svg"><img src="../diagrams/local-tracking/add-version.svg" width="300" alt="After confirmation, sharing follows your settings. Existing records can be shared, and sources need a chapter match to show saved progress."></a></p>
 
 Opening a manga, using **Track on other sources** and refreshing a tracker apply saved progress to that manga’s linked record. Library updates and restores can reconcile records across the library.
 
@@ -121,7 +121,7 @@ If you marked two versions **Not the same manga** or chose **Keep apart**, the a
 
 After tracking, you return to the previous screen. If sharing couldn’t finish, open the group and choose **Sync group**.
 
-![Diagram for Join a group with Add here](../diagrams/guide-flows/local-tracking/join-a-group-with-add-here.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/join-a-group-with-add-here.svg"><img src="../diagrams/guide-flows/local-tracking/join-a-group-with-add-here.svg" width="300" alt="Diagram for Join a group with Add here"></a></p>
 
 ## Track several manga from For You
 
@@ -134,7 +134,7 @@ Hold a manga in **For You**, then select the others and tap **Track locally** in
 
 Check the cover, title and source before choosing a group. A version can have its own local tracking record while it is outside a group. After starting a batch, you can go back to For You while tracking continues. Tap **View progress** or **View results** to open the same batch. Tap **Done** when you finish reviewing the results. After **Create a group**, you return to the batch when tracking is finished. If a version needs your attention, **Tracking results** explains what happened.
 
-![Diagram for Track several manga from For You](../diagrams/guide-flows/local-tracking/track-several-manga-from-for-you.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/track-several-manga-from-for-you.svg"><img src="../diagrams/guide-flows/local-tracking/track-several-manga-from-for-you.svg" width="273" alt="Diagram for Track several manga from For You"></a></p>
 
 ### Track locally with your groups
 
@@ -161,7 +161,7 @@ If tracking setup stops after a manga joins a group, the membership is already s
 <p align="center"><img src="../visual-guide/v0.9.3-dev/pick-tracked-group.png" width="300" alt="Track locally with your groups — Check the selected group and tap Add to group"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Check the selected group and tap Add to group.</em></p>
 
-![Diagram for Track locally with your groups](../diagrams/guide-flows/local-tracking/track-locally-with-your-groups.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/track-locally-with-your-groups.svg"><img src="../diagrams/guide-flows/local-tracking/track-locally-with-your-groups.svg" width="480" alt="Diagram for Track locally with your groups"></a></p>
 
 ### Manage groups you already have
 
@@ -196,7 +196,7 @@ Open **Library → Tracked manga groups** and search for a title. Saved groups c
 
 If an action fails, check which titles are still in the group before retrying. If the group looks right but progress has not caught up, choose **Sync group**.
 
-![Diagram for Manage groups you already have](../diagrams/guide-flows/local-tracking/manage-groups-you-already-have.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/manage-groups-you-already-have.svg"><img src="../diagrams/guide-flows/local-tracking/manage-groups-you-already-have.svg" width="480" alt="Diagram for Manage groups you already have"></a></p>
 
 ### Tidy up
 
@@ -207,7 +207,7 @@ When there is something to review, a **Tidy up** card at the top of **Tracked ma
 <p align="center"><img src="../visual-guide/v0.8.25/group-library-automatically.png" width="280" alt="Tidy up — Review suggested matches before grouping library entries"></p>
 <p align="center"><em>v0.8.25 development build · Earlier review screen. Check or change suggestions before applying them.</em></p>
 
-![Diagram for Tidy up](../diagrams/guide-flows/local-tracking/tidy-up.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/tidy-up.svg"><img src="../diagrams/guide-flows/local-tracking/tidy-up.svg" width="275" alt="Diagram for Tidy up"></a></p>
 
 ### Review groups with the same name
 
@@ -227,7 +227,7 @@ If the groups represent different manga, choose **Keep apart** to hide the sugge
 <p align="center"><img src="../visual-guide/v0.9.3-dev/same-review.png" width="280" alt="Review groups with the same name — Compare the groups and their sources before merging"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Compare the groups and their sources before merging.</em></p>
 
-![Diagram for Review groups with the same name](../diagrams/guide-flows/local-tracking/review-groups-with-the-same-name.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/review-groups-with-the-same-name.svg"><img src="../diagrams/guide-flows/local-tracking/review-groups-with-the-same-name.svg" width="300" alt="Diagram for Review groups with the same name"></a></p>
 
 ### Stop sharing with one source
 
@@ -240,7 +240,7 @@ If the groups represent different manga, choose **Keep apart** to hide the sugge
 
 This changes progress sharing for that source, not your rating, whether the manga is in your library, or an external tracker account.
 
-![Diagram for Stop sharing with one source](../diagrams/guide-flows/local-tracking/stop-sharing-with-one-source.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/stop-sharing-with-one-source.svg"><img src="../diagrams/guide-flows/local-tracking/stop-sharing-with-one-source.svg" width="300" alt="Diagram for Stop sharing with one source"></a></p>
 
 ### Review same-manga matches
 
@@ -249,7 +249,7 @@ Open **Settings > Recommendations > Groups and ratings > Review same-manga match
 <p align="center"><img src="../visual-guide/v0.9.3-dev/main-source-and-review.png" width="280" alt="Review same-manga matches — Open Review same-manga matches under Groups and ratings"></p>
 <p align="center"><em>v0.9.3 development build · Open Review same-manga matches under Groups and ratings.</em></p>
 
-![Diagram for Review same-manga matches](../diagrams/guide-flows/local-tracking/review-same-manga-matches.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/review-same-manga-matches.svg"><img src="../diagrams/guide-flows/local-tracking/review-same-manga-matches.svg" width="259" alt="Diagram for Review same-manga matches"></a></p>
 
 ## Change automatic behavior
 
@@ -258,7 +258,7 @@ Open **Settings > Tracking**, or select the settings icon beside the local track
 | Setting | What it changes |
 | --- | --- |
 | Open tracking when adding manga to the library | Opens the tracker menu after adding a manga when you have a connected tracker account. Opening the menu does not by itself select an external match. |
-| Update progress after reading | Sends chapters you read to connected tracking services. This is off by default and separate from local progress sharing. |
+| Send progress after reading | Sends chapters you read to connected tracking services. This is off by default and separate from local progress sharing. |
 | Update progress when marked as read | Chooses Always, Ask, or Never for sending newer progress when you manually mark chapters read. With Ask, accept the update message to send it; dismissing the message leaves that update unsent. |
 | Start tracking when you rate a manga | Creates local tracking when you rate a manga, so you do not need to start it separately. |
 | Share progress across a group | Keeps participating, confirmed copies of the same manga caught up with local progress. |
@@ -269,12 +269,12 @@ Open **Settings > Tracking**, or select the settings icon beside the local track
 
 **Match progress when chapter numbers differ** applies to importing external-tracker progress. It first tries chapter numbers. Reading order is a fallback for whole-number progress when the source's main chapters start above 1 and are consecutive through that position. It does not automatically convert every numbering difference between linked local versions.
 
-Local tracking and external tracker accounts are separate. Sending chapters you read to a connected service is controlled by **Update progress after reading**; sharing local progress does not enable that setting for you.
+Local tracking and external tracker accounts are separate. Sending chapters you read to a connected service is controlled by **Send progress after reading**; sharing local progress does not enable that setting for you.
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/tracking-top.png" width="280" alt="Change automatic behavior — Choose when reading progress goes to your trackers"></p>
 <p align="center"><em>v0.9.3 development build · Choose when reading progress goes to your trackers.</em></p>
 
-![Diagram for Change automatic behavior](../diagrams/guide-flows/local-tracking/change-automatic-behavior.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/change-automatic-behavior.svg"><img src="../diagrams/guide-flows/local-tracking/change-automatic-behavior.svg" width="480" alt="Diagram for Change automatic behavior"></a></p>
 
 ### Refreshing and opening a tracked manga
 
@@ -287,7 +287,7 @@ Local tracking still applies saved local progress when external syncing is off o
 <p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="280" alt="Refreshing and opening a tracked manga — Pull down on the manga page to refresh its chapters"></p>
 <p align="center"><em>v0.8.24 · Pull down on the manga page to refresh its chapters.</em></p>
 
-![Diagram for Refreshing and opening a tracked manga](../diagrams/guide-flows/local-tracking/refreshing-and-opening-a-tracked-manga.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/refreshing-and-opening-a-tracked-manga.svg"><img src="../diagrams/guide-flows/local-tracking/refreshing-and-opening-a-tracked-manga.svg" width="413" alt="Diagram for Refreshing and opening a tracked manga"></a></p>
 
 <a name="versions-that-share-a-tracker-entry"></a>
 
@@ -305,7 +305,7 @@ When you link a new tracker entry, the app can send your reading progress and st
 
 To check whether two versions share an entry, open **Trackers** on each manga and compare the linked titles on the service. The link count in a batch tells you how many editions use the service.
 
-![Diagram for Sources that share a tracker entry](../diagrams/guide-flows/local-tracking/sources-that-share-a-tracker-entry.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/sources-that-share-a-tracker-entry.svg"><img src="../diagrams/guide-flows/local-tracking/sources-that-share-a-tracker-entry.svg" width="328" alt="Diagram for Sources that share a tracker entry"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/linked-versions.png" width="280" alt="The group summary shows how many editions are linked on each service."></p>
 <p align="center"><em>v0.9.3 development build · The group summary shows how many editions are linked on each service.</em></p>
@@ -314,24 +314,43 @@ To check whether two versions share an entry, open **Trackers** on each manga an
 
 In v0.9.3-fix2 on phones, scroll to the top of the tracker list. Keep pulling down until the panel moves about halfway down, then release to return to the manga page. If the pull is short, the panel returns to its open position so you can keep scrolling. You can also press Android **Back** to close it.
 
-![Diagram for Close the tracking panel](../diagrams/guide-flows/local-tracking/close-the-tracking-panel.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/close-the-tracking-panel.svg"><img src="../diagrams/guide-flows/local-tracking/close-the-tracking-panel.svg" width="300" alt="Diagram for Close the tracking panel"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-fix2/tracking-panel.png" width="280" alt="Track locally panel open at the bottom of a phone manga screen"></p>
 <p align="center"><em>v0.9.3-fix2 · Sample title. Pull the open panel down and release to return to the manga.</em></p>
 
+### Sign in to MangaBaka or Comick
+
+The official v0.9.6 APK includes both trackers. You can use either one, both or neither.
+
+1. Open **Settings > Tracking**. Under **Trackers**, tap **MangaBaka** or **Comick**.
+2. Sign in and approve access. For **Comick**, allow library changes and offline access so the app can keep syncing. Comick supports scores from 1 to 10. It doesn’t store reading dates or private entries.
+3. Return to **Tracking** and look for the check mark beside the service. Repeat for the other account if you use both.
+4. Open a manga and tap **Tracking** or the tracker count. Select the service and confirm the matching title if it isn’t linked yet.
+
+<p align="center"><img src="../visual-guide/v0.9.6/tracker-accounts.png" width="420" alt="MangaBaka and Comick appear together under Settings > Tracking. A check mark means you’re signed in."></p>
+<p align="center"><em>v0.9.6 development build · MangaBaka and Comick appear together under Settings > Tracking. A check mark means you’re signed in.</em></p>
+
+MangaBaka sign-in details are encrypted on this device. Signing out clears them here and asks MangaBaka to end the session. After [restoring a backup](backups.md#restore-and-check-the-result) on another device, sign in to each service again.
+
 ### Connect an external tracker
 
-Under **Settings > Tracking**, **Send local tracking edits to trackers** is on by default. When you edit an existing local entry, linked trackers receive new chapter progress and supported changes to status, score and dates. Clearing a local field does not erase it on a tracker. Turn the switch off to send edits manually.
+**Link external trackers automatically** finds the right title. **Send local tracking edits to trackers** updates a title that’s already linked. You can turn either setting off independently.
+
+Both switches are on by default in **Settings > Tracking**. When you edit an existing local entry, linked trackers receive new chapter progress and supported changes to status, score and dates. Clearing a local field does not erase it on a tracker. Turn the switch off to send edits manually.
+
+<p align="center"><img src="../visual-guide/v0.9.6/tracker-settings.png" width="420" alt="Choose whether to find matching titles automatically and whether to send your edits to linked accounts."></p>
+<p align="center"><em>v0.9.6 development build · Choose whether to find matching titles automatically and whether to send your edits to linked accounts.</em></p>
 
 **Sync with your trackers** stays open after **Send to tracker** so you can send to another account. Manual sends can also clear fields. Check the values first.
 
-**Settings > Tracking > Link external trackers automatically** is on by default. When you start local tracking or For You adds a version to a tracked group, the app looks for a match on your signed-in trackers. You don’t need to open **See all**. If the match is clear, it can add the manga to your tracker list and sync progress. Ambiguous matches stay manual.
+Automatic linking checks your signed-in trackers when you start local tracking or when For You adds a version to a tracked group. You don’t need to open **See all**. If the match is clear, it can add the manga to your tracker list and sync progress. Ambiguous matches stay manual.
 
 **From v0.9.3-fix1** · When a version automatically joins a tracked group in For You or when you open a manga, the app waits 12 seconds before checking trackers. Tap **Undo** during that time to cancel the join. To share links, turn on **Link external trackers automatically** in Tracking and **Track a group together** in Groups and ratings.
 
 For each signed-in tracker, the app first checks whether a version already has a link. If it can verify that entry, it fills in missing links for the other eligible versions. If nobody has a link, it checks up to four distinct titles from the group. MyAnimeList also checks the alternative titles on each result. A new MyAnimeList entry can start at the group’s saved chapter even if the new source is behind. An existing entry keeps its online progress. Different names for the same entry count once. If links disagree or the match is unclear, choose the entry yourself in **External tracking**.
 
-**From v0.9.3-fix2** · The same matching rules apply separately to MyAnimeList, AniList, Kitsu, Shikimori, Bangumi, MangaUpdates and MangaBaka. The app checks other names listed by each tracker. If the tracker uses a different title, two distinct group titles can confirm a match when each search returns only the same entry. A single loose match is never enough.
+The app checks each signed-in service separately, including MangaBaka, Comick, MyAnimeList, AniList, Kitsu, Shikimori, Bangumi and MangaUpdates. The app checks other names listed by each tracker. If the tracker uses a different title, two distinct group titles can confirm a match when each search returns only the same entry. A single loose match is never enough.
 
 A new entry can start at the group’s saved chapter. A verified existing entry keeps its progress. If one service fails or the results disagree, you can still link the others. Open **External tracking** to review any missing link.
 
@@ -353,21 +372,19 @@ Each row in **Track locally** shows a tag for each signed-in tracker that suppor
 
 Tap **Link on all trackers** to link the included titles on the accounts shown. Skipped titles stay out of the batch. The app first tries a verified group link. Otherwise it searches up to four names for one matching tracker entry. If the search for the manga's title finds exactly one entry with that name, unrelated results don't stop the link. For short titles such as *Kiss*, two different searches must agree.
 
-When two entries match the manga's names or the tracker only returns part of the title search, open the manga's **Trackers** to pick the match. Use **Trackers** to link MDList or to upload progress to MangaBaka. Self-hosted trackers link by source.
+When two entries match the manga's names or the tracker only returns part of the title search, open the manga's **Trackers** to pick the match. Use **Trackers** to link MDList. Self-hosted trackers link by source.
 
 To change one title, open its row menu and tap **External tracking**. A single signed-in tracker can reuse a saved match when it can verify the entry. With **Track a group together** on, it can also reuse one confirmed match from the manga's group. If the tracker needs a choice, use **Find a match** and confirm the title yourself.
 
 If you also choose to remove a title from the online tracker, a failed request leaves its remote status uncertain. Check your list on that service before trying again.
 
-In **Settings > Tracking**, select a service to sign in. Some services open their sign-in page in your browser; others show a login dialog. When the source-provided tracker link is unavailable or cannot be registered, choose the matching manga in title search when adding ordinary external tracking. Signing in does not turn on **Update progress after reading**.
-
-**From v0.9.6** · If Comick appears in **Settings > Tracking**, select it to sign in. When Comick asks, allow Komikku to change your library and to stay connected. If either is off, sign-in stops and says which one to allow. Comick keeps no reading dates or private entries, and scores go from 1 to 10.
+In **Settings > Tracking**, select a service to sign in. Some services open their sign-in page in your browser; others show a login dialog. When the source-provided tracker link is unavailable or cannot be registered, choose the matching manga in title search when adding ordinary external tracking. Signing in does not turn on **Send progress after reading**.
 
 The enhanced-services section lists integrations tied to compatible manga sources. Missing-source information means the matching source is not installed, not that your local tracker needs an account. Local tracking continues without signing in to any of these services.
 
 Applying local progress marks chapters read; it does not make later chapters unread or create missing pages. If you mark an earlier chapter unread but leave the tracker farther ahead, the next load or refresh can mark it read again. Check the saved tracker progress when you want to move your reading position back.
 
-![Diagram for Connect an external tracker](../diagrams/guide-flows/local-tracking/connect-an-external-tracker.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/connect-an-external-tracker.svg"><img src="../diagrams/guide-flows/local-tracking/connect-an-external-tracker.svg" width="393" alt="Diagram for Connect an external tracker"></a></p>
 
 ## When progress looks wrong
 
@@ -382,4 +399,4 @@ See [ratings and linked versions](ratings.md), [comparing versions](versions.md)
 <p align="center"><img src="../visual-guide/v0.8.23/local-tracking-decimal-progress.png" width="280" alt="When progress looks wrong — Check the saved chapter number, including any decimal part"></p>
 <p align="center"><em>v0.8.23 · Check the saved chapter number, including any decimal part.</em></p>
 
-![Diagram for When progress looks wrong](../diagrams/guide-flows/local-tracking/when-progress-looks-wrong.svg)
+<p align="center"><a href="../diagrams/guide-flows/local-tracking/when-progress-looks-wrong.svg"><img src="../diagrams/guide-flows/local-tracking/when-progress-looks-wrong.svg" width="300" alt="Diagram for When progress looks wrong"></a></p>

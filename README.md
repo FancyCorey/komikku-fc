@@ -34,7 +34,7 @@ manage compatible source extensions themselves.
 
 - **For You** recommends manga based on your ratings and recent reading. Choose which sources to use or focus on a tag you want to explore.
 - **Manga groups** link versions of the same manga across sources. Rate them together or share reading progress between confirmed versions.
-- **Local tracking** saves your reading status and progress on your device without an online tracker account.
+- **Local tracking** saves your reading status and progress on your device without an online tracker account. To share progress, [connect MangaBaka or Comick](docs/kmk/feature-guides/local-tracking.md#sign-in-to-mangabaka-or-comick) in **Settings > Tracking**.
 - **Source checks and chapter comparison** help you find sources that fit your taste and compare the same chapter before switching versions.
 - **Backup options** add ratings, tags, and manga groups to file backups. Turn on **Ratings, tags and manga groups** to include them when you sync with Google Drive, SyncYomi, or WebDAV.
 

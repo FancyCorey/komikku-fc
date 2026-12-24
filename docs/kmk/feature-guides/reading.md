@@ -8,12 +8,14 @@ Jump to [timer and schedule basics](#what-changes-and-what-stays-familiar), [rea
 
 ## Where you find it
 
+Tap the gear on the rating prompt, source chooser or end-of-chapter panel to change the settings for that screen. Press **Back** to return. In the **Track locally** group picker, the gear opens group settings. On a manga page, open the download menu for **Download settings**.
+
 - **Timer:** open the timer action inside the reader.
 - **Schedule:** open it from the timer dialog or **Settings > Reader > Reading schedule**. Turn it on to apply your chosen times.
 - **Completion rating:** configure **Settings > Recommendations > Groups and ratings**. An eligible rating offer appears after you leave the reader.
 - **Jump to last read:** look in the manga toolbar when a valid reading position exists in the displayed chapter list.
 
-![Diagram for Where you find it](../diagrams/guide-flows/reading/where-you-find-it.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/where-you-find-it.svg"><img src="../diagrams/guide-flows/reading/where-you-find-it.svg" width="480" alt="Diagram for Where you find it"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/settings.png" width="280" alt="Settings screen with the Reader entry"></p>
 <p align="center"><em>v0.9.3 development build · Open Reader for layout, navigation and schedule settings.</em></p>
@@ -34,7 +36,7 @@ The **manual timer** is separate from the schedule. It counts active reading tim
 
 These choices apply from the moment you start the timer. The extra allowance, when enabled, is for one next chapter reached by normal forward reading, not arbitrary chapter-list jumps. A timer allowance does not override a schedule restriction.
 
-![Diagram for What changes and what stays familiar](../diagrams/guide-flows/reading/what-changes-and-what-stays-familiar.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/what-changes-and-what-stays-familiar.svg"><img src="../diagrams/guide-flows/reading/what-changes-and-what-stays-familiar.svg" width="478" alt="Diagram for What changes and what stays familiar"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="280" alt="What changes and what stays familiar — Turn the schedule on only when you want it"></p>
 <p align="center"><em>v0.8.25 development build · Turn the schedule on only when you want it.</em></p>
@@ -45,7 +47,7 @@ Open **Settings > Reader** to change the default reading mode and its controls. 
 
 Use the sections below to look up a particular control.
 
-![Diagram for Page layout and controls](../diagrams/guide-flows/reading/page-layout-and-controls.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/page-layout-and-controls.svg"><img src="../diagrams/guide-flows/reading/page-layout-and-controls.svg" width="480" alt="Diagram for Page layout and controls"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-layout.png" width="280" alt="Page layout and controls — Choose a default reading mode and tap layout"></p>
 <p align="center"><em>v0.9.3 development build · Choose a default reading mode and tap layout.</em></p>
@@ -90,7 +92,7 @@ Under **Settings > Reader > Display**, choose how the reader uses your screen:
 | Keep screen on | Keeps the display awake while the reader is open. |
 | Show page number | Shows your page position while reading. |
 
-![Diagram for Display](../diagrams/guide-flows/reading/display.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/display.svg"><img src="../diagrams/guide-flows/reading/display.svg" width="459" alt="Diagram for Display"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-display.png" width="280" alt="Display — Choose how the reader uses the screen"></p>
 <p align="center"><em>v0.9.3 development build · Choose how the reader uses the screen.</em></p>
@@ -106,12 +108,14 @@ These settings are intended to reduce lingering images on an E-Ink display. They
 | Flash every | Chooses how many page changes occur between flashes. It is available when page-change flashes are enabled. |
 | Flash with | Chooses a black, white, or white-then-black flash. It is available when page-change flashes are enabled. |
 
-![Diagram for E-Ink](../diagrams/guide-flows/reading/e-ink.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/e-ink.svg"><img src="../diagrams/guide-flows/reading/e-ink.svg" width="480" alt="Diagram for E-Ink"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-e-ink-and-skipping.png" width="280" alt="E-Ink — Adjust screen flashes on an E-Ink display"></p>
 <p align="center"><em>v0.9.3 development build · Adjust screen flashes on an E-Ink display.</em></p>
 
 ### Moving between chapters
+
+If you change your mind while the next chapter loads, press **Back** to stay on your current page. At the end of a chapter, tap **Find another source** or the linked chapter directly. You can open the reader controls while pages load.
 
 Under **Settings > Reader > Reading**, choose which chapters ordinary next/previous navigation passes over. Skipping is not the same as marking a chapter read.
 
@@ -122,7 +126,7 @@ Under **Settings > Reader > Reading**, choose which chapters ordinary next/previ
 | Skip duplicate chapters | Passes over another entry with the same chapter number, such as a second translation. Matching numbers do not guarantee identical contents. |
 | Always show chapter transition | Shows the between-chapter transition even when the adjacent chapter's pages are already loaded. |
 
-![Diagram for Moving between chapters](../diagrams/guide-flows/reading/moving-between-chapters.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/moving-between-chapters.svg"><img src="../diagrams/guide-flows/reading/moving-between-chapters.svg" width="480" alt="Diagram for Moving between chapters"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-e-ink-and-skipping.png" width="280" alt="Moving between chapters — Choose which chapters the reader skips"></p>
 <p align="center"><em>v0.9.3 development build · Choose which chapters the reader skips.</em></p>
@@ -147,7 +151,7 @@ These choices apply to the paged reader, which moves between individual pages ra
 | Rotate wide pages to fit | Rotates wide pages to fit the display. Enabling this turns off Split wide pages. |
 | Flip orientation of rotated wide pages | Changes the direction of the rotation. It is available while Rotate wide pages to fit is enabled. |
 
-![Diagram for Paged](../diagrams/guide-flows/reading/paged.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/paged.svg"><img src="../diagrams/guide-flows/reading/paged.svg" width="480" alt="Diagram for Paged"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-paged.png" width="280" alt="Paged — Adjust the layout for one page at a time"></p>
 <p align="center"><em>v0.9.3 development build · Adjust the layout for one page at a time.</em></p>
@@ -175,7 +179,7 @@ These choices apply to the continuous Long strip reader. Its settings are separa
 
 The Smart scale and Pinch to zoom choices are described in the first table. Check the result on an actual page; these settings cannot add detail missing from the source image.
 
-![Diagram for Long strip](../diagrams/guide-flows/reading/long-strip.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/long-strip.svg"><img src="../diagrams/guide-flows/reading/long-strip.svg" width="437" alt="Diagram for Long strip"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-long-strip.png" width="280" alt="Long strip — Long strip has its own scrolling and display options"></p>
 <p align="center"><em>v0.9.3 development build · Long strip has its own scrolling and display options.</em></p>
@@ -189,7 +193,7 @@ The Smart scale and Pinch to zoom choices are described in the first table. Chec
 | Tap scroll by page | Uses the page size instead of the screen size for tap scrolling in this mode. |
 | Crop borders | Crops surrounding borders in the continuous vertical reader. This is separate from the Paged and Long strip crop settings. |
 
-![Diagram for Long strip with gaps](../diagrams/guide-flows/reading/long-strip-with-gaps.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/long-strip-with-gaps.svg"><img src="../diagrams/guide-flows/reading/long-strip-with-gaps.svg" width="480" alt="Diagram for Long strip with gaps"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-long-strip-gaps-navigation.png" width="280" alt="Long strip with gaps — Long strip with gaps has separate tap and crop controls"></p>
 <p align="center"><em>v0.9.3 development build · Long strip with gaps has separate tap and crop controls.</em></p>
@@ -203,7 +207,7 @@ The Smart scale and Pinch to zoom choices are described in the first table. Chec
 | Actions > Show actions on long tap | Opens page actions when you press and hold a page. |
 | Actions > Save pages into separate folders | Places saved page images in folders named after their manga. This concerns saved images, not downloaded chapter organization. |
 
-![Diagram for Navigation and actions](../diagrams/guide-flows/reading/navigation-and-actions.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/navigation-and-actions.svg"><img src="../diagrams/guide-flows/reading/navigation-and-actions.svg" width="480" alt="Diagram for Navigation and actions"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-long-strip-gaps-navigation.png" width="280" alt="Navigation and actions — Set up volume keys and long presses"></p>
 <p align="center"><em>v0.9.3 development build · Set up volume keys and long presses.</em></p>
@@ -221,7 +225,7 @@ Under **Settings > Reader > Page downloading**, choose how much the reader loads
 
 These choices cannot repair missing pages or an unavailable source. Use ordinary chapter downloads when you want to keep chapters for offline reading.
 
-![Diagram for Loading and storage](../diagrams/guide-flows/reading/loading-and-storage.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/loading-and-storage.svg"><img src="../diagrams/guide-flows/reading/loading-and-storage.svg" width="480" alt="Diagram for Loading and storage"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-page-loading.png" width="280" alt="Loading and storage — Control page preloading and cache size"></p>
 <p align="center"><em>v0.9.3 development build · Control page preloading and cache size.</em></p>
@@ -241,7 +245,7 @@ The additional reader-options section under **Settings > Reader** contains these
 | Center margin | Adds space at the center of the selected wide or paired-page layouts, useful when the display has a hinge or an area you want to leave clear. It does not add pages to the chapter. |
 | Archive reader mode | Chooses how pages inside chapter archives such as CBZ or CBR are loaded: directly from the file, through memory, or through a temporary disk cache. Memory and storage limits can cause the reader to use a fallback; the chapter contents are not changed. |
 
-![Diagram for Other reader options](../diagrams/guide-flows/reading/other-reader-options.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/other-reader-options.svg"><img src="../diagrams/guide-flows/reading/other-reader-options.svg" width="480" alt="Diagram for Other reader options"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-controls.png" width="280" alt="Other reader options — Choose which controls appear in the reader"></p>
 <p align="center"><em>v0.9.3 development build · Choose which controls appear in the reader.</em></p>
@@ -258,7 +262,7 @@ The additional reader-options section under **Settings > Reader** contains these
 - A preset applies when the reader opens that series and your usual settings come back when you leave, so it never leaks into other series.
 - Choosing a preset, or **Usual settings**, applies to the series and to every version you confirmed as the same manga, wherever you choose it. When there are linked versions, the row says how many.
 
-<img src="../diagrams/reading/reader-preset.svg" width="460" alt="Open a series in the reader. If it uses a preset, the preset's settings apply before the first page appears; otherwise your usual settings apply. Closing the reader brings your usual settings back.">
+<p align="center"><a href="../diagrams/reading/reader-preset.svg"><img src="../diagrams/reading/reader-preset.svg" width="460" alt="Open a series in the reader. If it uses a preset, the preset's settings apply before the first page appears; otherwise your usual settings apply. Closing the reader brings your usual settings back."></a></p>
 
 A preset holds the cropping, page layout, scaling, zoom, background, tap zones and their inversion, dual-page options, webtoon side padding, and the default reading mode and orientation. A series that has its own reading mode or orientation keeps it. App-wide choices such as keep screen on, volume keys, brightness, color filters and the reading schedule stay as they are. If the app is closed while a preset is applied, your usual settings are put back the next time it starts.
 
@@ -266,7 +270,7 @@ A preset holds the cropping, page layout, scaling, zoom, background, tap zones a
 
 Under **Settings > Recommendations > Groups and ratings**, **Ask for a rating after finishing** controls the completion offer. **Ask about other sources** controls the later offer to rate other versions after saving a rating. Neither setting chooses a rating for you.
 
-![Diagram for Completion and rating behavior](../diagrams/guide-flows/reading/completion-and-rating-behavior.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/completion-and-rating-behavior.svg"><img src="../diagrams/guide-flows/reading/completion-and-rating-behavior.svg" width="480" alt="Diagram for Completion and rating behavior"></a></p>
 
 <p align="center"><img src="../visual-guide/reader-completion-preference.png" width="260" alt="Completion rating offer after the final chapter"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Earlier completion prompt. The current dismissal button is Cancel.</em></p>
@@ -281,7 +285,7 @@ The offer is for an unrated manga after reaching the end of its latest available
 
 On manga with long chapter lists, **Jump to last read** scrolls to your saved reading position. It does not mark chapters read, change progress, or open the reader. If there is no saved position, or your current chapter filter hides it, the action is unavailable rather than jumping to an unrelated chapter.
 
-![Diagram for Jump to last read](../diagrams/guide-flows/reading/jump-to-last-read.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/jump-to-last-read.svg"><img src="../diagrams/guide-flows/reading/jump-to-last-read.svg" width="480" alt="Diagram for Jump to last read"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/jump-to-last-read.png" width="300" alt="Jump to last read — Tap the clock with the arrow beside Filter"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Tap the clock with the arrow beside Filter.</em></p>
@@ -290,7 +294,7 @@ On manga with long chapter lists, **Jump to last read** scrolls to your saved re
 
 An alternate source is another source offering the same manga. The **primary source** here means the one you started reading from, not the version of the app. Switching sources does not automatically add the other manga to your library.
 
-![Diagram for Switch between sources](../diagrams/guide-flows/reading/switch-between-sources.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/switch-between-sources.svg"><img src="../diagrams/guide-flows/reading/switch-between-sources.svg" width="269" alt="Diagram for Switch between sources"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/reader-alternate-sources.png" width="280" alt="Reader settings with the two Alternate sources offer switches"></p>
 <p align="center"><em>v0.8.24 · The Alternate sources switches control when the reader offers to switch.</em></p>
@@ -304,7 +308,7 @@ Open **Settings > Reader > Alternate sources**. Both switches are on by default,
 | Offer when chapters are missing | **Find another source** when the app detects a gap in the chapter numbers. |
 | Offer when this source has no next chapter | A **Next** row when a linked version can continue the story, or an offer to look for another source. |
 
-![Diagram for Choose when it is offered](../diagrams/guide-flows/reading/choose-when-it-is-offered.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/choose-when-it-is-offered.svg"><img src="../diagrams/guide-flows/reading/choose-when-it-is-offered.svg" width="431" alt="Diagram for Choose when it is offered"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/reader-alternate-sources.png" width="260" alt="Settings, Reader, Alternate sources section"></p>
 <p align="center"><em>Alternate sources in the v0.8.24 Reader settings layout.</em></p>
@@ -321,7 +325,7 @@ The first time you tap **Find another source**, **Read from another source?** ex
 
 Tap **Compare sources** in the chooser to [compare the current chapter](versions.md#preview-pages). When **Next** offers a list of sources, the same button compares the next chapter. Tap **Read** on your preferred version to return to the reader, or go back without choosing. This comparison has no library transfer options.
 
-![Diagram for Switch to another source](../diagrams/guide-flows/reading/switch-to-another-source.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/switch-to-another-source.svg"><img src="../diagrams/guide-flows/reading/switch-to-another-source.svg" width="300" alt="Diagram for Switch to another source"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="260" alt="Sample alternate-source chooser with no usable alternatives and three options to compare or search"></p>
 <p align="center"><em>v0.8.25 · Sample manga in the alternate-source chooser. The button shown as Compare versions is now called Compare sources.</em></p>
@@ -340,14 +344,14 @@ This shortcut depends on an active reading pair and available chapters. If the s
 
 If a page does not load, check its error message. Opening an alternate source is a separate choice, not an automatic replacement for every failed page.
 
-![Diagram for Chapter reading sequence](../diagrams/guide-flows/reading/chapter-reading-sequence.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/chapter-reading-sequence.svg"><img src="../diagrams/guide-flows/reading/chapter-reading-sequence.svg" width="480" alt="Diagram for Chapter reading sequence"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="300" alt="Sample alternate-source chooser with the message No usable alternatives were found"></p>
 <p align="center"><em>v0.8.25 · Sample manga in the alternate-source chooser. When the first search finds no usable match, you can search more sources.</em></p>
 
 ## Completion preference
 
-<img src="../diagrams/reading/completion-rating.svg" width="460" alt="After an eligible completion, leaving the reader can offer a rating. Skipping changes nothing; saving keeps the rating even if you dismiss the later other-versions offer.">
+<p align="center"><a href="../diagrams/reading/completion-rating.svg"><img src="../diagrams/reading/completion-rating.svg" width="460" alt="After an eligible completion, leaving the reader can offer a rating. Skipping changes nothing; saving keeps the rating even if you dismiss the later other-versions offer."></a></p>
 
 The prompt appears after leaving the reader, not over the final page. Declining the offer does not change your rating; selecting a rating does.
 
@@ -366,7 +370,7 @@ The prompt appears after leaving the reader, not over the final page. Declining 
 
 After saving a schedule edit, open [Action history](#action-history) and choose **Undo**. This restores the previous time windows, mode and enable switch together. If you changed the schedule again, the app keeps your newer settings.
 
-![Diagram for Reading schedule](../diagrams/guide-flows/reading/reading-schedule.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/reading-schedule.svg"><img src="../diagrams/guide-flows/reading/reading-schedule.svg" width="456" alt="Diagram for Reading schedule"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="260" alt="Reading schedule dialog with the Enable reading schedule switch and the note about what it does"></p>
 <p align="center"><em>v0.8.25 · The reading schedule dialog with its enable switch.</em></p>
@@ -377,7 +381,7 @@ Switching sources does not bypass a schedule restriction. The schedule is off by
 
 **Choose another source** opens the other source's chapter list while a pair is active. Review the suggested number and translation-group label, then choose **Read this chapter** or **Stay on this source**. You can switch back the same way. If the pages do not correspond, correct the chapter match rather than trusting the number alone.
 
-![Diagram for Switching a source pair](../diagrams/guide-flows/reading/switching-a-source-pair.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/switching-a-source-pair.svg"><img src="../diagrams/guide-flows/reading/switching-a-source-pair.svg" width="379" alt="Diagram for Switching a source pair"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.23/source-switching-chooser.png" width="300" alt="Earlier alternate-source chooser with a sample manga selected"></p>
 <p align="center"><em>v0.8.23 · Sample data in the earlier source chooser. The current chapter-selection steps are described above.</em></p>
@@ -386,7 +390,7 @@ Switching sources does not bypass a schedule restriction. The schedule is off by
 
 Open **History** and tap the clock at the top to see recent app actions. The chapters you’ve read stay on the main History screen. You can also open **Action history** from **More > Settings > Advanced**.
 
-![Diagram for Action history](../diagrams/guide-flows/reading/action-history.svg)
+<p align="center"><a href="../diagrams/guide-flows/reading/action-history.svg"><img src="../diagrams/guide-flows/reading/action-history.svg" width="480" alt="Diagram for Action history"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.2/action-history-empty.png" width="280" alt="Empty Action history screen with the message No recent actions recorded"></p>
 <p align="center"><em>Development capture · Action history with no recent actions. The History shortcut was added in v0.9.2.</em></p>

@@ -11,7 +11,7 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Source evaluation](source-evaluation.md): check sources, understand results, continue interrupted work, and set up automatic checks.
 - [Finding and prioritizing sources](sources.md): choose suggested extensions to install and decide which sources For You searches first.
 
-![Open Recommendation settings, choose a feature, and open its page.](../diagrams/recommendation-settings/navigation.svg)
+<p align="center"><a href="../diagrams/recommendation-settings/navigation.svg"><img src="../diagrams/recommendation-settings/navigation.svg" width="259" alt="Open Recommendation settings, choose a feature, and open its page."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="Discovery and recommendations — Choose a recommendation setting"></p>
 <p align="center"><em>v0.9.3 development build · Choose a recommendation setting.</em></p>
@@ -21,14 +21,14 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Rating manga and managing linked versions](ratings.md): save or clear a rating, rate confirmed versions together, manage groups, and undo supported changes.
 - [Comparing versions](versions.md): find the same manga on another source, compare chapters and page quality, and choose which version to keep.
 
-![Diagram for Manga preferences and cross-source tools](../diagrams/guide-flows/feature-guides-index/manga-preferences-and-cross-source-tools.svg)
+<p align="center"><a href="../diagrams/guide-flows/feature-guides-index/manga-preferences-and-cross-source-tools.svg"><img src="../diagrams/guide-flows/feature-guides-index/manga-preferences-and-cross-source-tools.svg" width="480" alt="Diagram for Manga preferences and cross-source tools"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/group-rating-menu.png" width="280" alt="Manga preferences and cross-source tools — Review the available group ratings"></p>
 <p align="center"><em>v0.8.24 · Review the available group ratings.</em></p>
 
 ## Reader and local tools
 
-- [Local tracking](local-tracking.md): edit chapter progress, share it between linked versions, and control updates from external trackers.
+- [Local tracking](local-tracking.md): edit chapter progress, share it between linked versions, and control updates from external trackers. [Connect MangaBaka or Comick](local-tracking.md#sign-in-to-mangabaka-or-comick).
 - [Reading and chapter navigation](reading.md): adjust the reader, use timers and schedules, switch sources, and jump to your last-read position.
 - [Downloads](downloads.md): download one copy of each chapter or one scanlator's chapters, and see why a download failed.
 - [Searching downloaded pages with OCR](ocr.md): recognize and search page text, open matching pages, and clear saved text.
@@ -36,7 +36,7 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 
 Use ratings to shape recommendations. Use local tracking to record your reading status and resume from a saved chapter.
 
-![Ratings and optional recent reading influence recommendations. Tracked chapter progress helps you resume reading.](../diagrams/overview/ratings-and-reading.svg)
+<p align="center"><a href="../diagrams/overview/ratings-and-reading.svg"><img src="../diagrams/overview/ratings-and-reading.svg" width="441" alt="Ratings and optional recent reading influence recommendations. Tracked chapter progress helps you resume reading."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/local-progress.png" width="280" alt="Local tracking panel showing reading status and saved chapter"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Locate your reading status and chapter.</em></p>
@@ -49,7 +49,7 @@ Use ratings to shape recommendations. Use local tracking to record your reading 
 - [Links, Undo, and file safety](safety.md): open links carefully, undo supported actions, and remove identified incomplete files.
 - [How features work together](overview.md): how ratings, progress, backups, and network activity fit together.
 
-![Diagram for Source, extension, and safety boundaries](../diagrams/guide-flows/feature-guides-index/source-extension-and-safety-boundaries.svg)
+<p align="center"><a href="../diagrams/guide-flows/feature-guides-index/source-extension-and-safety-boundaries.svg"><img src="../diagrams/guide-flows/feature-guides-index/source-extension-and-safety-boundaries.svg" width="266" alt="Diagram for Source, extension, and safety boundaries"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Troubleshooting settings with Source diagnostics and Reset and clear"></p>
 <p align="center"><em>v0.8.25 development build · Open Source diagnostics for a failed source, or use Reset and clear to review the available reset options.</em></p>

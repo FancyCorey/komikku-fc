@@ -6,7 +6,7 @@ Komikku FC opens manga through websites and extensions, connects to trackers you
 
 If a manga link is rejected or does not open, check the address and find the manga through **Browse** instead. Do not try to bypass a rejected address. A working link does not prove that its website is safe. See [Links, Undo, and file safety](feature-guides/safety.md).
 
-![Diagram for Opening links](diagrams/guide-flows/security-and-integration/opening-links.svg)
+<p align="center"><a href="diagrams/guide-flows/security-and-integration/opening-links.svg"><img src="diagrams/guide-flows/security-and-integration/opening-links.svg" width="480" alt="Diagram for Opening links"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="Opening links — Find a source directly in Browse if a link fails"></p>
 <p align="center"><em>v0.9.3 development build · Find a source directly in Browse if a link fails.</em></p>
@@ -17,7 +17,7 @@ An extension is installed code that can contact its own services. Source evaluat
 
 Check the displayed result before retrying. Cancelling stops the pending task, but does not necessarily reverse work that already finished. See [Extensions](feature-guides/extensions.md), [Source evaluation](feature-guides/source-evaluation.md), and [Troubleshooting](feature-guides/troubleshooting.md).
 
-![Diagram for Extensions and unavailable sources](diagrams/guide-flows/security-and-integration/extensions-and-unavailable-sources.svg)
+<p align="center"><a href="diagrams/guide-flows/security-and-integration/extensions-and-unavailable-sources.svg"><img src="diagrams/guide-flows/security-and-integration/extensions-and-unavailable-sources.svg" width="480" alt="Diagram for Extensions and unavailable sources"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/browse-extensions.png" width="280" alt="Extensions and unavailable sources — Check the extension and its language before updating"></p>
 <p align="center"><em>v0.9.3 development build · Check the extension and its language before updating.</em></p>
@@ -28,7 +28,7 @@ Open **History > Action history** to review supported recorded changes. Use **Un
 
 Undo is not a complete backup. Undoing a chapter's read or bookmark change does not undo reading history or tracker progress. A local reversal cannot guarantee reversal of a tracker update or extension installation. See [file safety](feature-guides/safety.md#undoing-supported-changes) and [Backups](feature-guides/backups.md).
 
-![Diagram for Undo and backups](diagrams/guide-flows/security-and-integration/undo-and-backups.svg)
+<p align="center"><a href="diagrams/guide-flows/security-and-integration/undo-and-backups.svg"><img src="diagrams/guide-flows/security-and-integration/undo-and-backups.svg" width="461" alt="Diagram for Undo and backups"></a></p>
 
 <p align="center"><img src="visual-guide/action-history-undo.png" width="280" alt="Undo and backups — Find Undo next to a supported change"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Find Undo next to a supported change.</em></p>
@@ -41,7 +41,7 @@ Source evaluation's copied diagnostics replace raw error text with a short categ
 
 Read any file, screenshot, or log before sharing it. See [Sharing](feature-guides/sharing.md) and [Privacy and data](privacy-and-data.md). Report security concerns through the [security policy](../../SECURITY.md).
 
-![Diagram for Incomplete files and shared diagnostics](diagrams/guide-flows/security-and-integration/incomplete-files-and-shared-diagnostics.svg)
+<p align="center"><a href="diagrams/guide-flows/security-and-integration/incomplete-files-and-shared-diagnostics.svg"><img src="diagrams/guide-flows/security-and-integration/incomplete-files-and-shared-diagnostics.svg" width="480" alt="Diagram for Incomplete files and shared diagnostics"></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Incomplete files and shared diagnostics — Decide what to do with the unfinished export"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Decide what to do with the unfinished export.</em></p>

@@ -8,7 +8,7 @@ On a manga page, tap **More** below the title, then **Find best version**. If th
 
 Choosing **Group and compare** saves the group even if you leave without copying or migrating. Check the titles and covers before you confirm.
 
-![Diagram for Where you find it](../diagrams/guide-flows/versions/where-you-find-it.svg)
+<p align="center"><a href="../diagrams/guide-flows/versions/where-you-find-it.svg"><img src="../diagrams/guide-flows/versions/where-you-find-it.svg" width="431" alt="Diagram for Where you find it"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="280" alt="Where you find it — Open More below the manga title"></p>
 <p align="center"><em>v0.8.24 · Open More below the manga title.</em></p>
@@ -32,7 +32,7 @@ Use **Change chapter** to return to your selection. If the nearest match has a d
 
 [See the tablet layout](../visual-guide/v0.9.3/best-version-comparison-tablet.png).
 
-![Diagram for Compare from search or the reader](../diagrams/guide-flows/versions/compare-from-search-or-the-reader.svg)
+<p align="center"><a href="../diagrams/guide-flows/versions/compare-from-search-or-the-reader.svg"><img src="../diagrams/guide-flows/versions/compare-from-search-or-the-reader.svg" width="293" alt="Diagram for Compare from search or the reader"></a></p>
 
 ## Preview pages
 
@@ -54,13 +54,13 @@ Tap **Read** to start reading the selected version. When a library transfer is a
 <p align="center"><img src="../visual-guide/best-version-preview-comparison.png" width="420" alt="Best Version preview showing chapter pages for comparison"></p>
 <p align="center"><em>v0.8.20-fix5 · Earlier Best Version preview with source names hidden.</em></p>
 
-![Diagram for Preview pages](../diagrams/guide-flows/versions/preview-pages.svg)
+<p align="center"><a href="../diagrams/guide-flows/versions/preview-pages.svg"><img src="../diagrams/guide-flows/versions/preview-pages.svg" width="291" alt="Diagram for Preview pages"></a></p>
 
 ## Migration result
 
 After a successful transfer, tap **Done** to open the destination. If the transfer stops, check both versions before you retry.
 
-<img src="../diagrams/versions/migration-result.svg" width="460" alt="Confirm Migrate or Copy, save the confirmed relationship, then apply migration steps. Check a failed or partial result before retrying; it does not undo the saved link.">
+<p align="center"><a href="../diagrams/versions/migration-result.svg"><img src="../diagrams/versions/migration-result.svg" width="460" alt="Confirm Migrate or Copy, save the confirmed relationship, then apply migration steps. Check a failed or partial result before retrying; it does not undo the saved link."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-fix2/migration-complete.png" width="320" alt="Migration complete with a Done button"></p>
 <p align="center"><em>v0.9.3-fix2 candidate · Compose example. A completed migration opens the destination when you tap Done.</em></p>
@@ -76,7 +76,7 @@ Both actions refresh the destination’s chapter list and add it to your library
 <p align="center"><img src="../visual-guide/v0.9.3-dev/copy-or-migrate.png" width="280" alt="Before you confirm — Review which data will move before confirming"></p>
 <p align="center"><em>v0.9.3 development build · Sample destination. Choose Copy or Migrate and check the options before confirming.</em></p>
 
-![Diagram for Before you confirm](../diagrams/guide-flows/versions/before-you-confirm.svg)
+<p align="center"><a href="../diagrams/guide-flows/versions/before-you-confirm.svg"><img src="../diagrams/guide-flows/versions/before-you-confirm.svg" width="480" alt="Diagram for Before you confirm"></a></p>
 
 ### After you confirm
 
@@ -88,7 +88,7 @@ If a transfer fails, the link and earlier changes can stay in place. Check both 
 
 When **Rate a group together** is on, an unrated destination can receive the group’s rating, even outside local tracking. An existing rating stays in place. [Ratings](ratings.md#rate-a-whole-group-at-once)
 
-![Diagram for After you confirm](../diagrams/guide-flows/versions/after-you-confirm.svg)
+<p align="center"><a href="../diagrams/guide-flows/versions/after-you-confirm.svg"><img src="../diagrams/guide-flows/versions/after-you-confirm.svg" width="315" alt="Diagram for After you confirm"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-fix2/migration-interrupted.png" width="320" alt="Interrupted migration says the link was saved and asks you to check both versions"></p>
 <p align="center"><em>v0.9.3-fix2 candidate · Compose example. If interrupted, check both editions before trying again.</em></p>
@@ -102,4 +102,4 @@ Komikku FC handles finding, linking, and comparing versions. If you choose anoth
 <p align="center"><img src="../visual-guide/v0.9.1/create-backup.png" width="280" alt="Data, privacy, and recovery — Back up your library and tracking details before making changes"></p>
 <p align="center"><em>v0.9.1 · Back up your library and tracking details before making changes.</em></p>
 
-![Diagram for Data, privacy, and recovery](../diagrams/guide-flows/versions/data-privacy-and-recovery.svg)
+<p align="center"><a href="../diagrams/guide-flows/versions/data-privacy-and-recovery.svg"><img src="../diagrams/guide-flows/versions/data-privacy-and-recovery.svg" width="270" alt="Diagram for Data, privacy, and recovery"></a></p>
