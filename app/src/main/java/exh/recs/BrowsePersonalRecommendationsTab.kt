@@ -1,6 +1,7 @@
 package exh.recs
 
 // KMK -->
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -771,6 +772,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
             // KMK <--
         ),
         content = { contentPadding, snackbarHostState ->
+            // KMK: Back ends selection first, like the library
+            BackHandler(enabled = ForYouSelectionPolicy.isSelectionMode(selectedManga)) {
+                selectedManga = ForYouSelectionPolicy.clear()
+            }
             ratingsToClear?.let { targets ->
                 val canClear = exclusions != null && targets.all { target ->
                     MangaIdentityKey(target.source, target.url) in selectedManga &&

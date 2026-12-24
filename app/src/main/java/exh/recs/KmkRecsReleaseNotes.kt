@@ -51,6 +51,7 @@ object KmkRecsReleaseNotes {
         - **Local tracking:** A linked tracker can now mark a manga Completed locally even when automatic chapter marking is off. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#change-automatic-behavior)
         - **Similar manga:** When a manga or group has many tags, installed sources now search with the genres they support and try fewer if nothing turns up. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#more-recommendations-for-a-manga)
         - **Source actions:** When an extension finishes loading, the manga page updates its source name and available actions. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#what-changes-and-what-stays-familiar)
+        - **Taps and Back:** Tapping twice quickly opens a page once. While you’re selecting manga in For You or a rated list, Back clears the selection first. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#top-picks-selection-and-sharing)
 
         ## KMK-Recs v0.9.6
 

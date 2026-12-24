@@ -4,10 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.ScreenModelStore
 import cafe.adriel.voyager.core.screen.Screen
@@ -103,9 +106,24 @@ fun ScreenTransition(
         contentKey = { it.key },
         // KMK <--
     ) { screen ->
-        navigator.saveableState("transition", screen) {
-            content(screen)
+        // KMK -->
+        // The page sliding out stays composed, so a quick second tap would open the same page twice.
+        val leaving = screen.key != navigator.lastItem.key
+        Box(modifier = Modifier.ignoreTouches(leaving), propagateMinConstraints = true) {
+            navigator.saveableState("transition", screen) {
+                content(screen)
+            }
         }
+        // KMK <--
     }
     // KMK: BackHandler moved above AnimatedContent
 }
+
+// KMK -->
+private fun Modifier.ignoreTouches(enabled: Boolean): Modifier = pointerInput(enabled) {
+    if (!enabled) return@pointerInput
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+    }
+}
+// KMK <--

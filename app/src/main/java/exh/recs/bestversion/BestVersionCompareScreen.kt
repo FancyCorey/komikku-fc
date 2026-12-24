@@ -506,19 +506,30 @@ class BestVersionCompareScreen(
                                     fullscreenCandidateUrl = key.url
                                     screenModel.openFullscreenCandidate(key)
                                 } else {
+                                    // KMK: one reader per tap, like playChapter; a failed lookup shows the same message
+                                    if (launchingChapter) return@openReader
+                                    launchingChapter = true
                                     readerScope.launch {
-                                        val localChapter = getChapterByUrlAndMangaId.await(chapter.url, manga.id)
-                                            ?: updateMangaFromRemote(manga = manga, fetchChapters = true)
-                                                .getOrNull()
-                                                ?.let { getChapterByUrlAndMangaId.await(chapter.url, manga.id) }
-                                        if (localChapter != null) {
-                                            context.startActivity(ReaderActivity.newIntent(context, manga.id, localChapter.id, preview = true))
-                                        } else {
-                                            Toast.makeText(
-                                                context,
-                                                chapterUnavailableText,
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
+                                        try {
+                                            val localChapter = getChapterByUrlAndMangaId.await(chapter.url, manga.id)
+                                                ?: updateMangaFromRemote(manga = manga, fetchChapters = true)
+                                                    .getOrNull()
+                                                    ?.let { getChapterByUrlAndMangaId.await(chapter.url, manga.id) }
+                                            if (localChapter != null) {
+                                                context.startActivity(ReaderActivity.newIntent(context, manga.id, localChapter.id, preview = true))
+                                            } else {
+                                                Toast.makeText(
+                                                    context,
+                                                    chapterUnavailableText,
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        } catch (e: kotlinx.coroutines.CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, chapterUnavailableText, Toast.LENGTH_SHORT).show()
+                                        } finally {
+                                            launchingChapter = false
                                         }
                                     }
                                 }

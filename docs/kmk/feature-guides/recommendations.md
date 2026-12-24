@@ -248,7 +248,7 @@ Top Picks combines the strongest currently available matches into a focused list
 <p align="center"><img src="../visual-guide/top-picks-preference-actions.png" width="260" alt="Top Picks in selection mode with preference actions"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Selecting manga in Top Picks to apply a preference.</em></p>
 
-Hold a card, select any other manga, then tap **Rate** to choose **Love**, **Like**, **Dislike**, or **Not interested** for the selection. Single-item actions can open the manga or continue into [version comparison](versions.md).
+Hold a card, select any other manga, then tap **Rate** to choose **Love**, **Like**, **Dislike**, or **Not interested** for the selection. Single-item actions can open the manga or continue into [version comparison](versions.md). Press **Back** to clear the selection and stay on the page.
 
 Top Picks, an individual source row, or a rated collection can also be exported as a recommendation bundle to share. Import opens a review screen first. Check the manga and source matches before adding anything to your library. Entries that cannot be matched or read are identified rather than silently added as another manga. See [Sharing](sharing.md).
 

@@ -38,6 +38,7 @@ class ReaderPreviewRouteTest {
         assertTrue(handback.contains("screenModel.openFullscreenCandidate(key)"))
         assertFalse(handback.contains("startActivity"))
         assertFalse(handback.contains("updateMangaFromRemote"))
+        assertTrue(legacy.single().substringBefore("readerScope.launch {").contains("if (launchingChapter) return@openReader"))
         assertTrue(source.contains("onFullPreview = { target, page -> playChapter(target, preview = true, page = page) }"))
         assertTrue(source.contains("ReaderActivity.newIntent(context, target.manga.id, localChapter.id, page, preview)"))
     }

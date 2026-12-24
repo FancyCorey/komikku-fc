@@ -1,8 +1,10 @@
 package exh.recs.loved
 
 // KMK -->
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -417,6 +420,8 @@ internal fun RatedMangaCollectionContent(
         }
     }
 
+    // KMK: Back ends selection first, like the library
+    BackHandler(enabled = selectionMode, onBack = screenModel::clearSelection)
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = { scrollBehavior ->
@@ -770,23 +775,10 @@ internal fun RatedMangaCollectionContent(
                                     // overlay (recommendation actions moved into the grouped menu below).
                                     if (!s.selectionMode && !useSelectionActions) {
                                         Box(modifier = Modifier.align(Alignment.TopStart)) {
-                                            Surface(
-                                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                                                shape = MaterialTheme.shapes.extraSmall,
-                                                modifier = Modifier.padding(2.dp),
-                                            ) {
-                                                IconButton(
-                                                    onClick = { showItemMenu = true },
-                                                    modifier = Modifier.size(28.dp),
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.MoreVert,
-                                                        contentDescription = stringResource(KMR.strings.wording_rated_manga_more, item.manga?.title ?: item.taste.title),
-                                                        modifier = Modifier.size(16.dp),
-                                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    )
-                                                }
-                                            }
+                                            RatedCardMenuButton(
+                                                description = stringResource(KMR.strings.wording_rated_manga_more, item.manga?.title ?: item.taste.title),
+                                                onClick = { showItemMenu = true },
+                                            )
                                             RatedMangaItemMenu(
                                                 expanded = showItemMenu,
                                                 onDismiss = { showItemMenu = false },
@@ -1339,6 +1331,30 @@ internal fun RatedMangaChangeRatingDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(KMR.strings.rated_manga_confirm_cancel)) }
         },
     )
+}
+
+/** Small corner badge with a full 48dp touch area, so a near miss doesn't open the manga underneath. */
+@Composable
+internal fun RatedCardMenuButton(description: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(MaterialTheme.shapes.extraSmall)
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+            shape = MaterialTheme.shapes.extraSmall,
+            modifier = Modifier.padding(2.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = description,
+                modifier = Modifier.padding(6.dp).size(16.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+    }
 }
 
 @Composable

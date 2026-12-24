@@ -1,5 +1,6 @@
 package exh.recs.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -65,6 +66,7 @@ class RecommendationNonInstalledDiscoverySettingsScreen(
         // Settings destination screens -- see RecommendationSourcePrioritySettingsScreen.Content().
         val screenModel = navigator.rememberNavigatorScreenModel { RecommendationsSettingsScreenModel() }
         val state by screenModel.state.collectAsState()
+        BackHandler(enabled = state.isSuggestionSelectionMode, onBack = screenModel::exitSuggestionSelectionMode)
         val lazyListState = rememberLazyListState()
 
         // KMK v0.8.10: local search + sort over the already-loaded, already-scored suggestion
