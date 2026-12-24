@@ -622,7 +622,7 @@
     <string name="download_cache_invalidated">Recreating download index</string>
     <string name="pref_clear_database">Clean up non-library manga</string>
     <string name="pref_clear_database_summary">Remove saved data for manga outside your library. Rated, grouped and tracked manga are kept. It doesn’t clear cached pages or downloads.</string>
-    <string name="clear_database_source_item_count">%1$d non-library entries in database</string>
+    <string name="clear_database_source_item_count">Manga to remove: %1$d</string>
     <string name="clear_database_text">Saved data for the selected sources will be removed. Rated, grouped and tracked manga are kept.</string>
     <string name="clear_database_history_warning">Reading progress for these manga will also be removed.</string>
     <string name="clear_db_exclude_read">Keep entries with read chapters</string>
