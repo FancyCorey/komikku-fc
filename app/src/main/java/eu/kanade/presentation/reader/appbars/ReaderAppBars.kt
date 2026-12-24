@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -113,6 +115,7 @@ fun ReaderAppBars(
     // SY <--
     // KMK v0.8.4
     onClickReadingTimer: () -> Unit,
+    snackbarHostState: SnackbarHostState,
 ) {
     val isRtl = viewer is R2LPagerViewer
     val backgroundColor = MaterialTheme.colorScheme
@@ -254,6 +257,21 @@ fun ReaderAppBars(
             // KMK <--
             else -> Spacer(modifier = Modifier.weight(1f))
         }
+
+        // KMK -->
+        // Sits above the bottom controls, or at the bottom edge while they are hidden.
+        if (snackbarHostState.currentSnackbarData != null) {
+            // The side slider fills this space only while it is shown.
+            if (navBarType != NavBarType.Bottom && !visible) Spacer(modifier = Modifier.weight(1f))
+            val insets = if (visible) navigatorInsets.only(WindowInsetsSides.Horizontal) else navigatorInsets
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .windowInsetsPadding(insets)
+                    .align(Alignment.CenterHorizontally),
+            )
+        }
+        // KMK <--
 
         AnimatedVisibility(
             visible = visible,

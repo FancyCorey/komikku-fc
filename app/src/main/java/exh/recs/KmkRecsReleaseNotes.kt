@@ -42,6 +42,7 @@ object KmkRecsReleaseNotes {
         - **Google Drive:** When a device comes back online, sync compares your changes with the last sync it finished. If a sync would remove many titles, you can review the counts before you continue. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#google-drive-sync)
         - **Manga pages:** Saved chapters can appear while extensions start. The app prepares cover colors in the background. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#what-changes-and-what-stays-familiar)
         - **Best Version:** Chapter comparisons use the full phone width. Zoom in on a panel and drag to the edge of the page. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/versions.md#preview-pages)
+        - **Use as main:** Tapped the pin by mistake? Tap **Undo** to bring back your previous main source. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#switch-to-another-source)
 
         ##### Fixed
 

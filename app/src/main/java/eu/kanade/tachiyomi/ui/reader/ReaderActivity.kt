@@ -41,6 +41,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,6 +76,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.google.android.material.transition.platform.MaterialContainerTransform
 import com.hippo.unifile.UniFile
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.core.util.ifSourcesLoaded
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.connections.service.ConnectionsPreferences
@@ -391,17 +395,22 @@ open class ReaderActivity : BaseActivity() {
                         toast(if (event.removed) MR.strings.manga_removed_library else KMR.strings.alternate_source_reader_remove_failed)
                     }
                     is ReaderViewModel.Event.MainSourceSaved -> {
-                        toast(
-                            when (event.result) {
-                                ReaderMainSourceSaveResult.SAVED -> KMR.strings.alternate_source_reader_main_saved
-                                ReaderMainSourceSaveResult.SAVED_LIBRARY_ADD_FAILED -> KMR.strings.alternate_source_reader_main_saved_library_failed
-                                ReaderMainSourceSaveResult.FAILED -> KMR.strings.alternate_source_reader_main_failed
-                            },
-                        )
-                        if (viewModel.finishAfterMainSave) {
-                            viewModel.finishAfterMainSave = false
-                            finish()
+                        val message = when (event.result) {
+                            ReaderMainSourceSaveResult.SAVED -> KMR.strings.alternate_source_reader_main_saved
+                            ReaderMainSourceSaveResult.SAVED_LIBRARY_ADD_FAILED -> KMR.strings.alternate_source_reader_main_saved_library_failed
+                            ReaderMainSourceSaveResult.FAILED -> KMR.strings.alternate_source_reader_main_failed
                         }
+                        showMainSourceMessage(message, event.undo)
+                    }
+                    is ReaderViewModel.Event.MainSourceUndone -> {
+                        val message = when (event.result) {
+                            ReaderMainSourceUndoResult.UNDONE -> KMR.strings.alternate_source_reader_main_undone
+                            ReaderMainSourceUndoResult.UNDONE_LIBRARY_REMOVE_FAILED ->
+                                KMR.strings.alternate_source_reader_main_undone_library_failed
+                            ReaderMainSourceUndoResult.CHANGED -> KMR.strings.rated_manga_group_undo_conflict
+                            ReaderMainSourceUndoResult.FAILED -> KMR.strings.rated_manga_group_undo_failed
+                        }
+                        showMainSourceMessage(message, event.undo.takeIf { event.result == ReaderMainSourceUndoResult.FAILED })
                     }
                     ReaderViewModel.Event.ChapterCompletionActionFailed -> {
                         toast(KMR.strings.chapter_completion_action_failed)
@@ -438,6 +447,32 @@ open class ReaderActivity : BaseActivity() {
             }
             .launchIn(lifecycleScope)
     }
+
+    // KMK -->
+    private val snackbarHostState = SnackbarHostState()
+
+    private fun showMainSourceMessage(message: StringResource, undo: ReaderMainSourceUndo?) {
+        snackbarHostState.currentSnackbarData?.dismiss()
+        if (viewModel.finishAfterMainSave) {
+            viewModel.finishAfterMainSave = false
+            toast(message)
+            finish()
+            return
+        }
+        if (undo == null) {
+            toast(message)
+            return
+        }
+        lifecycleScope.launch {
+            val choice = snackbarHostState.showSnackbar(
+                message = stringResource(message),
+                actionLabel = stringResource(MR.strings.action_undo),
+                duration = SnackbarDuration.Long,
+            )
+            if (choice == SnackbarResult.ActionPerformed) viewModel.undoUseAsMain(undo)
+        }
+    }
+    // KMK <--
 
     private fun ReaderActivityBinding.setComposeOverlay(): Unit = composeOverlay.setComposeContent {
         // KMK -->
@@ -1438,6 +1473,7 @@ open class ReaderActivity : BaseActivity() {
             // SY <--
             // KMK v0.8.4
             onClickReadingTimer = viewModel::openReadingTimerDialog,
+            snackbarHostState = snackbarHostState,
         )
     }
 

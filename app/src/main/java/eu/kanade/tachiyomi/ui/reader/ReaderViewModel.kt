@@ -2256,6 +2256,8 @@ class ReaderViewModel @JvmOverloads constructor(
         savingMainSource = true
         mutableMainSourceGroup.value = null
         val target = session.currentRoute.record
+        var undoEntryId: String? = null
+        var addedMangaId: Long? = null
         viewModelScope.launch {
             val result = try {
                 saveReaderMainSource(
@@ -2270,10 +2272,12 @@ class ReaderViewModel @JvmOverloads constructor(
                                 groupPrimaries,
                                 Injekt.get(),
                                 sourcePreferencesForRatingPrompt,
-                            ) { confirmedMainGroup(session) == group && mainSourceSession() == session }.succeeded
+                            ) { confirmedMainGroup(session) == group && mainSourceSession() == session }
+                                .also { undoEntryId = it.undoEntryId }
+                                .succeeded
                     },
                     updateLibrary = {
-                        updateLibraryForNewMain(session).also { libraryReady ->
+                        updateLibraryForNewMain(session) { addedMangaId = it }.also { libraryReady ->
                             if (libraryReady) chosenMainId = session.currentRoute.mangaId
                         }
                     },
@@ -2282,8 +2286,49 @@ class ReaderViewModel @JvmOverloads constructor(
                 savingMainSource = false
                 refreshMainSourceAction()
             }
-            eventChannel.send(Event.MainSourceSaved(result))
+            val undo = undoEntryId?.takeIf { result != ReaderMainSourceSaveResult.FAILED }
+                ?.let { ReaderMainSourceUndo(it, addedMangaId) }
+            eventChannel.send(Event.MainSourceSaved(result, undo))
         }
+    }
+
+    /** Brings back the previous main source and takes back a library add made by the same tap. */
+    internal fun undoUseAsMain(undo: ReaderMainSourceUndo) {
+        if (savingMainSource) return
+        savingMainSource = true
+        mainSourceLookup?.cancel()
+        mutableMainSourceGroup.value = null
+        viewModelScope.launch {
+            val result = try {
+                // Leaving the reader must not stop between the main source and the library.
+                withContext(NonCancellable) {
+                    undoReaderMainSource(
+                        restoreMain = {
+                            exh.recs.matching.GroupTrackingLifecycle().undo(
+                                undo.entryId,
+                                exh.util.GroupUndoService(),
+                                exh.recs.matching.GroupJoinConfirmations(),
+                            )
+                        },
+                        restoreLibrary = {
+                            chosenMainId = null
+                            migrateFromForExit = null
+                            removeFromLibraryAfterUndo(undo.addedMangaId)
+                        },
+                    )
+                }
+            } finally {
+                savingMainSource = false
+                refreshMainSourceAction()
+            }
+            eventChannel.send(Event.MainSourceUndone(result, undo))
+        }
+    }
+
+    private suspend fun removeFromLibraryAfterUndo(mangaId: Long?): Boolean {
+        // A tap on the heart since then is a separate choice, so that title stays.
+        if (mangaId == null || mangaId in mutableAddedToLibraryHere.value) return true
+        return getManga.await(mangaId)?.favorite != true || updateManga.awaitUpdateFavorite(mangaId, false)
     }
 
     // When the old entry is in the library, leaving the reader offers Migrate / Copy.
@@ -2291,7 +2336,7 @@ class ReaderViewModel @JvmOverloads constructor(
 
     internal fun takeMigrateFromForExit(): Long? = migrateFromForExit.also { migrateFromForExit = null }
 
-    private suspend fun updateLibraryForNewMain(session: AlternateSourceReaderSession): Boolean {
+    private suspend fun updateLibraryForNewMain(session: AlternateSourceReaderSession, onAdded: (Long) -> Unit): Boolean {
         migrateFromForExit = null
         val target = getManga.await(session.currentRoute.mangaId) ?: return false
         val origin = getManga.await(session.primaryResumeRoute.mangaId)
@@ -2299,7 +2344,8 @@ class ReaderViewModel @JvmOverloads constructor(
             migrateFromForExit = origin.id
             return true
         }
-        return target.favorite || updateManga.awaitUpdateFavorite(target.id, true)
+        if (target.favorite) return true
+        return updateManga.awaitUpdateFavorite(target.id, true).also { added -> if (added) onAdded(target.id) }
     }
 
     private val pendingLibraryAdds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
@@ -4560,7 +4606,8 @@ class ReaderViewModel @JvmOverloads constructor(
         // KMK Confirmed Blocker Remediation follow-up Phase 2: sent when
         // markNotInterestedFromChapterCompletionPrompt's preference write fails (non-fatal,
         // non-cancellation) -- the prompt stays open rather than closing as if the action succeeded.
-        data class MainSourceSaved(val result: ReaderMainSourceSaveResult) : Event
+        data class MainSourceSaved(val result: ReaderMainSourceSaveResult, val undo: ReaderMainSourceUndo?) : Event
+        data class MainSourceUndone(val result: ReaderMainSourceUndoResult, val undo: ReaderMainSourceUndo) : Event
         data class LibraryAddResult(val saved: Boolean) : Event
         data class LibraryRemoveResult(val removed: Boolean) : Event
         data object ChapterCompletionActionFailed : Event
