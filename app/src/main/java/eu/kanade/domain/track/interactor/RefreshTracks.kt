@@ -42,6 +42,8 @@ class RefreshTracks(
         // KMK --> v0.8.24: refresh the remote record and upload newer local progress, but do not mark local
         // chapters or the local tracker from the remote record (that stays behind the sync-from-trackers setting).
         uploadOnly: Boolean = false,
+        // Import status independently when chapter marking is disabled. Only a manual pull uploads.
+        localStatusOnly: Boolean = false,
         // KMK <--
     ): List<Pair<Tracker?, Throwable>> {
         return supervisorScope {
@@ -71,10 +73,14 @@ class RefreshTracks(
                             MirrorTrackToLinkedVersions({ getTracks }, { insertTrack }).await(updatedTrack, authoritative = true)
                             // KMK <--
                             // KMK -->
-                            if (!uploadOnly) {
+                            if (!uploadOnly || localStatusOnly) {
                                 // KMK <--
                                 try {
-                                    syncLocalTrackingFromExternal?.sync(updatedTrack, service)
+                                    if (localStatusOnly) {
+                                        syncLocalTrackingFromExternal?.syncStatus(updatedTrack, service)
+                                    } else {
+                                        syncLocalTrackingFromExternal?.sync(updatedTrack, service)
+                                    }
                                 } catch (error: CancellationException) {
                                     throw error
                                 } catch (error: Throwable) {
@@ -84,6 +90,7 @@ class RefreshTracks(
                                 }
                             }
                             // KMK -->
+                            if (localStatusOnly && !uploadOnly) return@async null
                             if (uploadOnly) {
                                 syncChapterProgressWithTrack.sync(mangaId, updatedTrack, service, applyRemoteToLocal = false)
                             } else {
@@ -113,6 +120,7 @@ class RefreshTracks(
                 .awaitAll()
                 .filterNotNull()
                 .also {
+                    if (localStatusOnly) return@also
                     try {
                         // KMK v0.8.25: this manga's record only, not every tracked work in the library
                         syncLocalTrackingFromExternal?.synchronizeForMangaId(mangaId)

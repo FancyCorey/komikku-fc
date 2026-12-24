@@ -76,6 +76,74 @@ class ForYouNestedReturnTest {
     private var onCacheRead: () -> Unit = {}
     private lateinit var model: BrowsePersonalRecommendationsScreenModel
 
+    @Test
+    fun mangaVisitsKeepRowsWithHistoryAndChapterFiltersUntilManualRefreshOrExpiry() = runTest {
+        online = true
+        constrained = true
+        preferences.recommendationHideKnownManga().set(true)
+        preferences.recommendationMinChapterCount().set(5)
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val initial = searches
+        val before = model.state.value
+        assertTrue(initial > 0)
+        assertEquals(setOf(1L, 2L), (before.items[source] as Success).result.map { it.manga.id }.toSet())
+        cache.clear()
+        now += 60_000
+        model.openingManga()
+        assertTrue(model.resumeMangaVisit())
+        assertFalse(model.resumeMangaVisit())
+        advanceUntilIdle()
+        assertTrue(before === model.state.value)
+        coEvery { known.await(any()) } returns setOf(1L)
+        model.openingManga()
+        assertTrue(model.resumeMangaVisit())
+        advanceUntilIdle()
+        val after = model.state.value
+        assertEquals(before.resultGeneration, after.resultGeneration)
+        assertEquals(setOf(2L), (after.items[source] as Success).result.map { it.manga.id }.toSet())
+        assertFalse(after.isLoading || after.checkingEligibility)
+        assertEquals(initial, searches)
+        now += 540_000
+        model.openingManga()
+        assertFalse(model.resumeMangaVisit())
+        model.userRefresh()
+        advanceUntilIdle()
+        assertTrue(searches > initial)
+    }
+
+    @Test
+    fun mangaReturnRechecksVisibilityWithoutRestoringFilteredRows() = runTest {
+        val flow = seed()
+        flow.value = flow.value.copy(isOffline = true)
+        coEvery { known.await(any()) } returns setOf(1L)
+        preferences.recommendationHideKnownManga().set(true)
+        profile = profile.copy(blockedGroups = setOf("horror"))
+        model.openingManga()
+        assertTrue(model.resumeMangaVisit())
+        advanceUntilIdle()
+        assertDisplayed(setOf(2L))
+        assertEquals(0, searches)
+    }
+
+    @Test
+    fun backingOutWhileRowsLoadDoesNotStartANewSearchOrCancelTheCurrentOne() = runTest {
+        val flow = seed()
+        online = true
+        flow.value = flow.value.copy(resultGeneration = 4, isLoading = true)
+        model.openingManga()
+        assertTrue(model.resumeMangaVisit())
+        advanceUntilIdle()
+        assertTrue(flow.value.isLoading)
+        assertEquals(4L, flow.value.resultGeneration)
+        flow.value = flow.value.copy(isLoading = false)
+        advanceUntilIdle()
+        assertFalse(flow.value.isLoading)
+        assertEquals(4L, flow.value.resultGeneration)
+        assertEquals(0, searches)
+        assertTrue(flow.value.items.isNotEmpty())
+    }
+
     private fun title(id: Long, genre: String = "Action") = Manga.create().copy(
         id = id,
         source = 71L,

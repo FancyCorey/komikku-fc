@@ -17,6 +17,8 @@ import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.SyncStatus
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.data.sync.service.DriveFailure
+import eu.kanade.tachiyomi.data.sync.service.DriveIssue
 import eu.kanade.tachiyomi.data.sync.service.GoogleDriveAuthorizationRequired
 import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.isRunning
@@ -68,6 +70,12 @@ class SyncDataJob(private val context: Context, workerParams: WorkerParameters) 
             }
             notifier.showSyncError(context.getString(message))
             resultAfterFailure(authorizationRequired = true)
+        } catch (e: DriveFailure) {
+            currentCoroutineContext().ensureActive()
+            notifier.showSyncError(context.getString(e.issue.messageRes))
+            resultAfterFailure(
+                authorizationRequired = e.issue !in setOf(DriveIssue.BUSY, DriveIssue.NETWORK, DriveIssue.CONFLICT),
+            )
         } catch (e: CancellationException) {
             // KMK: previously caught here and converted into Result.success() -- see
             // LibraryUpdateJob.doWork() for the identical fix and its full rationale. Rethrowing

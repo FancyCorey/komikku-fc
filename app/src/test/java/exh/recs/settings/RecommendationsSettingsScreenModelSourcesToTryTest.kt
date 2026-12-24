@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -72,6 +73,7 @@ import tachiyomi.domain.taste.interactor.SetTagTaste
 import tachiyomi.domain.taste.interactor.TasteDiagnosticsResult
 import tachiyomi.domain.taste.interactor.TasteDiagnosticsSummary
 import tachiyomi.domain.taste.interactor.TasteRatingCounts
+import tachiyomi.domain.taste.interactor.TasteSuggestionResult
 import tachiyomi.domain.taste.model.TasteProfileConfidence
 import tachiyomi.i18n.kmk.KMR
 
@@ -113,13 +115,14 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         pkgName: String = "eu.kanade.tachiyomi.extension.en.a",
         signatureHash: String = "sig1",
         apkUrl: String = "https://example.invalid/a.apk",
+        language: String = "en",
     ) = Extension.Available(
         name = "A",
         pkgName = pkgName,
         versionName = "1.0.0",
         versionCode = 1L,
         libVersion = 1.5,
-        lang = "en",
+        lang = language,
         isNsfw = false,
         signatureHash = signatureHash,
         storeName = "Store",
@@ -158,11 +161,14 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
         },
         setSourceEnabled: SetRecommendationSourceEnabled = mockk(relaxed = true),
         clearMemory: ClearRecommendationCandidateMemory = mockk(relaxed = true),
+        getTasteSuggestions: GetTasteSuggestions = mockk(relaxed = true),
         getTasteDiagnostics: GetTasteDiagnostics = mockk(relaxed = true),
         visibleSources: List<Source> = emptyList(),
+        registeredSources: MutableStateFlow<List<Source>> = MutableStateFlow(visibleSources),
     ): RecommendationsSettingsScreenModel {
         val sourceManager = mockk<SourceManager>(relaxed = true)
-        every { sourceManager.getVisibleSources() } returns visibleSources
+        every { sourceManager.sources } returns registeredSources
+        every { sourceManager.getVisibleSources() } answers { registeredSources.value }
 
         val getTagTaste = mockk<GetTagTaste>(relaxed = true)
         every { getTagTaste.subscribeAll() } returns flowOf(emptyList())
@@ -184,7 +190,7 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
             extensionManager = extensionManager,
             getNonInstalledSourceSuggestions = getNonInstalledSourceSuggestions,
             clearMemory = clearMemory,
-            getTasteSuggestions = mockk<GetTasteSuggestions>(relaxed = true),
+            getTasteSuggestions = getTasteSuggestions,
             getTasteDiagnostics = getTasteDiagnostics,
             getSourceEvaluations = getSourceEvaluations,
             getSourceRecommendationFit = mockk<tachiyomi.domain.taste.interactor.GetSourceRecommendationFit> {
@@ -380,6 +386,75 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
     }
 
     @Test
+    fun `delayed source registration and removal update settings without extension changes`() = runTest {
+        val manager = fakeExtensionManager()
+        val available = MutableStateFlow(emptyList<Extension.Available>())
+        every { manager.availableExtensionsFlow } returns available
+        val registered = MutableStateFlow(emptyList<Source>())
+        val holder = "recommendation-source-registration-test"
+        val model = ScreenModelStore.getOrPut(holder, null) {
+            buildModel(manager, registeredSources = registered)
+        }
+        try {
+            advanceUntilIdle()
+            assertTrue(model.state.value.orderedSources.isEmpty())
+
+            registered.value = listOf(StubSource(11L, "en", "English"), StubSource(12L, "fr", "French"))
+            advanceUntilIdle()
+            assertEquals(listOf(11L), model.state.value.orderedSources.map { it.id })
+            assertTrue("fr" in model.state.value.availableLanguages)
+
+            registered.value = emptyList()
+            advanceUntilIdle()
+            assertTrue(model.state.value.orderedSources.isEmpty())
+            assertFalse("fr" in model.state.value.availableLanguages)
+
+            available.value = listOf(availableExtension(language = "fr"))
+            advanceUntilIdle()
+            assertTrue("fr" in model.state.value.availableLanguages)
+            assertTrue(model.state.value.orderedSources.isEmpty())
+        } finally {
+            ScreenModelStore.onDisposeNavigator(holder)
+        }
+    }
+
+    @Test
+    fun `deferred suggestions distinguish loading and failure from a successful zero-rating result`() = runTest {
+        val suggestions = mockk<GetTasteSuggestions>()
+        val pending = CompletableDeferred<TasteSuggestionResult>()
+        coEvery { suggestions.await() } coAnswers { pending.await() }
+        val holder = "recommendation-deferred-suggestions-test"
+        val model = ScreenModelStore.getOrPut(holder, null) {
+            buildModel(fakeExtensionManager(), getTasteSuggestions = suggestions)
+        }
+        try {
+            advanceUntilIdle()
+            coVerify(exactly = 0) { suggestions.await() }
+            assertEquals(TasteInsightState.Loading, model.state.value.tasteSuggestions)
+            val attempt = launch { model.refreshTasteSuggestions() }
+            advanceUntilIdle()
+            coVerify(exactly = 1) { suggestions.await() }
+            assertEquals(TasteInsightState.Loading, model.state.value.tasteSuggestions)
+            pending.completeExceptionally(IllegalStateException("read failed"))
+            attempt.join()
+            assertEquals(TasteInsightState.Failed, model.state.value.tasteSuggestions)
+
+            val retry = CompletableDeferred<TasteSuggestionResult>()
+            coEvery { suggestions.await() } coAnswers { retry.await() }
+            val second = launch { model.refreshTasteSuggestions() }
+            advanceUntilIdle()
+            assertEquals(TasteInsightState.Loading, model.state.value.tasteSuggestions)
+            val empty = TasteSuggestionResult(emptyList(), emptyList(), 0)
+            retry.complete(empty)
+            second.join()
+            assertEquals(TasteInsightState.Loaded(empty), model.state.value.tasteSuggestions)
+            coVerify(exactly = 2) { suggestions.await() }
+        } finally {
+            ScreenModelStore.onDisposeNavigator(holder)
+        }
+    }
+
+    @Test
     fun `reopening taste diagnostics supersedes an in-flight summary`() = runTest {
         fun diagnostics(love: Int) = TasteDiagnosticsResult(
             summary = TasteDiagnosticsSummary(
@@ -392,29 +467,42 @@ class RecommendationsSettingsScreenModelSourcesToTryTest {
             ),
             confidence = TasteProfileConfidence.EMPTY,
         )
+        val suggestions = mockk<GetTasteSuggestions>(relaxed = true)
         val reader = mockk<GetTasteDiagnostics>()
         coEvery { reader.await() } returns diagnostics(1)
         val holder = "recommendation-taste-diagnostics-test"
         val model = ScreenModelStore.getOrPut(holder, null) {
-            buildModel(fakeExtensionManager(), getTasteDiagnostics = reader)
+            buildModel(fakeExtensionManager(), getTasteSuggestions = suggestions, getTasteDiagnostics = reader)
         }
         try {
             advanceUntilIdle()
-            assertEquals(1, model.state.value.tasteDiagnostics?.summary?.ratingCounts?.love)
+            coVerify(exactly = 0) { reader.await() }
+            coVerify(exactly = 0) { suggestions.await() }
+            model.refreshTasteSuggestions()
+            coVerify(exactly = 1) { suggestions.await() }
+            coVerify(exactly = 0) { reader.await() }
+            model.refreshTasteDiagnostics()
+            assertEquals(TasteInsightState.Loaded(diagnostics(1)), model.state.value.tasteDiagnostics)
 
             val staleReadStarted = CompletableDeferred<Unit>()
             coEvery { reader.await() } coAnswers {
                 staleReadStarted.complete(Unit)
                 awaitCancellation()
             }
-            model.refreshTasteInsights()
+            val previous = launch { model.refreshTasteDiagnostics() }
             staleReadStarted.await()
+            previous.cancel()
+            previous.join()
+            assertEquals(TasteInsightState.Loading, model.state.value.tasteDiagnostics)
+            coEvery { reader.await() } throws IllegalStateException("read failed")
+            model.refreshTasteDiagnostics()
+            assertEquals(TasteInsightState.Failed, model.state.value.tasteDiagnostics)
             coEvery { reader.await() } returns diagnostics(2)
-            model.refreshTasteInsights()
+            model.refreshTasteDiagnostics()
             advanceUntilIdle()
 
-            assertEquals(2, model.state.value.tasteDiagnostics?.summary?.ratingCounts?.love)
-            assertFalse(model.state.value.tasteInsightsLoading)
+            assertEquals(TasteInsightState.Loaded(diagnostics(2)), model.state.value.tasteDiagnostics)
+            coVerify(exactly = 1) { suggestions.await() }
         } finally {
             ScreenModelStore.onDisposeNavigator(holder)
         }

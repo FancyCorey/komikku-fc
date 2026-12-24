@@ -14,7 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import cafe.adriel.voyager.core.model.rememberNavigatorScreenModel
@@ -67,6 +69,11 @@ class RecommendationTasteTagsSettingsScreen(
         // Settings destination screens -- see RecommendationSourcePrioritySettingsScreen.Content().
         val screenModel = navigator.rememberNavigatorScreenModel { RecommendationsSettingsScreenModel() }
         val state by screenModel.state.collectAsState()
+        val isCurrentScreen = navigator.lastItem == this
+        var suggestionsRetry by remember { mutableIntStateOf(0) }
+        LaunchedEffect(screenModel, isCurrentScreen, state.tagPreferences, suggestionsRetry) {
+            if (isCurrentScreen) screenModel.refreshTasteSuggestions()
+        }
         val snackbarHostState = remember { SnackbarHostState() }
         LaunchedEffect(screenModel, evalContext) {
             screenModel.tagWriteFailures.collect { message ->
@@ -221,11 +228,18 @@ class RecommendationTasteTagsSettingsScreen(
                         SectionHeader(stringResource(KMR.strings.taste_suggestions_header))
                     }
                     item(key = "suggestions_content") {
-                        TasteSuggestionsContent(
-                            suggestions = state.tasteSuggestions,
-                            onAddPreferred = { screenModel.addTasteSuggestion(it, TagPreference.PREFER) },
-                            onAddBlocked = { screenModel.addTasteSuggestion(it, TagPreference.BLOCK) },
-                        )
+                        TasteInsightContent(
+                            state = state.tasteSuggestions,
+                            loading = KMR.strings.taste_suggestions_loading,
+                            failure = KMR.strings.taste_suggestions_load_failed,
+                            onRetry = { suggestionsRetry++ },
+                        ) { suggestions ->
+                            TasteSuggestionsContent(
+                                suggestions = suggestions,
+                                onAddPreferred = { screenModel.addTasteSuggestion(it, TagPreference.PREFER) },
+                                onAddBlocked = { screenModel.addTasteSuggestion(it, TagPreference.BLOCK) },
+                            )
+                        }
                     }
                     // KMK v0.8.25: how well the sources you use match this taste lives here, next to the taste itself
                     item(key = "source_match_section") {

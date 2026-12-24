@@ -78,5 +78,5 @@ Open **More > About > What's new in Komikku FC**. The in-app history explains Ko
 
 <p align="center"><a href="../diagrams/guide-flows/overview/read-what-s-new.svg"><img src="../diagrams/guide-flows/overview/read-what-s-new.svg" width="267" alt="Diagram for Read What&#x27;s New"></a></p>
 
-<p align="center"><img src="../visual-guide/v0.9.3-fix2/whats-new.png" width="280" alt="What's new in Komikku FC showing highlights and an expanded version entry"></p>
-<p align="center"><em>v0.9.3-fix2 · Scroll past Highlights to open a version entry.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.6-fix1/whats-new.png" width="280" alt="Open a version to see the changes and their guides."></p>
+<p align="center"><em>v0.9.6-fix1 Dev · Open a version to see the changes and their guides.</em></p>

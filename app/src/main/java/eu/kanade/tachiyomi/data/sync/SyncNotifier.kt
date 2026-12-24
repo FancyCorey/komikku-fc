@@ -92,7 +92,18 @@ class SyncNotifier(private val context: Context) {
         with(completeNotificationBuilder) {
             setContentTitle(context.stringResource(SYMR.strings.sync_error))
             setContentText(error)
+            setStyle(NotificationCompat.BigTextStyle().bigText(error))
 
+            show(Notifications.ID_SYNC_COMPLETE)
+        }
+    }
+
+    fun showDriveCheck(message: String) {
+        context.cancelNotification(Notifications.ID_SYNC_PROGRESS)
+        with(completeNotificationBuilder) {
+            setContentTitle(context.getString(R.string.kmk_drive_check))
+            setContentText(message)
+            setStyle(NotificationCompat.BigTextStyle().bigText(message))
             show(Notifications.ID_SYNC_COMPLETE)
         }
     }

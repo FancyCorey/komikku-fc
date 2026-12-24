@@ -77,6 +77,7 @@ import eu.kanade.tachiyomi.data.export.LibraryExporter
 import eu.kanade.tachiyomi.data.export.LibraryExporter.ExportOptions
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.sync.SyncManager
+import eu.kanade.tachiyomi.data.sync.service.DriveRemovalGuard
 import eu.kanade.tachiyomi.data.sync.service.GoogleDriveService
 import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
 import eu.kanade.tachiyomi.ui.setting.track.GoogleDriveLoginActivity
@@ -793,6 +794,9 @@ object SettingsDataScreen : SearchableSettings {
             // KMK <--
         }
 
+        if (BuildConfig.KMK_DRIVE_READ_ONLY && syncServiceType == SyncManager.SyncService.GOOGLE_DRIVE) {
+            return preferences
+        }
         return if (syncServiceType != SyncManager.SyncService.NONE) {
             preferences + Preference.PreferenceItem.TextPreference(
                 title = stringResource(SYMR.strings.pref_choose_what_to_sync),
@@ -807,8 +811,27 @@ object SettingsDataScreen : SearchableSettings {
 
     @Composable
     private fun getAdditionalPreferences(syncPreferences: SyncPreferences): List<Preference> {
+        if (
+            BuildConfig.KMK_DRIVE_READ_ONLY &&
+            SyncManager.SyncService.fromInt(syncPreferences.syncService.get()) == SyncManager.SyncService.GOOGLE_DRIVE
+        ) {
+            val context = LocalContext.current
+            return listOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = androidx.compose.ui.res.stringResource(R.string.kmk_drive_check),
+                    subtitle = androidx.compose.ui.res.stringResource(R.string.kmk_drive_check_summary),
+                    onClick = {
+                        if (!SyncDataJob.isRunning(context)) {
+                            SyncDataJob.startNow(context, manual = true)
+                        } else {
+                            context.toast(SYMR.strings.sync_in_progress)
+                        }
+                    },
+                ),
+            )
+        }
         return listOf(
-            getSyncNowPref(),
+            getSyncNowPref(syncPreferences),
             getAutomaticSyncGroup(syncPreferences),
             // KMK -->
             Preference.PreferenceItem.SwitchPreference(
@@ -878,7 +901,7 @@ object SettingsDataScreen : SearchableSettings {
                     ),
                 )
             }
-            add(getGoogleDrivePurge())
+            if (!BuildConfig.KMK_DRIVE_READ_ONLY) add(getGoogleDrivePurge())
         }
     }
 
@@ -1078,8 +1101,38 @@ object SettingsDataScreen : SearchableSettings {
     // KMK <--
 
     @Composable
-    private fun getSyncNowPref(): Preference.PreferenceGroup {
+    private fun getSyncNowPref(syncPreferences: SyncPreferences): Preference.PreferenceGroup {
         val context = LocalContext.current
+        fun driveOwner(): String? {
+            if (syncPreferences.syncService.get() != SyncManager.SyncService.GOOGLE_DRIVE.value) return null
+            val account = syncPreferences.googleDriveAccount.get().takeIf { it.isNotBlank() } ?: return null
+            return DriveRemovalGuard.owner(account, syncPreferences.uniqueDeviceID(), syncPreferences.getSyncSettings())
+        }
+
+        var review by remember { mutableStateOf<DriveRemovalGuard.Review?>(null) }
+        review?.let { item ->
+            AlertDialog(
+                onDismissRequest = { review = null },
+                title = { Text(androidx.compose.ui.res.stringResource(R.string.kmk_drive_review)) },
+                text = { Text(androidx.compose.ui.res.stringResource(R.string.kmk_drive_removal_detail, item.here, item.cloud)) },
+                dismissButton = {
+                    TextButton(onClick = { review = null }) { Text(stringResource(MR.strings.action_cancel)) }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        review = null
+                        val owner = driveOwner()
+                        if (SyncDataJob.isRunning(context)) {
+                            context.toast(SYMR.strings.sync_in_progress)
+                        } else if (owner != null && DriveRemovalGuard.approve(owner, item)) {
+                            SyncDataJob.startNow(context, manual = true)
+                        } else {
+                            review = owner?.let(DriveRemovalGuard::pending)
+                        }
+                    }) { Text(stringResource(SYMR.strings.pref_sync_now)) }
+                },
+            )
+        }
         return Preference.PreferenceGroup(
             title = stringResource(SYMR.strings.pref_sync_now_group_title),
             preferenceItems = persistentListOf(
@@ -1089,7 +1142,8 @@ object SettingsDataScreen : SearchableSettings {
                     subtitle = stringResource(SYMR.strings.pref_sync_now_subtitle),
                     onClick = {
                         if (!SyncDataJob.isRunning(context)) {
-                            SyncDataJob.startNow(context, manual = true)
+                            review = driveOwner()?.let(DriveRemovalGuard::pending)
+                            if (review == null) SyncDataJob.startNow(context, manual = true)
                         } else {
                             context.toast(SYMR.strings.sync_in_progress)
                         }

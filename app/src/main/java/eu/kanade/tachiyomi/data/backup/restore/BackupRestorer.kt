@@ -84,6 +84,16 @@ class BackupRestorer(
     // KMK <--
 ) {
 
+    // KMK: Drive applies under its existing sync job. A partial restore cannot advance the baseline.
+    private var applyingDrive = false
+
+    internal suspend fun applyDrive(backup: Backup, options: RestoreOptions) {
+        check(isSync && !options.localTracker)
+        applyingDrive = true
+        restoreDecodedBackup(backup, options)
+        check(errors.isEmpty())
+    }
+
     private var restoreAmount = 0
     private var restoreProgress = 0
     private val bookkeepingMutex = Mutex()
@@ -248,6 +258,7 @@ class BackupRestorer(
                         emptySet()
                     },
                     mangaJob = mangaJob,
+                    syncRemovals = backup.takeIf { isSync && applyingDrive },
                 )
             }
             // KMK <--
@@ -299,6 +310,7 @@ class BackupRestorer(
             restoreProgress += 1
             restoreProgress
         }
+        if (applyingDrive) return
         with(notifier) {
             showRestoreProgress(label, progress, restoreAmount, isSync)
                 .show(Notifications.ID_RESTORE_PROGRESS)
@@ -425,10 +437,12 @@ class BackupRestorer(
         backupSavedFocusModes: List<BackupSavedFocusMode>,
         incomingKeptApart: Set<String>,
         mangaJob: Job?,
+        syncRemovals: Backup?,
     ) = launch {
         // Manga tastes resolve by (url, source) — wait until library entries exist locally
         mangaJob?.join()
         ensureActive()
+        if (syncRemovals != null) tasteRestorer.restoreDriveTasteRemovals(syncRemovals)
         // KMK F2-02: delegates to TasteRestorer.restoreTasteProfileBundle -- the exact same call
         // sequence that used to be duplicated inline here, now a single owned/directly-testable
         // function (see its own doc comment for why this extraction closed a real coverage gap).

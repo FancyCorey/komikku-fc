@@ -1564,6 +1564,36 @@ private fun TasteSuggestionGroup(
     }
 }
 
+@Composable
+internal fun <T> TasteInsightContent(
+    state: TasteInsightState<T>,
+    loading: StringResource,
+    failure: StringResource,
+    onRetry: () -> Unit,
+    content: @Composable (T) -> Unit,
+) {
+    if (state is TasteInsightState.Loaded) {
+        content(state.value)
+        return
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MaterialTheme.padding.medium),
+    ) {
+        val failed = state is TasteInsightState.Failed
+        Text(
+            text = stringResource(if (failed) failure else loading),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (failed) {
+            TextButton(onClick = onRetry) { Text(stringResource(MR.strings.action_retry)) }
+        }
+    }
+}
+
 /**
  * Preferred/blocked tag suggestions derived purely from the user's own rated manga -- see
  * [TasteSuggestionAggregator][tachiyomi.domain.taste.interactor.TasteSuggestionAggregator] for the
@@ -1626,7 +1656,7 @@ internal fun TasteSuggestionsContent(
  * is read and no raw URLs/cookies/extension internals/full manga content are ever shown.
  */
 @Composable
-internal fun TasteDiagnosticsContent(diagnostics: TasteDiagnosticsResult?) {
+internal fun TasteDiagnosticsContent(diagnostics: TasteDiagnosticsResult) {
     // KMK --> v0.8.19: evaluation mode tag-label obfuscation
     val evaluationModeEnabled = rememberEvaluationModeEnabled()
     // KMK <--
@@ -1635,15 +1665,6 @@ internal fun TasteDiagnosticsContent(diagnostics: TasteDiagnosticsResult?) {
             .fillMaxWidth()
             .padding(horizontal = MaterialTheme.padding.medium),
     ) {
-        if (diagnostics == null) {
-            Text(
-                text = stringResource(KMR.strings.taste_diagnostics_loading),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            return@Column
-        }
-
         val summary = diagnostics.summary
         Text(
             text = stringResource(

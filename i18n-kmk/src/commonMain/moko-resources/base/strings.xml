@@ -145,7 +145,7 @@
     <string name="local_tracking_chapter_dialog_title">Edit local chapter progress</string>
     <string name="local_tracking_chapter_picker_hint">Scroll to pick a chapter, or type a number below. Decimals are allowed.</string>
     <string name="local_tracking_chapter_error">Enter 0 or a higher chapter number.</string>
-    <string name="pref_auto_sync_local_tracking_from_trackers_summary">When a tracker shows you further along, update this device to match.</string>
+    <string name="pref_auto_sync_local_tracking_from_trackers_summary">Move local tracking to Reading or Completed when a linked tracker is ahead. Paused and dropped manga keep their status.</string>
     <string name="pref_auto_create_local_tracking_from_rating">Start tracking when you rate a manga</string>
     <string name="pref_auto_create_local_tracking_from_rating_summary">When you rate a manga, start keeping its reading status and chapter on this device.</string>
     <string name="pref_auto_inherit_local_progress">Share progress across a group</string>
@@ -605,6 +605,9 @@
     <!-- KMK v0.8.10 --> <string name="rec_sources_to_try_sort_name">Name</string>
     <!-- KMK v0.8.10 --> <string name="rec_sources_to_try_sort_language">Language</string>
     <!-- KMK v0.8.10: Taste suggestions -->
+    <!-- KMK --> <string name="taste_suggestions_loading">Loading tag suggestions…</string>
+    <!-- KMK --> <string name="taste_suggestions_load_failed">Couldn’t load tag suggestions.</string>
+    <!-- KMK --> <string name="taste_diagnostics_load_failed">Couldn’t load taste diagnostics.</string>
     <!-- KMK --> <string name="taste_suggestions_header">Suggestions from your ratings</string>
     <!-- KMK --> <string name="taste_suggestions_insufficient_data">Rate a few more manga to get tag suggestions.</string>
     <!-- KMK --> <string name="taste_suggestions_none_found">No new tag suggestions from your ratings.</string>

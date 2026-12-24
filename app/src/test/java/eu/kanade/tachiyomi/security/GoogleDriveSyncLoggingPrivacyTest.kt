@@ -41,8 +41,8 @@ class GoogleDriveSyncLoggingPrivacyTest {
         }
 
         assertTrue(
-            source.contains("throw Exception(\"Failed to download Google Drive sync data\")"),
-            "Unreadable existing Drive data must abort the transfer with a generic failure",
+            source.contains("throw driveFailure(e, DriveIssue.DOWNLOAD)"),
+            "Unreadable existing Drive data must abort the transfer with a safe failure",
         )
         assertFalse(
             activitySource.contains("e.message"),

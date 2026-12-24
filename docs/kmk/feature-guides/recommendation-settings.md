@@ -37,8 +37,10 @@ Each page groups related controls under short headings. [Settings search](#searc
 
 Open **Your taste** to review the ratings, reading history, tags, and languages that shape your recommendations.
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/taste-main.png" width="280" alt="Your taste with controls for familiar manga, chapter count and recent reading"></p>
-<p align="center"><em>v0.9.3 development build · Start with ratings and known manga, minimum chapter count, or recent reading.</em></p>
+In Fix 1, tag suggestions and diagnostics load when you open them. If the app can’t read your ratings, tap **Retry**. A request for more ratings means the check finished and there isn’t enough information yet.
+
+<p align="center"><img src="../visual-guide/v0.9.6-fix1/your-taste.png" width="280" alt="Minimum chapter count filters suggestions. Influence of short manga changes how much short series shape your recommendations."></p>
+<p align="center"><em>v0.9.6-fix1 Dev · Minimum chapter count filters suggestions. Influence of short manga changes how much short series shape your recommendations.</em></p>
 
 <p align="center"><a href="../diagrams/guide-flows/recommendation-settings/your-taste.svg"><img src="../diagrams/guide-flows/recommendation-settings/your-taste.svg" width="480" alt="Diagram for Your taste"></a></p>
 

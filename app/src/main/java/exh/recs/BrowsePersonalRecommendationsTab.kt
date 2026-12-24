@@ -184,7 +184,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
         }
     }
     val rawState by screenModel.state.collectAsState()
-    val (exclusionRead, retryExclusions) = rememberForYouCandidateExclusions()
+    val exclusionRead by screenModel.feedExclusions.collectAsState()
+    val retryExclusions = screenModel.exclusionReader::retry
     val exclusions = exclusionRead.keys
     // KMK v0.9.0: identity keys; structural equality here compared every card on each update
     val state = remember(IdentityKey(rawState), IdentityKey(exclusions)) {
@@ -200,7 +201,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
         if (!atHome) {
             screenModel.nestedVisit.leftHome()
         } else if (screenModel.nestedVisit.consumeReturn()) {
-            screenModel.reloadAfterNestedVisit()
+            if (!screenModel.resumeMangaVisit()) screenModel.reloadAfterNestedVisit()
         } else if (screenModel.state.value.profileIsEmpty) {
             screenModel.refresh()
         }
@@ -265,7 +266,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // ordering: alphabetical by canonical (normalizeTag()'d) key, via toSortedSet().
     // KMK v0.9.0: Focus tags, deduplicated rows and focused Top Picks are built off the main thread (ForYouDerived)
     val derived = androidx.compose.runtime.key(state.displayGeneration, state.checkingEligibility, exclusions == null) {
-        rememberForYouDerived(state, focusCriteria, exclusions).value
+        rememberForYouDerived(state, focusCriteria, exclusions, screenModel.displayCache, rawState).value
     }
     LaunchedEffect(IdentityKey(state), derived, showBroaderResults) {
         val display = derived ?: return@LaunchedEffect
@@ -284,13 +285,15 @@ fun Screen.personalRecommendationsTab(): TabContent {
     // contract), are now implemented. Rename/delete/reorder read state was already fully built
     // and tested at the store layer (slice 3); this only adds the UI affordances and the two new
     // dialogs (rename, delete-confirm) below.
-    val savedFocusModes by screenModel.savedFocusModes.collectAsState()
     var saveAsDialogOpen by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<SavedFocusMode?>(null) }
     var deleteTarget by remember { mutableStateOf<SavedFocusMode?>(null) }
     // KMK v0.8.25: the minimum chapter count from Your taste, chosen here and saved with Apply like the rest of the panel
     var pendingMinChapters by remember(focusDialogOpen) { mutableIntStateOf(screenModel.minChapterCount()) }
     if (focusDialogOpen) {
+        val preference = screenModel.savedFocusModes
+        val rawModes by remember(preference) { preference.changes() }.collectAsState(preference.get())
+        val savedFocusModes = remember(rawModes) { SavedFocusModeStore.parse(rawModes) }
         val focusOptions = derived?.focusOptions.orEmpty()
         val visibleFocusOptions = remember(focusOptions, focusSearchQuery, state.focusAliasMap) {
             filterFocusGroups(focusOptions, focusSearchQuery, state.focusAliasMap)
@@ -895,7 +898,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             onGroupWhenIdle = { cards ->
                                 screenModel.autoGroupDisplayedCandidates(state.resultGeneration, cards)
                             },
-                            onClickItem = { manga -> navigator.push(MangaScreen(manga.id, true)) },
+                            onClickItem = { manga ->
+                                screenModel.openingManga()
+                                navigator.push(MangaScreen(manga.id, true))
+                            },
                             onClickSource = { source ->
                                 val ctx = derived?.state?.searchContexts?.get(source.id)
                                 navigator.push(
@@ -994,7 +1000,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
                             onOpenSelected = {
                                 val target = selectedManga.values.singleOrNull()
                                 selectedManga = ForYouSelectionPolicy.clear()
-                                if (target != null) navigator.push(MangaScreen(target.id, true))
+                                if (target != null) {
+                                    screenModel.openingManga()
+                                    navigator.push(MangaScreen(target.id, true))
+                                }
                             },
                             // KMK v0.9.0
                             onWhyThisSelected = {

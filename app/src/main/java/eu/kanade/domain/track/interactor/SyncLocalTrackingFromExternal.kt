@@ -27,6 +27,19 @@ class SyncLocalTrackingFromExternal(
     private val getCrossSourceMangaLinks: GetCrossSourceMangaLinks,
     private val identityAuthorizationResolver: CrossSourceIdentityAuthorizationResolver,
 ) {
+    /** Accept a confirmed tracker status without importing chapter progress or attaching an edition. */
+    internal suspend fun syncStatus(track: Track, tracker: Tracker) {
+        if (!trackPreferences.autoSyncLocalTrackingFromTrackers().get()) return
+        GroupTrackingMembershipCoordinator.withMembershipLock {
+            val manga = mangaRepository.getMangaById(track.mangaId)
+            val id = resolveWorkId(manga) ?: return@withMembershipLock
+            val work = localTrackerRepository.getWork(id) ?: return@withMembershipLock
+            if (trackPreferences.autoSyncLocalTrackingFromTrackers().get()) {
+                synchronizeStatus(work, track, tracker, System.currentTimeMillis())
+            }
+        }
+    }
+
     suspend fun sync(track: Track, tracker: Tracker? = null) {
         if (!trackPreferences.autoSyncLocalTrackingFromTrackers().get()) return
 

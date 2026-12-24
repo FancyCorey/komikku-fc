@@ -36,7 +36,7 @@ class RefreshLinkedGroupTrackers(
                 getManga.await(link.url, link.source)?.id?.takeIf { it in trackedMangaIds }
             } ?: continue
             try {
-                refreshTracks.await(mangaId)
+                refreshTracks.await(mangaId, localStatusOnly = !trackPreferences.autoSyncProgressFromTrackers.get())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {

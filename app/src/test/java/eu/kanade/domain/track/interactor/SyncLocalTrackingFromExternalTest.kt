@@ -149,6 +149,22 @@ class SyncLocalTrackingFromExternalTest {
             private = false,
         )
 
+        preferences.autoSyncProgressFromTrackers.set(false)
+        preferences.autoSyncLocalTrackingFromTrackers().set(false)
+        sync.syncStatus(remote, tracker)
+        preferences.autoSyncLocalTrackingFromTrackers().set(true)
+        for (status in LocalTrackedWorkStatus.entries) {
+            coEvery { repository.getWork(work.id) } returns work.copy(status = status)
+            sync.syncStatus(remote.copy(finishDate = 123L), tracker)
+        }
+        coVerify(exactly = 2) {
+            repository.upsertWork(match { it.status == LocalTrackedWorkStatus.COMPLETED && it.finishDate == 123L })
+        }
+        coVerify(exactly = 2) { repository.upsertWork(any()) }
+        coVerify(exactly = 0) { chapters.await(any()) }
+        coVerify(exactly = 0) { replay.synchronize(any()) }
+        coEvery { repository.getWork(work.id) } returns work
+
         assertTrue(sync.importForBatch(remote, work.id, tracker) { true })
         coVerify(exactly = 1) { repository.recordPendingProgress(work.id, manga.source, 0.0, any(), any()) }
         coVerify(exactly = 0) { replay.synchronize(any()) }

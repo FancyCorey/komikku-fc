@@ -40,7 +40,9 @@ class MangaScreenModelManualTrackerRefreshSourceTest {
     @Test
     fun `refreshTrackers forwards uploadOnly to RefreshTracks`() {
         assertTrue(
-            source.contains("refreshTracks.await(mangaId, enhancedTrackersOnly = enhancedTrackersOnly, uploadOnly = uploadOnly)"),
+            source.contains("uploadOnly = uploadOnly,") && source.contains("localStatusOnly = localStatusOnly,") &&
+                syncTrackersBody.contains("autoSyncLocalTrackingFromTrackers().get()") &&
+                syncTrackersBody.contains("uploadOnly = manualRefresh, localStatusOnly = true"),
         )
     }
 

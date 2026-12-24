@@ -159,9 +159,9 @@ class KmkRecsReleaseNotesTest {
     fun `the candidate highlights cover the user-visible changes`() {
         val highlights = KmkRecsReleaseNotes.HIGHLIGHTS
         assertEquals(3, highlights.size)
-        assertTrue(highlights.any { "gear" in it })
-        assertTrue(highlights.any { "main one" in it })
-        assertTrue(highlights.any { "local tracking edits" in it })
+        assertTrue(highlights.any { "Google Drive" in it })
+        assertTrue(highlights.any { "phone width" in it })
+        assertTrue(highlights.any { "zooming" in it })
     }
 
     @Test
@@ -177,7 +177,7 @@ class KmkRecsReleaseNotesTest {
 
     @Test
     fun `the display version uses the approved forward-facing product name`() {
-        assertEquals("Komikku FC v0.9.6", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
+        assertEquals("Komikku FC v0.9.6-fix1", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
         assertTrue(KmkRecsReleaseNotes.VERSION_NAME.startsWith("KMK-Recs "))
     }
 
@@ -273,8 +273,9 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `every version section contains at least one New, Improve, or Fix category heading`() {
-        val categoryRegex = Regex("##### (New|Improve|Fix)")
+    fun `every version section contains at least one New, Improved, or Fixed category heading`() {
+        val categoryRegex = Regex("(?m)^##### (New|Improved|Fixed)$")
+        assertFalse(Regex("(?m)^##### (Improve|Fix)$").containsMatchIn(KmkRecsReleaseNotes.MARKDOWN))
         val missing = sectionBodies().filterNot { (_, body) -> categoryRegex.containsMatchIn(body) }.map { it.first }
         assertTrue(missing.isEmpty(), "sections missing a category heading: $missing")
     }
@@ -340,10 +341,10 @@ class KmkRecsReleaseNotesTest {
     fun `headings are in strictly descending chronological order as written (newest-first)`() {
         // The renderer relies on source order for "newest first" -- verify the file wasn't
         // accidentally reordered. The candidate precedes the published release.
-        val all = headings().drop(10)
+        val all = headings().drop(11)
         assertEquals(
-            listOf("v0.9.6", "v0.9.5", "v0.9.4", "v0.9.3-fix2", "v0.9.3-fix1", "v0.9.3", "v0.9.2", "v0.9.1-fix1", "v0.9.1", "v0.9.0"),
-            headings().take(10),
+            listOf("v0.9.6-fix1", "v0.9.6", "v0.9.5", "v0.9.4", "v0.9.3-fix2", "v0.9.3-fix1", "v0.9.3", "v0.9.2", "v0.9.1-fix1", "v0.9.1", "v0.9.0"),
+            headings().take(11),
         )
         assertEquals("v0.8.25", all[0])
         assertEquals("v0.8.24", all[1])
@@ -366,13 +367,13 @@ class KmkRecsReleaseNotesTest {
         val v089Section = KmkRecsReleaseNotes.MARKDOWN.substringAfter("## KMK-Recs v0.8.9").substringBefore("## KMK-Recs v0.8.8")
         assertTrue(v089Section.contains("#### What's Changed"))
         assertTrue(v089Section.contains("##### New"))
-        assertTrue(v089Section.contains("##### Improve"))
+        assertTrue(v089Section.contains("##### Improved"))
     }
 
     @Test
-    fun `the v0_8_9 entry omits an empty Fix heading rather than rendering a blank section`() {
+    fun `the v0_8_9 entry omits an empty Fixed heading rather than rendering a blank section`() {
         val v089Section = KmkRecsReleaseNotes.MARKDOWN.substringAfter("## KMK-Recs v0.8.9").substringBefore("## KMK-Recs v0.8.8")
-        assertFalse(v089Section.contains("##### Fix"))
+        assertFalse(v089Section.contains("##### Fixed"))
     }
 
     @Test
@@ -380,8 +381,8 @@ class KmkRecsReleaseNotesTest {
         val v0810Section = KmkRecsReleaseNotes.MARKDOWN.substringAfter("## KMK-Recs v0.8.10").substringBefore("## KMK-Recs v0.8.9")
         assertTrue(v0810Section.contains("#### What's Changed"))
         assertTrue(v0810Section.contains("##### New"))
-        assertTrue(v0810Section.contains("##### Improve"))
-        assertTrue(v0810Section.contains("##### Fix"))
+        assertTrue(v0810Section.contains("##### Improved"))
+        assertTrue(v0810Section.contains("##### Fixed"))
     }
 
     @Test
@@ -439,13 +440,13 @@ class KmkRecsReleaseNotesTest {
 
     // KMK v0.8.23.1 -->
     @Test
-    fun `v096 advances both version codes from v095`() {
+    fun `v096 fix1 advances both version codes beyond the diagnostic`() {
         val androidCode = File("../app/build.gradle.kts").readLines()
             .single { it.startsWith("private val defaultAndroidVersionCode = ") }
             .substringAfter(" = ").trim().toInt()
-        assertEquals(110, androidCode)
-        assertEquals(801, KmkRecsReleaseNotes.VERSION_CODE)
-        assertEquals("KMK-Recs v0.9.6", KmkRecsReleaseNotes.VERSION_NAME)
+        assertEquals(112, androidCode)
+        assertEquals(803, KmkRecsReleaseNotes.VERSION_CODE)
+        assertEquals("KMK-Recs v0.9.6-fix1", KmkRecsReleaseNotes.VERSION_NAME)
         assertFalse("v0.9.2-fix1" in headings())
     }
 
@@ -552,7 +553,7 @@ class KmkRecsReleaseNotesTest {
             assertFalse(section.lowercase().contains(word), "unsupported speed wording in v0.8.24: $word")
         }
         assertTrue(section.contains("#### What's Changed"))
-        assertTrue(section.contains("##### New") && section.contains("##### Improve") && section.contains("##### Fix"))
+        assertTrue(section.contains("##### New") && section.contains("##### Improved") && section.contains("##### Fixed"))
     }
     // KMK <--
 
@@ -742,18 +743,35 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
+    fun `v096 fix1 preview keeps the guide links and change descriptions in sync`() {
+        val file = File("../docs/kmk/releases/v0.9.6-fix1.md").readText()
+        val app = sectionBodies().first { it.first == "v0.9.6-fix1" }.second
+        val preview = publicReleaseNotes.substringAfter("## Preview of v0.9.6-fix1").substringBefore("\n## ")
+        val bullets = file.lines().filter { it.startsWith("- ") }
+        assertEquals(9, bullets.size)
+        assertEquals(bullets, preview.lines().filter { it.startsWith("- ") })
+        for (bullet in bullets) {
+            assertTrue(bullet.substringAfter("](").substringBefore(")") in app)
+            assertTrue(bullet.substringAfter(").** ") in app)
+        }
+    }
+
+    @Test
     fun `v096 changelogs cover the same changes and guide links`() {
         val body = File("../docs/kmk/releases/v0.9.6.md").readText()
         val history = publicReleaseNotes.substringAfter("## What changed in v0.9.6").substringBefore("\n## ")
         val app = sectionBodies().first { it.first == "v0.9.6" }.second
         val bullets = body.lines().filter { it.startsWith("- ") }
         assertEquals("# Komikku FC v0.9.6", body.lineSequence().first())
-        for (label in listOf("Automatic retry", "Group details", "Tracking edits", "Comick", "MangaBaka")) {
+        for (label in listOf("Automatic retry", "Group details", "Tracking edits", "MangaBaka and Comick", "Google Drive")) {
             assertTrue(bullets.any { it.startsWith("- **[$label](") }, "Missing v0.9.6 entry for $label")
             assertTrue("**$label:**" in app)
         }
-        assertTrue("Clearing a field only clears it on this device" in body)
-        assertTrue("asks MangaBaka to end the session" in body)
+        assertTrue("Clearing a field only clears it locally" in body)
+        assertTrue("asks MangaBaka to end the session" in app)
+        val guide = File("../docs/kmk/feature-guides/local-tracking.md").readText()
+        assertTrue("asks MangaBaka to end the session" in guide)
+        assertTrue("### Sign in to MangaBaka or Comick" in guide)
         assertTrue(bullets.isNotEmpty())
         assertEquals(bullets, history.lines().filter { it.startsWith("- ") })
         for (bullet in bullets) {
@@ -901,8 +919,8 @@ class KmkRecsReleaseNotesTest {
     @Test
     fun `the current release separates v0_8_23 additions from fix-one corrections`() {
         val currentSection = sectionBodies().first { it.first == "v0.8.23.1" }.second
-        val addedSection = currentSection.substringAfter("##### New").substringBefore("##### Improve")
-        val fixSection = currentSection.substringAfter("##### Fix").substringBefore("## KMK-Recs v0.8.22")
+        val addedSection = currentSection.substringAfter("##### New").substringBefore("##### Improved")
+        val fixSection = currentSection.substringAfter("##### Fixed").substringBefore("## KMK-Recs v0.8.22")
 
         assertTrue(addedSection.contains("OCR search"))
         assertTrue(addedSection.contains("Updater recovery"))

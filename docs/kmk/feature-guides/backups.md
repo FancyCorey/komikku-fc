@@ -74,12 +74,20 @@ In **Settings > Data and storage > Sync**, tap **Service**, select **Google Driv
 
 If you close Google’s permission screen before finishing, return to **Sign in** and complete the request. If another device changes the Drive file during sync, the app checks the newer version before saving. If the changes keep overlapping, let the other device finish and tap **Sync now** again.
 
+**Returning after a long break in Fix 1.** Suppose you remove a series on your phone while your tablet is offline. When the tablet reconnects, sync checks what changed since its last completed sync. Opening the tablet or having a larger library doesn’t give it priority. A category you rename can still appear under both names on another device.
+
+**Different choices on two devices.** If you set a different reading mode or chapter sort for the same manga on each device, the choice already in Drive is used. If you wrote different notes, sync pauses so you can check both copies.
+
+**Review library removals.** If sync pauses, tap **Sync now** to see separate counts for this device and Drive. Tap **Cancel** if either looks wrong. Check both libraries and make a local backup before you confirm. To accept the changes, tap **Sync now** in the dialog.
+
+**If sync stops.** Expand the sync notification to see which step failed. If two devices have different notes for the same manga, save both versions before editing them. If they link to different tracker entries, check the links on both devices. Reconnecting your account helps with sign-in errors. It won’t resolve a disagreement between two copies.
+
 You can back up and restore a local file on any supported device. Local backups exclude your Drive account and its authorization.
 
 <p align="center"><a href="../diagrams/guide-flows/backups/google-drive-sync.svg"><img src="../diagrams/guide-flows/backups/google-drive-sync.svg" width="265" alt="Diagram for Google Drive sync"></a></p>
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/storage-cloud.png" width="280" alt="Google Drive sync — Choose Google Drive under Sync, then sign in"></p>
-<p align="center"><em>v0.9.3 development build · Choose Google Drive under Sync, then sign in.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.6-fix1/drive-sync.png" width="280" alt="In Data and storage, select Google Drive, sign in and choose what to sync."></p>
+<p align="center"><em>v0.9.6-fix1 Dev · In Data and storage, select Google Drive, sign in and choose what to sync.</em></p>
 
 ## Protect your backup
 

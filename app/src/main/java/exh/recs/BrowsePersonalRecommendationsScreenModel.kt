@@ -565,6 +565,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     override fun onDispose() {
         synchronized(loadLaunchLock) {
             disposed = true
+            returnCheck?.cancel()
             loadJob?.cancel()
             searchJob?.cancel()
             automaticRetryJob?.cancel()
@@ -675,18 +676,10 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         }
     }
 
-    // KMK v0.8.21-fix2: AUG-14 slice 3 UI -- saved For You focus modes. Deliberately UI-adjacent
-    // state (a plain preference), not part of the main [State]: reactive to the preference's own
-    // changes() so a save/rename/delete from anywhere updates every observer immediately, exactly
-    // like every other Preference-backed reactive value in this codebase.
-    val savedFocusModes: kotlinx.coroutines.flow.StateFlow<List<SavedFocusMode>> =
-        sourcePreferences.savedFocusModes().changes()
-            .map { SavedFocusModeStore.parse(it) }
-            .stateIn(
-                screenModelScope,
-                SharingStarted.Eagerly,
-                SavedFocusModeStore.parse(sourcePreferences.savedFocusModes().get()),
-            )
+    // Only the preset UI observes this preference. Edits also work without an active collector.
+    internal val savedFocusModes by lazy { sourcePreferences.savedFocusModes() }
+
+    private fun currentFocusModes() = SavedFocusModeStore.parse(savedFocusModes.get())
 
     /** Applied focus survives screen/process recreation without becoming taste or saved-mode data. */
     internal val activeFocusCriteria: kotlinx.coroutines.flow.StateFlow<RecommendationFocusPolicy.FocusCriteria> =
@@ -722,7 +715,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     /** No-ops on a blank [name], per [SavedFocusModeStore.create]'s own contract. */
     fun saveFocusMode(name: String, includeGroups: Set<String>, excludeGroups: Set<String> = emptySet(), matchAll: Boolean = true) {
         val updated = SavedFocusModeStore.create(
-            current = savedFocusModes.value,
+            current = currentFocusModes(),
             name = name,
             includeGroups = includeGroups,
             excludeGroups = excludeGroups,
@@ -730,7 +723,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             now = clock(),
             newId = { UUID.randomUUID().toString() },
         )
-        sourcePreferences.savedFocusModes().set(SavedFocusModeStore.serialize(updated))
+        savedFocusModes.set(SavedFocusModeStore.serialize(updated))
     }
 
     // KMK v0.8.21-fix4: R4/AUG-14 completion -- rename/edit/delete/reorder were already fully
@@ -740,26 +733,83 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     // mutation here already uses -- no new persistence mechanism.
     /** No-ops on a blank [newName], per [SavedFocusModeStore.rename]'s own contract. */
     fun renameFocusMode(id: String, newName: String) {
-        val updated = SavedFocusModeStore.rename(savedFocusModes.value, id, newName, now = clock())
-        sourcePreferences.savedFocusModes().set(SavedFocusModeStore.serialize(updated))
+        val updated = SavedFocusModeStore.rename(currentFocusModes(), id, newName, now = clock())
+        savedFocusModes.set(SavedFocusModeStore.serialize(updated))
     }
 
     fun updateFocusModeCriteria(id: String, includeGroups: Set<String>, excludeGroups: Set<String>, matchAll: Boolean) {
-        val updated = SavedFocusModeStore.updateCriteria(savedFocusModes.value, id, includeGroups, excludeGroups, matchAll, now = clock())
-        sourcePreferences.savedFocusModes().set(SavedFocusModeStore.serialize(updated))
+        val updated = SavedFocusModeStore.updateCriteria(currentFocusModes(), id, includeGroups, excludeGroups, matchAll, now = clock())
+        savedFocusModes.set(SavedFocusModeStore.serialize(updated))
     }
 
     fun deleteFocusMode(id: String) {
-        val updated = SavedFocusModeStore.delete(savedFocusModes.value, id)
-        sourcePreferences.savedFocusModes().set(SavedFocusModeStore.serialize(updated))
+        val updated = SavedFocusModeStore.delete(currentFocusModes(), id)
+        savedFocusModes.set(SavedFocusModeStore.serialize(updated))
     }
 
     fun reorderFocusModes(orderedIds: List<String>) {
-        val updated = SavedFocusModeStore.reorder(savedFocusModes.value, orderedIds)
-        sourcePreferences.savedFocusModes().set(SavedFocusModeStore.serialize(updated))
+        val updated = SavedFocusModeStore.reorder(currentFocusModes(), orderedIds)
+        savedFocusModes.set(SavedFocusModeStore.serialize(updated))
     }
 
     internal val nestedVisit = ForYouNestedVisit()
+    private var returningFromManga = false
+    private var returnCheck: Job? = null
+
+    // Keep the exclusion observer alive across short visits. Throw away its replay when it stops.
+    internal val exclusionReader by lazy { forYouExclusionReader(sourcePreferences) }
+    internal val feedExclusions by lazy {
+        exclusionReader.updates.stateIn(
+            screenModelScope,
+            SharingStarted.WhileSubscribed(stopTimeoutMillis = 600_000L, replayExpirationMillis = 0),
+            ForYouExclusionRead.Loading,
+        )
+    }
+
+    internal val displayCache = ForYouDisplayCache()
+
+    internal fun openingManga() {
+        returningFromManga = true
+    }
+
+    internal fun resumeMangaVisit(): Boolean {
+        if (!returningFromManga) return false
+        returningFromManga = false
+        synchronized(loadLaunchLock) {
+            if (disposed) return true
+            val current = mutableState.value
+            val running = current.isLoading && current.resultGeneration > 0
+            val recent = recentFeed?.let { clock() - it.capturedAt in 0L until 600_000L } == true
+            if (!running && !recent && !current.isOffline) return false
+            returnCheck?.cancel()
+            returnCheck = screenModelScope.launch(loadDispatcher ?: kotlin.coroutines.EmptyCoroutineContext) {
+                // Never cancel an in-flight source check just because the reader tapped Back.
+                val before = mutableState.first { !it.isLoading || it.resultGeneration != current.resultGeneration }
+                if (before.resultGeneration != current.resultGeneration || before.items.isEmpty()) return@launch
+                try {
+                    val eligibility = offlineEligibility(before, activeFocusCriteria.value)
+                    currentCoroutineContext().ensureActive()
+                    val offline = !isOnline()
+                    mutableState.update { latest ->
+                        if (latest.resultGeneration != before.resultGeneration) return@update latest
+                        eligibility.filterReturn(latest, offline)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Never keep unverifiable cards after a failed local read.
+                    mutableState.update { latest ->
+                        if (latest.resultGeneration != before.resultGeneration) {
+                            latest
+                        } else {
+                            latest.forYouDisplayState(null).settled().copy(loadFailed = true)
+                        }
+                    }
+                }
+            }
+            return true
+        }
+    }
 
     fun refresh() {
         requestLoad(forceRefresh = true)
@@ -1097,6 +1147,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     ) {
         synchronized(loadLaunchLock) {
             if (disposed) return
+            returnCheck?.cancel()
             automaticRetryJob?.cancel()
             automaticRetryJob = null
             val appliedFocus = ActiveFocusStore.parse(sourcePreferences.activeForYouFocus().get())
@@ -1317,6 +1368,37 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val failed: Boolean = false,
         val restored: Map<Source, PersonalRecommendationResult> = emptyMap(),
     ) {
+        private fun PersonalRecommendationResult.filterCards(retained: Set<Long>): PersonalRecommendationResult {
+            if (this !is PersonalRecommendationResult.Success) return this
+            val policy = settings ?: return copy(result = emptyList())
+            val remaining = result.filter { card ->
+                val manga = card.manga
+                manga.source in retained &&
+                    visible[manga.id] == MangaTasteKey(manga.source, manga.url) &&
+                    (!card.looser || policy.looser) &&
+                    (card.lane != RecommendationDiscoveryLane.LATEST_CATALOGUE || (policy.latest && policy.percent > 0)) &&
+                    (!card.lane.isExploration || policy.exploration)
+            }
+            return if (remaining.size == result.size) this else copy(result = remaining)
+        }
+
+        private fun PersonalRecommendationResult?.picks(retained: Set<Long>) =
+            (this?.filterCards(retained) as? PersonalRecommendationResult.Success)?.takeUnless { it.isEmpty }
+
+        // Preserve row order, retry state and the active generation when returning from manga details.
+        fun filterReturn(current: State, offline: Boolean): State = current.copy(
+            items = current.items.mutate { rows ->
+                current.items.forEach { (source, row) ->
+                    val filtered = row.filterCards(sources)
+                    if (filtered !== row) rows[source] = filtered
+                }
+            },
+            combinedResult = current.combinedResult.picks(sources),
+            combinedDetailResult = current.combinedDetailResult.picks(sources),
+            profileIsEmpty = emptyProfile,
+            isOffline = offline,
+        )
+
         fun apply(current: State): State {
             // A newer edit or refresh must win over disk reads that were still in flight.
             val state = if (current.items.isEmpty() && restored.isNotEmpty() && current.combinedResult == null) {
@@ -1331,29 +1413,11 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             val removed = (present + state.sourceStatuses.keys + state.searchContexts.keys) - retained
             val latest = state.withoutSourceRows(removed)
 
-            fun PersonalRecommendationResult.filterCards(): PersonalRecommendationResult {
-                if (this !is PersonalRecommendationResult.Success) return this
-                val policy = settings ?: return copy(result = emptyList())
-                return copy(
-                    result = result.filter { card ->
-                        val manga = card.manga
-                        manga.source in retained &&
-                            visible[manga.id] == MangaTasteKey(manga.source, manga.url) &&
-                            (!card.looser || policy.looser) &&
-                            (card.lane != RecommendationDiscoveryLane.LATEST_CATALOGUE || (policy.latest && policy.percent > 0)) &&
-                            (!card.lane.isExploration || policy.exploration)
-                    },
-                )
-            }
-
-            fun PersonalRecommendationResult?.picks() = (this?.filterCards() as? PersonalRecommendationResult.Success)
-                ?.takeUnless { it.isEmpty }
-
             return latest.settled().copy(
                 sourceOrder = state.sourceOrder.filter { it.id in retained }.toPersistentList(),
-                items = latest.items.mapValues { it.value.filterCards() }.toPersistentMap(),
-                combinedResult = latest.combinedResult.picks(),
-                combinedDetailResult = latest.combinedDetailResult.picks(),
+                items = latest.items.mapValues { it.value.filterCards(retained) }.toPersistentMap(),
+                combinedResult = latest.combinedResult.picks(retained),
+                combinedDetailResult = latest.combinedDetailResult.picks(retained),
                 isOffline = true,
                 loadFailed = failed,
                 profileIsEmpty = emptyProfile,

@@ -2,7 +2,18 @@ package eu.kanade.tachiyomi.data.sync
 
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.backup.models.BackupChapter
+import eu.kanade.tachiyomi.data.backup.models.BackupFlatMetadata
+import eu.kanade.tachiyomi.data.backup.models.BackupHistory
+import eu.kanade.tachiyomi.data.backup.models.BackupManga
+import eu.kanade.tachiyomi.data.backup.models.BackupMergedMangaReference
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
+import eu.kanade.tachiyomi.data.backup.models.BackupTracking
+import eu.kanade.tachiyomi.data.backup.models.metadata.BackupSearchMetadata
+import eu.kanade.tachiyomi.data.backup.models.metadata.BackupSearchTag
+import eu.kanade.tachiyomi.data.backup.models.metadata.BackupSearchTitle
+import eu.kanade.tachiyomi.data.sync.service.DriveTasteMerge
+import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
 
@@ -88,12 +99,24 @@ internal object SyncBackupPolicy {
 
     fun tasteChanged(local: Backup, incoming: Backup): Boolean {
         val empty = Backup(emptyList())
-        return empty.withTasteFrom(local) != empty.withTasteFrom(incoming) ||
+        // Compare stable revisions, ignoring local row IDs, display titles and retained
+        // Drive history. The rest of the taste sections keep their existing comparison.
+        fun otherRows(snapshot: Backup) = empty.withTasteFrom(snapshot).copy(
+            backupMangaTastes = emptyList(),
+            backupCrossSourceMangaLinks = emptyList(),
+            backupRatingClears = emptyList(),
+            backupGroupUnlinks = emptyList(),
+        )
+        return DriveTasteMerge.hasPendingRemovals(local, incoming) ||
+            DriveTasteMerge.liveRowsDiffer(local, incoming) ||
+            otherRows(local) != otherRows(incoming) ||
             local.backupPreferences.filter { it.key in tastePreferences } !=
             incoming.backupPreferences.filter { it.key in tastePreferences }
     }
 
     private fun Backup.withTasteFrom(source: Backup?): Backup = copy(
+        backupRatingClears = source?.backupRatingClears.orEmpty(),
+        backupGroupUnlinks = source?.backupGroupUnlinks.orEmpty(),
         backupMangaTastes = source?.backupMangaTastes.orEmpty(),
         backupTagTastes = source?.backupTagTastes.orEmpty(),
         backupTagAliases = source?.backupTagAliases.orEmpty(),
@@ -112,29 +135,96 @@ internal object SyncBackupPolicy {
             .map { it.number }.toSet()
     }
 
-    // The serializer skips unknown top-level sections. Refuse to replace a snapshot this client
-    // cannot round-trip. Every top-level Backup field is a repeated, length-delimited message.
+    // Only descend through explicitly reviewed message fields. A length prefix alone cannot
+    // distinguish a message from a string, packed numbers, memo bytes or a preference envelope.
+    private class Message(schema: SerialDescriptor, vararg children: Pair<Int, Message>) {
+        private val fields = (0 until schema.elementsCount).map { index ->
+            schema.getElementAnnotations(index).filterIsInstance<ProtoNumber>().single().number
+        }.toSet()
+        private val nested = children.toMap()
+
+        fun child(number: Int): Message? {
+            require(number in fields) { "Unsupported nested sync field" }
+            return nested[number]
+        }
+    }
+
+    private val mangaMessage by lazy {
+        Message(
+            BackupManga.serializer().descriptor,
+            16 to Message(BackupChapter.serializer().descriptor),
+            18 to Message(BackupTracking.serializer().descriptor),
+            104 to Message(BackupHistory.serializer().descriptor),
+            600 to Message(BackupMergedMangaReference.serializer().descriptor),
+            601 to Message(
+                BackupFlatMetadata.serializer().descriptor,
+                1 to Message(BackupSearchMetadata.serializer().descriptor),
+                2 to Message(BackupSearchTag.serializer().descriptor),
+                3 to Message(BackupSearchTitle.serializer().descriptor),
+            ),
+        )
+    }
+
+    // The serializer skips unknown fields. Validate the original bytes before any merge/write.
     fun decodeRemote(protoBuf: ProtoBuf, bytes: ByteArray): Backup {
         require(bytes.isNotEmpty()) { "Empty remote sync backup" }
         var offset = 0
-        fun readVarint(): Long {
+        fun readVarint(end: Int): Long {
             var value = 0L
             repeat(5) { index ->
-                require(offset < bytes.size) { "Truncated remote sync backup" }
+                require(offset < end) { "Truncated remote sync backup" }
                 val byte = bytes[offset++].toInt() and 0xff
                 value = value or ((byte and 0x7f).toLong() shl (index * 7))
                 if (byte and 0x80 == 0) return value
             }
             error("Invalid remote sync field length or tag")
         }
+
+        fun skipScalar(end: Int) {
+            // Negative integers and full-width source IDs can occupy ten bytes.
+            repeat(10) {
+                require(offset < end) { "Truncated sync integer" }
+                if (bytes[offset++].toInt() >= 0) return
+            }
+            error("Invalid sync integer")
+        }
+
+        fun readEnd(end: Int): Int {
+            val size = readVarint(end)
+            require(size <= end - offset) { "Truncated remote sync section" }
+            return offset + size.toInt()
+        }
+
+        fun scan(message: Message, end: Int) {
+            while (offset < end) {
+                val tag = readVarint(end)
+                require((tag ushr 3) in 1L..0x1fffffffL) { "Invalid nested sync tag" }
+                val child = message.child((tag ushr 3).toInt())
+                val wire = (tag and 7L).toInt()
+                require(child == null || wire == 2) { "Invalid nested sync message" }
+                when (wire) {
+                    0 -> skipScalar(end)
+                    1, 5 -> {
+                        val width = if (wire == 1) 8 else 4
+                        require(width <= end - offset) { "Truncated fixed-width sync field" }
+                        offset += width
+                    }
+                    2 -> {
+                        val next = readEnd(end)
+                        if (child == null) offset = next else scan(child, next)
+                    }
+                    else -> error("Unsupported nested sync wire type")
+                }
+            }
+        }
+
         while (offset < bytes.size) {
-            val tag = readVarint()
+            val tag = readVarint(bytes.size)
             require((tag ushr 3) <= Int.MAX_VALUE && (tag and 7L) == 2L && (tag ushr 3).toInt() in supportedFields) {
                 "Unsupported remote sync section"
             }
-            val size = readVarint()
-            require(size <= bytes.size - offset) { "Truncated remote sync section" }
-            offset += size.toInt()
+            val end = readEnd(bytes.size)
+            if ((tag ushr 3) == 1L) scan(mangaMessage, end) else offset = end
         }
         return protoBuf.decodeFromByteArray(Backup.serializer(), bytes)
     }

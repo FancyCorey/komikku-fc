@@ -93,6 +93,10 @@ class GoogleDriveService(private val context: Context) {
             NetHttpTransport(),
             GsonFactory.getDefaultInstance(),
         ) { request ->
+            // KMK: the diagnostic Dev build must never issue a Drive write, even on a new account.
+            if (BuildConfig.KMK_DRIVE_READ_ONLY) {
+                request.interceptor = com.google.api.client.http.HttpExecuteInterceptor { check(it.requestMethod == "GET") }
+            }
             request.headers.authorization = "Bearer $token"
         }
             .setApplicationName(context.stringResource(MR.strings.app_name))

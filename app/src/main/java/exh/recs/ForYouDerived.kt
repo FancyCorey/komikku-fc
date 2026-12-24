@@ -151,20 +151,46 @@ internal fun BrowsePersonalRecommendationsScreenModel.State.forYouSourceDisplayO
     }
 }
 
-/**
- * Build the display off the main thread, including the first snapshot. Keep the last completed snapshot visible while
- * its replacement is built. A result from a cancelled effect cannot replace it.
- */
+/** Retain one display across navigation, guarded by the original input and current exclusions. */
+internal class ForYouDisplayCache {
+    private var input: BrowsePersonalRecommendationsScreenModel.State? = null
+    private var hidden: Set<MangaTasteKey>? = null
+    private var rows: ForYouDerived? = null
+
+    fun read(state: BrowsePersonalRecommendationsScreenModel.State, focus: RecommendationFocusPolicy.FocusCriteria, exclusions: Set<MangaTasteKey>?) =
+        rows?.takeIf { input === state && hidden === exclusions && exclusions != null && it.focus == focus }
+
+    fun save(state: BrowsePersonalRecommendationsScreenModel.State, exclusions: Set<MangaTasteKey>?, value: ForYouDerived) {
+        input = state
+        hidden = exclusions
+        rows = value
+    }
+}
+
 @Composable
 internal fun rememberForYouDerived(
     state: BrowsePersonalRecommendationsScreenModel.State,
     focus: RecommendationFocusPolicy.FocusCriteria,
     exclusions: Set<MangaTasteKey>? = null,
+    cache: ForYouDisplayCache? = null,
+    raw: BrowsePersonalRecommendationsScreenModel.State = state,
 ): State<ForYouDerived?> {
     // Publish the rows and their exclusion set together. Link writes can change the set
     // repeatedly within one generation, so keep the existing feed during derivation.
-    val snapshot = produceState<Pair<Set<MangaTasteKey>?, ForYouDerived>?>(null, IdentityKey(state), focus, IdentityKey(exclusions)) {
-        value = exclusions to withContext(Dispatchers.Default) { ForYouDerived.build(state, focus) }
+    val retained = cache?.read(raw, focus, exclusions)
+    val snapshot = produceState<Pair<Set<MangaTasteKey>?, ForYouDerived>?>(
+        retained?.let { exclusions to it },
+        IdentityKey(state),
+        focus,
+        IdentityKey(exclusions),
+    ) {
+        val next = if (retained?.state === state) {
+            retained
+        } else {
+            withContext(Dispatchers.Default) { ForYouDerived.build(state, focus) }
+        }
+        cache?.save(raw, exclusions, next)
+        value = exclusions to next
     }
     val published = snapshot.value
     val display = androidx.compose.runtime.remember(published, IdentityKey(exclusions)) {

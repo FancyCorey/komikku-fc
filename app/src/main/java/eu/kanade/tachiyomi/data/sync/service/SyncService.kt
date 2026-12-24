@@ -72,6 +72,18 @@ abstract class SyncService(
         return SyncResult(upload, mergeOrdinary)
     }
 
+    // KMK: preserve the existing section owners without exposing retry inputs to the mutable legacy merge.
+    internal fun driveSections(local: Backup, remote: Backup, tasteProfile: Boolean): Backup {
+        fun Backup.sections() = copy(
+            backupManga = emptyList(),
+            backupPreferences = emptyList(),
+            backupSourcePreferences = emptyList(),
+        )
+        val ordinary = mergeOrdinaryData(local.sections(), remote.sections())
+        val taste = if (tasteProfile) mergeTasteData(local, remote) else null
+        return SyncBackupPolicy.withRemoteSections(ordinary, remote, taste, tasteProfile)
+    }
+
     private fun mergeOrdinaryData(local: Backup, remote: Backup): Backup {
         val mergedCategoriesList =
             mergeCategoriesLists(local.backupCategories, remote.backupCategories)

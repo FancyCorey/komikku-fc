@@ -45,6 +45,7 @@ internal object GenreFilterMapper {
     data class SearchParams(
         val filters: FilterList,
         val textQuery: String,
+        val matchedGenres: List<String> = emptyList(),
     )
 
     /**
@@ -80,6 +81,8 @@ internal object GenreFilterMapper {
         forceTextOnly: Boolean = false,
         blockedGenres: List<String> = emptyList(),
         aliasMap: Map<String, String> = emptyMap(),
+        // Manga and group suggestions only. For You and source evaluation retain mixed searches.
+        suggestionLimit: Int? = null,
     ): SearchParams {
         val legacyHints = aliasMap.isEmpty()
         val canonicalKeys = aliasMap.values.toSet()
@@ -109,7 +112,10 @@ internal object GenreFilterMapper {
 
         val unmapped = mutableListOf<String>()
 
-        for ((genre, group) in desiredGroups) {
+        val included = mutableListOf<String>()
+        val usedFilters = mutableListOf<Filter<*>>()
+        tags@ for ((genre, group) in desiredGroups) {
+            if (suggestionLimit != null && included.size >= suggestionLimit) break
             val hintLabels = if (legacyHints) hints(genre.normalize()).map { it.normalize() }.toSet() else emptySet()
             fun matches(label: String): Boolean {
                 val labelGroup = resolveRecommendationTagGroup(label, aliasMap) ?: return false
@@ -122,18 +128,22 @@ internal object GenreFilterMapper {
                 when (filter) {
                     is Filter.Group<*> -> {
                         for (child in filter.state) {
+                            if (suggestionLimit != null && usedFilters.any { it === child }) continue
                             when (child) {
                                 is Filter.TriState -> if (matches(child.name)) {
                                     if (child.state == Filter.TriState.STATE_EXCLUDE) {
+                                        if (suggestionLimit != null) continue@tags
                                         matched = true
                                         break@outer
                                     }
                                     child.state = Filter.TriState.STATE_INCLUDE
+                                    if (suggestionLimit != null) usedFilters.add(child)
                                     matched = true
                                     break@outer
                                 }
                                 is Filter.CheckBox -> if (matches(child.name)) {
                                     child.state = true
+                                    if (suggestionLimit != null) usedFilters.add(child)
                                     matched = true
                                     break@outer
                                 }
@@ -141,11 +151,13 @@ internal object GenreFilterMapper {
                         }
                     }
                     is Filter.Select<*> -> {
+                        if (suggestionLimit != null && usedFilters.any { it === filter }) continue
                         val selectName = filter.name.normalize()
                         if (selectName.split(" ").any { it in genreSelectNames }) {
                             val idx = filter.values.indexOfFirst { matches(it.toString()) }
                             if (idx >= 0) {
                                 filter.state = idx
+                                if (suggestionLimit != null) usedFilters.add(filter)
                                 matched = true
                                 break@outer
                             }
@@ -163,7 +175,11 @@ internal object GenreFilterMapper {
                 }
             }
 
-            if (!matched) unmapped.add(genre)
+            if (!matched) {
+                unmapped.add(genre)
+            } else if (suggestionLimit != null) {
+                included.add(genre)
+            }
         }
 
         // KMK --> v0.7.0: Phase 7 — push blocked genres as exclusion filters where safe
@@ -183,7 +199,12 @@ internal object GenreFilterMapper {
 
         return SearchParams(
             filters = filterList,
-            textQuery = unmapped.joinToString(" "),
+            textQuery = when {
+                suggestionLimit == null -> unmapped.joinToString(" ")
+                included.isNotEmpty() -> ""
+                else -> unmapped.firstOrNull().orEmpty()
+            },
+            matchedGenres = included,
         )
     }
 

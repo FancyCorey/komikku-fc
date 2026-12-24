@@ -188,7 +188,6 @@ import tachiyomi.domain.taste.model.MangaTaste
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.domain.track.model.Track
-import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -527,9 +526,14 @@ class MangaScreenModel(
                 return@launchIO
             }
             mutableState.value = State.Loading(manga.title, manga)
-            // KMK: Bound the wait for extensions. Cached details and Back work without a source.
-            val readyAtLoad = awaitMangaSources(sourceManager.isSourceMapReady)
-            observeDetails(manga.source == MERGED_SOURCE_ID)
+            // KMK: ordinary cached chapters are independent of extension startup. Merged and
+            // gallery sources still need the registered source to resolve edition identity.
+            val cached = if (!sourceManager.isSourceMapReady.value && manga.initialized && manga.source != MERGED_SOURCE_ID && !manga.isEhBasedManga()) {
+                getMangaAndChapters.awaitChapters(mangaId, applyFilter = true)
+            } else {
+                null
+            }
+            val readyAtLoad = awaitMangaSources(sourceManager.isSourceMapReady, !cached.isNullOrEmpty())
 
             // SY -->
             val mergedData = if (manga.source == MERGED_SOURCE_ID) {
@@ -547,7 +551,7 @@ class MangaScreenModel(
             val chapters = if (manga.source == MERGED_SOURCE_ID) {
                 getMergedChaptersByMangaId.await(mangaId, applyFilter = true)
             } else {
-                getMangaAndChapters.awaitChapters(mangaId, applyFilter = true)
+                cached?.takeIf { it.isNotEmpty() || !readyAtLoad } ?: getMangaAndChapters.awaitChapters(mangaId, applyFilter = true)
             }
                 .toChapterListItems(manga, mergedData)
             val meta = getFlatMetadata.await(mangaId)
@@ -598,7 +602,6 @@ class MangaScreenModel(
                     mergedData = mergedData,
                     meta = raiseMetadata(meta, source),
                     pagePreviewsState = if (source.getMainSource() is PagePreviewSource) {
-                        getPagePreviews(manga, source)
                         PagePreviewState.Loading
                     } else {
                         PagePreviewState.Unused
@@ -628,13 +631,27 @@ class MangaScreenModel(
             }
             // KMK <--
 
-            // Start observe tracking since it only needs mangaId
+            // Register observers only once the first local snapshot is visible.
+            observeDetails(manga.source == MERGED_SOURCE_ID)
+            val initialSource = successState?.source
+            if (initialSource != null && initialSource.getMainSource() is PagePreviewSource) {
+                getPagePreviews(manga, initialSource)
+            }
             observeTrackers()
 
             if (!readyAtLoad) {
                 sourceManager.isSourceMapReady.first { it }
                 val registered = sourceManager.getOrStub(manga.source)
-                updateSuccessState { it.copy(source = registered, meta = raiseMetadata(meta, registered)) }
+                val loadPreview = registered.getMainSource() is PagePreviewSource &&
+                    initialSource?.getMainSource() !is PagePreviewSource
+                updateSuccessState {
+                    it.copy(
+                        source = registered,
+                        meta = raiseMetadata(meta, registered),
+                        pagePreviewsState = if (loadPreview) PagePreviewState.Loading else it.pagePreviewsState,
+                    )
+                }
+                if (loadPreview) getPagePreviews(manga, registered)
             }
 
             // Fetch info-chapters when needed
@@ -723,8 +740,13 @@ class MangaScreenModel(
         // KMK v0.8.24 network review: an automatic refresh on open is skipped offline and for a manga refreshed in the
         // last few minutes (TrackerOpenRefreshPolicy); a manual pull always refreshes.
         val autoSync = trackPreferences.autoSyncProgressFromTrackers.get()
-        if (autoSync && TrackerOpenRefreshPolicy.claim(mangaId, manualRefresh, online = isOnlineSafely())) {
-            refreshTrackers(enhancedTrackersOnly = false)
+        val localSync = trackPreferences.autoSyncLocalTrackingFromTrackers().get()
+        if ((autoSync || localSync) && TrackerOpenRefreshPolicy.claim(mangaId, manualRefresh, online = isOnlineSafely())) {
+            if (autoSync) {
+                refreshTrackers(enhancedTrackersOnly = false)
+            } else {
+                refreshTrackers(enhancedTrackersOnly = false, uploadOnly = manualRefresh, localStatusOnly = true)
+            }
         } else if (manualRefresh) {
             // A manual pull always uploads newer local progress; the setting only controls marking local chapters
             // from the remote record.
@@ -1301,7 +1323,8 @@ class MangaScreenModel(
         )
         val mergedSources = mergedData?.sources?.takeIf { it.size > 2 }.orEmpty()
         val sourceNames = indexChapterSourceNames(mergedSources) { it.getNameForMangaInfo() }
-        return map { chapter ->
+        val previous = successState?.chapters
+        return mapIndexed { index, chapter ->
             val activeDownload = queuedDownloads[chapter.id]
 
             // SY -->
@@ -1314,7 +1337,7 @@ class MangaScreenModel(
                 else -> Download.State.NOT_DOWNLOADED
             }
 
-            ChapterList.Item(
+            previous?.getOrNull(index).reuseOrBuildChapterItem(
                 chapter = chapter,
                 downloadState = downloadState,
                 downloadProgress = activeDownload?.progress ?: 0,
@@ -1855,11 +1878,17 @@ class MangaScreenModel(
         // KMK -->
         enhancedTrackersOnly: Boolean = true,
         uploadOnly: Boolean = false,
+        localStatusOnly: Boolean = false,
         // KMK <--
         refreshTracks: RefreshTracks = Injekt.get(),
     ) {
         // KMK -->
-        refreshTracks.await(mangaId, enhancedTrackersOnly = enhancedTrackersOnly, uploadOnly = uploadOnly)
+        refreshTracks.await(
+            mangaId,
+            enhancedTrackersOnly = enhancedTrackersOnly,
+            uploadOnly = uploadOnly,
+            localStatusOnly = localStatusOnly,
+        )
             // KMK <--
             .filter { it.first != null }
             .forEach { (track, e) ->
@@ -2349,28 +2378,29 @@ class MangaScreenModel(
                 getTracks.subscribe(manga.id).catch { logcat(LogPriority.ERROR) { "Manga tracker stream failed" } },
                 trackerManager.loggedInTrackersFlow(),
                 localTrackerRepository.observeWorkIdBySourceUrl(manga.source, manga.url),
-            ) { mangaTracks, loggedInTrackers, localWorkId ->
+                this@MangaScreenModel.state.filterIsInstance<State.Success>().map { it.source }.distinctUntilChanged(),
+            ) { mangaTracks, loggedInTrackers, localWorkId, registeredSource ->
                 // Show only if the service supports this manga's source
                 // KMK -->
-                val supportedTrackers = source?.let { source ->
+                val supportedTrackers = registeredSource.let { source ->
                     val sources = if (source is MergedSource) {
                         state.mergedData?.sources ?: emptyList()
                     } else {
                         listOf(source)
                     }
                     loggedInTrackers.filter { (it as? EnhancedTracker)?.accept(sources) ?: true }
-                } ?: loggedInTrackers.filterNot { it is EnhancedTracker }
+                }
                 // KMK <--
                 val supportedTrackerIds = supportedTrackers.map { it.id }.toHashSet()
                 val supportedTrackerTracks = mangaTracks.filter { it.trackerId in supportedTrackerIds }
                 Triple(
                     supportedTrackerTracks,
                     supportedTrackers,
-                    resolveConfirmedLocalWorkId(manga, localWorkId),
+                    hasLocalTracking(manga, localWorkId),
                 )
             }
                 // SY -->
-                .map { (tracks, supportedTrackers, localWorkId) ->
+                .map { (tracks, supportedTrackers, hasLocalTracking) ->
                     val supportedTrackerTracks = if (manga.source in mangaDexSourceIds ||
                         state.mergedData?.manga?.values.orEmpty().any {
                             it.source in mangaDexSourceIds
@@ -2396,8 +2426,8 @@ class MangaScreenModel(
                                 it.trackerId != trackerManager.mdList.id ||
                                     it.status != FollowStatus.UNFOLLOWED.long
                             }
-                            .size + if (localWorkId != null) 1 else 0,
-                        supportedTrackers.isNotEmpty() || localWorkId != null,
+                            .size + if (hasLocalTracking) 1 else 0,
+                        supportedTrackers.isNotEmpty() || hasLocalTracking,
                     )
                 }
                 // SY <--
@@ -2415,20 +2445,11 @@ class MangaScreenModel(
     }
 
     /** Keeps the manga screen's local-tracking indicator aligned with confirmed sibling sources. */
-    private suspend fun resolveConfirmedLocalWorkId(manga: Manga, exactWorkId: String?): String? {
-        if (exactWorkId != null ||
-            !sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()
-        ) {
-            return exactWorkId
-        }
-        if (localTrackerRepository.isLocalTrackingExcluded(manga.source, manga.url)) return null
-        val candidates = confirmedMangaGroupTargets.await(manga).mapNotNull { target ->
-            localTrackerRepository.getWorkIdBySourceUrl(target.source, target.url)
-                ?.let { id -> localTrackerRepository.getWork(id)?.let { id to it } }
-        }
-        return candidates.minWithOrNull(
-            compareBy<Pair<String, LocalTrackedWork>> { it.second.createdAt }.thenBy { it.first },
-        )?.first
+    private suspend fun hasLocalTracking(manga: Manga, exactWorkId: String?): Boolean {
+        if (exactWorkId != null) return true
+        if (!sourcePreferences.confirmedTrackedVersionLocalTrackingPropagationEnabled().get()) return false
+        if (localTrackerRepository.isLocalTrackingExcluded(manga.source, manga.url)) return false
+        return localTrackerRepository.hasTrackedSibling(manga, confirmedMangaGroupTargets.await(manga))
     }
 
     // SY -->
@@ -2680,7 +2701,10 @@ class MangaScreenModel(
             }
 
             internal fun reconcileChapterSelection(rebuilt: List<ChapterList.Item>): List<ChapterList.Item> {
-                if (!isAnySelected && rebuilt.none { it.selected }) return rebuilt
+                if (!isAnySelected) {
+                    if (chapters == rebuilt) return chapters
+                    if (rebuilt.none { it.selected }) return rebuilt
+                }
 
                 // The observer builds rows before updating state. Selection in a published row is
                 // newer than the rebuild's snapshot. Newly visible rows keep their tracked selection.
@@ -2712,6 +2736,33 @@ class MangaScreenModel(
                 get() = scanlatorFilterActive || manga.chaptersFiltered()
         }
     }
+}
+
+// The observer already checked the origin. The badge needs existence only, never a canonical work ID.
+internal suspend fun LocalTrackerRepository.hasTrackedSibling(origin: Manga, targets: List<Manga>): Boolean {
+    return targets.any { target ->
+        if (target.source == origin.source && target.url == origin.url) return@any false
+        val id = getWorkIdBySourceUrl(target.source, target.url) ?: return@any false
+        getWork(id) != null
+    }
+}
+
+// Repeated detail and queue emissions often leave every row unchanged. Compare all rendered inputs.
+internal fun ChapterList.Item?.reuseOrBuildChapterItem(
+    chapter: Chapter,
+    downloadState: Download.State,
+    downloadProgress: Int,
+    selected: Boolean,
+    sourceName: String?,
+    showScanlator: Boolean,
+): ChapterList.Item {
+    if (this != null && this.chapter == chapter && this.downloadState == downloadState &&
+        this.downloadProgress == downloadProgress && this.selected == selected &&
+        this.sourceName == sourceName && this.showScanlator == showScanlator
+    ) {
+        return this
+    }
+    return ChapterList.Item(chapter, downloadState, downloadProgress, selected, sourceName, showScanlator)
 }
 
 private class MangaChapterLists(
@@ -2852,8 +2903,10 @@ sealed interface PagePreviewState {
 // SY <--
 
 // KMK -->
-internal suspend fun awaitMangaSources(ready: kotlinx.coroutines.flow.StateFlow<Boolean>): Boolean =
-    ready.value || kotlinx.coroutines.withTimeoutOrNull(2_000L) { ready.first { it } } == true
+internal suspend fun awaitMangaSources(
+    ready: kotlinx.coroutines.flow.StateFlow<Boolean>,
+    hasCachedDetails: Boolean = false,
+): Boolean = ready.value || (!hasCachedDetails && kotlinx.coroutines.withTimeoutOrNull(2_000L) { ready.first { it } } == true)
 
 internal class RelatedMangaFetchGate {
     private val mutex = Mutex()

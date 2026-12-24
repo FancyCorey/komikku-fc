@@ -31,8 +31,11 @@ class ForYouStartupSourceTest {
     @Test
     fun `the model starts load on its load dispatcher and defaults to the screen scope for host tests`() {
         assertTrue(model.contains("private val loadDispatcher: kotlinx.coroutines.CoroutineDispatcher? = null"))
+        // The feed load and the quick-return check both run on the load dispatcher.
+        assertTrue(model.contains("loadJob = screenModelScope.launch(loadDispatcher ?: kotlin.coroutines.EmptyCoroutineContext)"))
+        assertTrue(model.contains("returnCheck = screenModelScope.launch(loadDispatcher ?: kotlin.coroutines.EmptyCoroutineContext)"))
         assertEquals(
-            1,
+            2,
             Regex("screenModelScope\\.launch\\(loadDispatcher \\?: kotlin\\.coroutines\\.EmptyCoroutineContext\\)").findAll(model).count(),
         )
     }

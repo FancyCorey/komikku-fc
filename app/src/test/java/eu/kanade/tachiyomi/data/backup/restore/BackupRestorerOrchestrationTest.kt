@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.LocalTrackerBackupResto
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.TasteRestorer
+import eu.kanade.tachiyomi.data.sync.service.DriveTasteMerge
 import exh.ocr.OcrIndexRepository
 import exh.recs.links.SameNameGroupPlanner
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
@@ -96,7 +97,11 @@ class BackupRestorerOrchestrationTest {
         return LocalTrackerRepositoryImpl(AndroidDatabaseHandler(database, driver))
     }
 
-    private class TasteRepositories(val taste: TasteRepositoryImpl, val manga: MangaRepositoryImpl)
+    private class TasteRepositories(
+        val taste: TasteRepositoryImpl,
+        val manga: MangaRepositoryImpl,
+        val handler: AndroidDatabaseHandler,
+    )
 
     /**
      * Taste and manga repositories MUST share one database: restoring a manga rating without a
@@ -119,10 +124,14 @@ class BackupRestorerOrchestrationTest {
             chaptersAdapter = Chapters.Adapter(memoAdapter = MemoColumnAdapter),
         )
         val handler = AndroidDatabaseHandler(database, driver)
-        return TasteRepositories(taste = TasteRepositoryImpl(handler), manga = MangaRepositoryImpl(handler))
+        return TasteRepositories(TasteRepositoryImpl(handler), MangaRepositoryImpl(handler), handler)
     }
 
-    private fun tasteRestorer(tasteRepository: TasteRepository, mangaRepository: MangaRepository) = TasteRestorer(
+    private fun tasteRestorer(
+        tasteRepository: TasteRepository,
+        mangaRepository: MangaRepository,
+        handler: AndroidDatabaseHandler,
+    ) = TasteRestorer(
         tasteRepository = tasteRepository,
         alternateSourceBridgeRepository = mockk(relaxed = true),
         mangaRepository = mangaRepository,
@@ -139,6 +148,7 @@ class BackupRestorerOrchestrationTest {
         getMangaSourceQualitySignals = mockk(relaxed = true),
         upsertMangaSourceQualitySignal = mockk(relaxed = true),
         sourcePreferences = SourcePreferences(FakePreferenceStore()),
+        driveDatabase = { handler },
     )
 
     // Every BackupRestorer sub-restorer default resolves several Injekt.get() collaborators AT
@@ -152,11 +162,12 @@ class BackupRestorerOrchestrationTest {
         preferenceRestorer: PreferenceRestorer = mockk(relaxed = true),
         mangaRestorer: MangaRestorer = mockk(relaxed = true),
         localTrackerRestorer: LocalTrackerBackupRestorer = LocalTrackerBackupRestorer(localTrackerRepository),
-        tasteRestore: TasteRestorer = tasteRestorer(tasteRepositories.taste, tasteRepositories.manga),
+        tasteRestore: TasteRestorer = tasteRestorer(tasteRepositories.taste, tasteRepositories.manga, tasteRepositories.handler),
+        sync: Boolean = false,
     ) = BackupRestorer(
         context = mockk<Context>(relaxed = true),
         notifier = mockk<BackupNotifier>(relaxed = true),
-        isSync = false,
+        isSync = sync,
         categoriesRestorer = mockk(relaxed = true),
         preferenceRestorer = preferenceRestorer,
         extensionStoreRestorer = mockk(relaxed = true),
@@ -167,6 +178,52 @@ class BackupRestorerOrchestrationTest {
         localTrackerBackupRestorer = localTrackerRestorer,
         ocrIndexRepository = ocrIndexRepository,
     )
+
+    @Test
+    fun driveRemovalsRequireConsentAndDoNotEraseReplacements() = runTest {
+        val repositories = freshTasteRepositories()
+        val taste = repositories.taste
+        val options = RestoreOptions(
+            libraryEntries = false,
+            categories = false,
+            appSettings = false,
+            extensionStores = false,
+            sourceSettings = false,
+            savedSearchesFeeds = false,
+            tasteProfile = true,
+            localTracker = false,
+        )
+        val rating = BackupMangaTaste(999, 7, "/same", "Test", 1, 42)
+        val member = BackupCrossSourceMangaLink(7, "/same", "A", "Test", 42)
+        val original = Backup(
+            backupManga = emptyList(),
+            backupMangaTastes = listOf(rating, rating.copy(source = 8)),
+            backupCrossSourceMangaLinks = listOf(member, member.copy(source = 8)),
+            backupCrossSourceGroupPrimaries = listOf(BackupCrossSourceGroupPrimary("A", 7, "/same", 42)),
+        )
+        val empty = Backup(emptyList())
+        val removed = DriveTasteMerge.merge(original, empty, original, original)
+        suspend fun apply(snapshot: Backup, enabled: Boolean = true) {
+            restorer(mockk(), repositories, sync = true).applyDrive(snapshot, options.copy(tasteProfile = enabled))
+        }
+        apply(original)
+        apply(removed, enabled = false)
+        restorer(mockk(), repositories).restoreDecodedBackup(removed, options)
+        assertEquals(2, taste.getAllMangaTastes().size)
+        assertEquals(2, taste.getAllCrossSourceMangaLinks().size)
+        apply(
+            empty.copy(
+                backupMangaTastes = listOf(rating.copy(source = 8, updatedAt = 43, rating = 2)),
+                backupCrossSourceMangaLinks = listOf(member.copy(source = 8, groupId = "B", updatedAt = 43)),
+            ),
+        )
+        repeat(2) { apply(removed) }
+        assertEquals(null, taste.getMangaTaste(7, "/same"))
+        assertEquals(2, taste.getMangaTaste(8, "/same")?.rating)
+        assertEquals(null, taste.getCrossSourceMangaLinkBySourceUrl(7, "/same"))
+        assertEquals("B", taste.getCrossSourceMangaLinkBySourceUrl(8, "/same")?.groupId)
+        assertEquals(null, taste.getCrossSourceGroupPrimary("A"))
+    }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test

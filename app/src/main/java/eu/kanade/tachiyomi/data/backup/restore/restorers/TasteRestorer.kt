@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.backup.restore.restorers
 
 // KMK -->
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupAlternateSourceBridge
 import eu.kanade.tachiyomi.data.backup.models.BackupAlternateSourceBridgeMapping
 import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceGroupPrimary
@@ -14,12 +15,15 @@ import eu.kanade.tachiyomi.data.backup.models.BackupSavedFocusMode
 import eu.kanade.tachiyomi.data.backup.models.BackupSeenMangaKey
 import eu.kanade.tachiyomi.data.backup.models.BackupTagAlias
 import eu.kanade.tachiyomi.data.backup.models.BackupTagTaste
+import eu.kanade.tachiyomi.data.sync.service.DriveTasteMerge
+import eu.kanade.tachiyomi.data.sync.service.DriveTasteMerge.valid
 import exh.recs.SavedFocusMode
 import exh.recs.SavedFocusModeStore
 import exh.recs.SeenRecommendationMangaStore
 import exh.recs.matching.GroupTrackingMembershipCoordinator
 import exh.util.GroupUndoJournal
 import kotlinx.coroutines.CancellationException
+import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
@@ -75,7 +79,76 @@ class TasteRestorer(
     // KMK v0.8.21-fix2: AUG-14 slice 3 -- saved For You focus modes are a plain preference, not a
     // TasteRepository-owned table, so restoring them needs direct preference access.
     private val sourcePreferences: SourcePreferences = Injekt.get(),
+    private val driveDatabase: () -> DatabaseHandler = { Injekt.get() },
 ) {
+
+    // Sync only. Fail the restore rather than acknowledge a partially applied journal entry.
+    internal suspend fun restoreDriveTasteRemovals(backup: Backup) {
+        if (backup.backupRatingClears.isEmpty() && backup.backupGroupUnlinks.isEmpty()) return
+        require(!DriveTasteMerge.hasPendingRemovals(backup, backup)) { "Conflicting live and removed taste rows" }
+        // A superseded revision may have a live replacement. Never delete it first:
+        // cancellation before the ordinary restore would otherwise leave an empty slot.
+        val ratings = backup.backupMangaTastes.groupBy { it.source to it.url }
+        val members = backup.backupCrossSourceMangaLinks.groupBy { it.source to it.url }
+        val handler = driveDatabase()
+        GroupTrackingMembershipCoordinator.withMembershipLock {
+            handler.await(inTransaction = true) {
+                // Compare and delete in one transaction. Calling deleteMangaTaste here
+                // would acquire the repository rating mutex in reverse order (DB then mutex).
+                for (clear in backup.backupRatingClears.distinct()) {
+                    if (!clear.valid()) continue
+                    val row = manga_tasteQueries.getBySourceUrl(clear.source, clear.url).executeAsOneOrNull() ?: continue
+                    if (row.rating != clear.rating.toLong() || row.updated_at != clear.updatedAt) continue
+                    val manga = mangasQueries.getMangaById(row.manga_id).executeAsOneOrNull()
+                    check(manga != null && manga.source == clear.source && manga.url == clear.url) {
+                        "Rating identity changed"
+                    }
+                    val candidates = ratings[clear.source to clear.url]
+                    if (candidates == null) {
+                        manga_tasteQueries.deleteBySourceUrl(clear.source, clear.url)
+                    } else {
+                        val next = candidates.single()
+                        require(MangaRating.fromValue(next.rating) != null && next.updatedAt > 0L)
+                        // The normal restorer accepts only strictly newer timestamps.
+                        if (next.updatedAt <= row.updated_at) {
+                            manga_tasteQueries.restoreRating(
+                                rating = next.rating.toLong(),
+                                createdAt = row.created_at,
+                                updatedAt = next.updatedAt,
+                                mangaId = row.manga_id,
+                                source = clear.source,
+                                url = clear.url,
+                            )
+                        }
+                    }
+                }
+                val links = mutableListOf<Pair<Long, String>>()
+                val replacements = mutableListOf<CrossSourceMangaLink>()
+                val primaries = mutableSetOf<String>()
+                for (unlink in backup.backupGroupUnlinks.distinct()) {
+                    if (!unlink.valid()) continue
+                    val row = tasteRepository.getCrossSourceMangaLinkBySourceUrl(unlink.source, unlink.url) ?: continue
+                    if (row.groupId != unlink.groupId || row.updatedAt != unlink.updatedAt) continue
+                    val candidates = members[row.source to row.url]
+                    if (candidates == null) {
+                        links.add(row.source to row.url)
+                    } else {
+                        // Leave overlapping evidence and newer rows to the ordinary group policy.
+                        val next = candidates.singleOrNull() ?: continue
+                        require(next.groupId.isNotBlank() && next.updatedAt > 0L)
+                        if (next.updatedAt > row.updatedAt) continue
+                        replacements.add(row.copy(groupId = next.groupId, title = next.title, updatedAt = next.updatedAt))
+                        if (next.groupId == row.groupId) continue
+                    }
+                    val primary = tasteRepository.getCrossSourceGroupPrimary(row.groupId)
+                    if (primary?.source == row.source && primary.url == row.url) primaries.add(row.groupId)
+                }
+                if (links.isNotEmpty() || replacements.isNotEmpty()) {
+                    tasteRepository.restoreCrossSourceGroupState(replacements, links, emptyList(), primaries.toList())
+                }
+            }
+        }
+    }
 
     suspend fun restoreMangaTastes(backupMangaTastes: List<BackupMangaTaste>): List<String> {
         if (backupMangaTastes.isEmpty()) return emptyList()

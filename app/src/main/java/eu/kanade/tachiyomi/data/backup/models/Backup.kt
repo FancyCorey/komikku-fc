@@ -46,6 +46,9 @@ data class Backup(
     @ProtoNumber(632) var backupSavedFocusModes: List<BackupSavedFocusMode> = emptyList(),
     @ProtoNumber(633) var backupLocalTrackingExclusions: List<BackupLocalTrackingExclusion> = emptyList(),
     @ProtoNumber(634) var backupGroupCategories: List<BackupGroupCategory> = emptyList(),
+    // Drive sync only. Each removal identifies the exact revision observed before the clear.
+    @ProtoNumber(635) val backupRatingClears: List<BackupRatingClear> = emptyList(),
+    @ProtoNumber(636) val backupGroupUnlinks: List<BackupGroupUnlink> = emptyList(),
     // KMK <--
     // KMK <--
     // KMK <--
@@ -53,3 +56,19 @@ data class Backup(
     val hasLocalTrackingData: Boolean
         get() = backupLocalTrackedWorks.isNotEmpty() || backupLocalTrackingExclusions.isNotEmpty()
 }
+
+@Serializable
+data class BackupRatingClear(
+    @ProtoNumber(1) val source: Long,
+    @ProtoNumber(2) val url: String,
+    @ProtoNumber(3) val rating: Int,
+    @ProtoNumber(4) val updatedAt: Long,
+)
+
+@Serializable
+data class BackupGroupUnlink(
+    @ProtoNumber(1) val source: Long,
+    @ProtoNumber(2) val url: String,
+    @ProtoNumber(3) val groupId: String,
+    @ProtoNumber(4) val updatedAt: Long,
+)

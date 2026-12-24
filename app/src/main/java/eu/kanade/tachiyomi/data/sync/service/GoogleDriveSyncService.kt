@@ -1,18 +1,32 @@
 package eu.kanade.tachiyomi.data.sync.service
 
 import android.content.Context
+import com.google.api.client.googleapis.json.GoogleJsonResponseException
 import com.google.api.client.http.ByteArrayContent
+import com.google.api.client.http.GenericUrl
 import com.google.api.client.http.HttpResponseException
+import com.google.api.client.http.MultipartContent
+import com.google.api.client.http.json.JsonHttpContent
 import com.google.api.services.drive.Drive
 import com.google.api.services.drive.model.File
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.domain.sync.models.SyncSettings
+import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
+import eu.kanade.tachiyomi.data.sync.SyncNotifier
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import logcat.logcat
+import okio.HashingSource
+import okio.buffer
+import okio.source
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
@@ -20,6 +34,7 @@ import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -52,22 +67,94 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
 
     private val protoBuf: ProtoBuf = Injekt.get()
 
-    override suspend fun doSync(syncData: SyncData, tasteProfile: Boolean): SyncResult? {
+    // KMK: the manager completes this only after applying the accepted state.
+    internal var pendingToken: String? = null
+        private set
+
+    internal var previousCategoryNames: Set<String> = emptySet()
+        private set
+
+    override suspend fun doSync(syncData: SyncData, tasteProfile: Boolean): SyncResult? =
+        syncCaptured(syncData, syncPreferences.getSyncSettings().copy(tasteProfile = tasteProfile))
+
+    internal suspend fun syncCaptured(syncData: SyncData, options: SyncSettings): SyncResult? {
+        pendingToken = null
+        previousCategoryNames = emptySet()
+        val tasteProfile = options.tasteProfile
         return withIOContext {
-            val drive = googleDriveService.authorizedDrive()
+            var stage = DriveIssue.AUTHORIZATION
             try {
+                val drive = googleDriveService.authorizedDrive()
+                if (BuildConfig.KMK_DRIVE_READ_ONLY) {
+                    stage = DriveIssue.LOOKUP
+                    val found = pullSyncData(drive, SyncData(backup = Backup(backupManga = emptyList()))) != null
+                    val result = if (found) R.string.kmk_drive_check_readable else R.string.kmk_drive_check_missing
+                    SyncNotifier(context).showDriveCheck(context.getString(result))
+                    return@withIOContext null
+                }
+                val journal = DriveJournal(context.noBackupFilesDir)
+                check(options == syncPreferences.getSyncSettings())
+                val local = SyncBackupPolicy.outgoing(checkNotNull(syncData.backup), tasteProfile)
+                val account = googleDriveService.connectedAccount()
+                val removalCheck = DriveRemovalGuard.beginSync(DriveRemovalGuard.owner(account, syncData.deviceId, options))
+                fun scope(id: String) = listOf(account, syncData.deviceId, id, options.toString()).joinToString("\u0000")
+                var replay = false
                 transferDriveSnapshot(
                     syncData,
                     tasteProfile,
-                    read = { pullSyncData(drive, syncData) },
-                    write = { upload, target -> pushSyncData(drive, upload, target) },
+                    read = {
+                        stage = DriveIssue.LOOKUP
+                        pullSyncData(drive, syncData).also { stage = DriveIssue.MERGE }
+                    },
+                    resolve = { target ->
+                        val remote = target.remote.backup
+                        val key = scope(target.fileId)
+                        val plan = journal.resolve(
+                            key,
+                            local,
+                            remote,
+                            target.remote.revision,
+                            verify = { if (options.libraryEntries) removalCheck.check(key, local, remote, it) },
+                        ) { base ->
+                            val sections = driveSections(local, remote, tasteProfile)
+                            val ordinary = DriveMerge.merge(base, local, remote, sections, options)
+                            if (tasteProfile) DriveTasteMerge.merge(base, local, remote, ordinary) else ordinary
+                        }
+                        previousCategoryNames = plan.completedCategoryNames
+                        pendingToken = plan.token
+                        replay = plan.replay
+                        plan.candidate
+                    },
+                    onRejected = { journal.rejected(checkNotNull(pendingToken)) },
+                    write = { upload, target ->
+                        check(options == syncPreferences.getSyncSettings() && options.tasteProfile == tasteProfile)
+                        currentCoroutineContext().ensureActive()
+                        if (replay) return@transferDriveSnapshot
+                        if (target == null) {
+                            // No prior shared file exists. A failed create must not leave an
+                            // unbound journal entry. The next attempt always lists Drive first.
+                            journal.checkCanCreate()
+                        }
+                        stage = DriveIssue.UPLOAD
+                        val id = pushSyncData(drive, upload, target)
+                        if (target == null) {
+                            // Persist the returned identity before the follow-up listing can fail.
+                            // Completion still requires a unique file and successful local apply.
+                            pendingToken = journal.prepare(scope(id), local, null, checkNotNull(upload.backup))
+                            if (getAppDataFileList(drive).singleOrNull()?.id != id) throw DriveFailure(DriveIssue.MULTIPLE_FILES)
+                        }
+                        stage = DriveIssue.MERGE
+                    },
                 )
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // The worker can retry without logging Drive file metadata or provider responses.
-                logcat(LogPriority.ERROR, "SyncService") { "Google Drive sync failed" }
-                error("Google Drive sync failed")
+            } catch (e: GoogleDriveAuthorizationRequired) {
+                throw e
+            } catch (e: Exception) {
+                // KMK: classify only after conditional-write retries. Never log the provider response.
+                val failure = driveFailure(e, stage)
+                logcat(LogPriority.ERROR, "SyncService") { "Google Drive sync failed: ${failure.issue}" }
+                throw failure
             }
         }
     }
@@ -79,33 +166,31 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
             return null
         }
 
-        val remoteFile = fileList.singleOrNull() ?: error("Multiple Google Drive sync files")
+        val remoteFile = fileList.singleOrNull() ?: throw DriveFailure(DriveIssue.MULTIPLE_FILES)
         val gdriveFileId = requireNotNull(remoteFile.id)
         logcat(LogPriority.DEBUG) { "Google Drive sync file located" }
 
         try {
             // KMK: capture the revision before reading content. A later update must match this exact version.
-            val (properties, revision) = readDriveRevision(drive, gdriveFileId)
+            val (properties, revision, checksum) = readDriveRevision(drive, gdriveFileId)
             drive.files().get(gdriveFileId).executeMediaAsInputStream().use { inputStream ->
-                GZIPInputStream(inputStream).use { gzipInputStream ->
-                    val byteArray = gzipInputStream.readBytes()
-                    val backup = SyncBackupPolicy.decodeRemote(protoBuf, byteArray)
-                    // KMK: a successful upload does not imply the queued restore ran on this device.
-                    val sameDevice = properties?.get("deviceId") == local.deviceId
-                    val merge = needsDriveMerge(sameDevice, checkNotNull(local.backup), backup)
-                    return DriveSnapshot(gdriveFileId, SyncRemoteSnapshot(backup, merge, revision))
-                }
+                val backup = decodeVerifiedDriveBackup(inputStream, protoBuf, checksum)
+                // KMK: a successful upload does not imply the queued restore ran on this device.
+                val sameDevice = properties["deviceId"] == local.deviceId
+                val merge = needsDriveMerge(sameDevice, checkNotNull(local.backup), backup)
+                return DriveSnapshot(gdriveFileId, SyncRemoteSnapshot(backup, merge, revision))
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             logcat(LogPriority.ERROR) { "Google Drive sync download failed" }
-            throw Exception("Failed to download Google Drive sync data")
+            throw driveFailure(e, DriveIssue.DOWNLOAD)
         }
     }
 
-    private suspend fun pushSyncData(drive: Drive, syncData: SyncData, target: DriveSnapshot?) {
-        val backup = syncData.backup ?: return
+    private suspend fun pushSyncData(drive: Drive, syncData: SyncData, target: DriveSnapshot?): String {
+        check(!BuildConfig.KMK_DRIVE_READ_ONLY)
+        val backup = checkNotNull(syncData.backup)
 
         val byteArray = protoBuf.encodeToByteArray(Backup.serializer(), backup)
         if (byteArray.isEmpty()) {
@@ -123,9 +208,10 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
         }
         if (target == null) {
             metadata.parents = listOf("appDataFolder")
-            drive.files().create(metadata, content).setFields("id").execute()
+            return checkNotNull(drive.files().create(metadata, content).setFields("id").execute().id)
         } else {
             updateDriveFile(drive, target, metadata, content)
+            return target.fileId
         }
     }
 
@@ -147,6 +233,7 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
     }
 
     suspend fun deleteSyncDataFromGoogleDrive(): DeleteSyncDataStatus = googleDriveService.withConnection {
+        if (BuildConfig.KMK_DRIVE_READ_ONLY) return@withConnection DeleteSyncDataStatus.ERROR
         withIOContext {
             try {
                 val drive = googleDriveService.authorizedDrive()
@@ -182,6 +269,41 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
     }
 }
 
+// KMK: compare the compressed blob with Drive's metadata before accepting a cross-version read.
+internal fun decodeVerifiedDriveBackup(input: InputStream, protoBuf: ProtoBuf, checksum: String): Backup {
+    val source = HashingSource.md5(input.source())
+    val backup = decodeDriveBackup(source.buffer().inputStream(), protoBuf)
+    if (!source.hash.hex().equals(checksum, ignoreCase = true)) throw DriveFailure(DriveIssue.CONFLICT)
+    return backup
+}
+
+internal fun decodeDriveBackup(input: InputStream, protoBuf: ProtoBuf): Backup {
+    val bytes = try {
+        GZIPInputStream(input).use { gzip ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val count = gzip.read(buffer)
+                if (count < 0) break
+                if (output.size() + count > 32 * 1024 * 1024) throw DriveFailure(DriveIssue.SIZE)
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+    } catch (_: java.util.zip.ZipException) {
+        throw DriveFailure(DriveIssue.ARCHIVE)
+    } catch (_: java.io.EOFException) {
+        throw DriveFailure(DriveIssue.ARCHIVE)
+    }
+    return try {
+        SyncBackupPolicy.decodeRemote(protoBuf, bytes)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        throw DriveFailure(DriveIssue.FORMAT)
+    }
+}
+
 // KMK: an unconsumed favorite is absent from the local snapshot. A genuine local removal
 // has its own row and must continue through ordinary merge and conflict handling.
 internal fun needsDriveMerge(sameDevice: Boolean, local: Backup, remote: Backup): Boolean {
@@ -193,36 +315,104 @@ internal fun needsDriveMerge(sameDevice: Boolean, local: Backup, remote: Backup)
 // KMK: a Drive file ID is stable across writes. Only a strong validator can protect a read/merge/write.
 internal data class DriveSnapshot(val fileId: String, val remote: SyncRemoteSnapshot)
 
-internal fun readDriveRevision(drive: Drive, fileId: String): Pair<Map<String, String>?, String> {
-    val metadata = drive.files().get(fileId)
-    val properties = metadata.execute().appProperties
-    return properties to strongDriveRevision(metadata.lastResponseHeaders?.eTag)
+// KMK: Drive v3 omits the ETag. Read and conditionally update through the same v2 resource.
+@Serializable
+private data class DriveMetadata(
+    val etag: String? = null,
+    val md5Checksum: String? = null,
+    val properties: List<DriveProperty> = emptyList(),
+)
+
+internal data class DriveRevision(val properties: Map<String, String>, val revision: String, val checksum: String)
+
+@Serializable
+private data class DriveProperty(val key: String, val value: String? = null, val visibility: String)
+
+private val driveJson = Json { ignoreUnknownKeys = true }
+
+private fun Drive.fileUrl(fileId: String, upload: Boolean = false): GenericUrl {
+    require(fileId.matches(Regex("[A-Za-z0-9_-]+")))
+    val prefix = if (upload) "upload/" else ""
+    return GenericUrl("${rootUrl}${prefix}drive/v2/files/$fileId")
+}
+
+internal fun readDriveRevision(drive: Drive, fileId: String): DriveRevision {
+    val url = drive.fileUrl(fileId).apply { set("fields", "etag,md5Checksum,properties(key,value,visibility)") }
+    try {
+        val response = drive.requestFactory.buildGetRequest(url).setThrowExceptionOnExecuteError(false).execute()
+        try {
+            if (!response.isSuccessStatusCode) throw GoogleJsonResponseException.from(drive.jsonFactory, response)
+            val metadata = driveJson.decodeFromString<DriveMetadata>(response.parseAsString())
+            val properties = metadata.properties.filter { it.visibility == "PRIVATE" && it.value != null }
+                .associate { it.key to checkNotNull(it.value) }
+            val checksum = metadata.md5Checksum ?: throw DriveFailure(DriveIssue.REVISION)
+            return DriveRevision(properties, strongDriveRevision(metadata.etag), checksum)
+        } finally {
+            response.disconnect()
+        }
+    } catch (e: java.io.IOException) {
+        throw driveFailure(e, DriveIssue.METADATA)
+    } catch (_: kotlinx.serialization.SerializationException) {
+        throw DriveFailure(DriveIssue.METADATA)
+    }
 }
 
 internal fun strongDriveRevision(value: String?): String {
-    check(
-        value != null && value.length > 2 && value.startsWith('"') && value.endsWith('"') &&
-            value.substring(1, value.lastIndex).none { it <= ' ' || it == '"' || it == 127.toChar() },
-    ) { "Missing Drive revision" }
+    if (
+        value == null || value.length <= 2 || !value.startsWith('"') || !value.endsWith('"') ||
+        value.substring(1, value.lastIndex).any { it <= ' ' || it == '"' || it == 127.toChar() }
+    ) {
+        throw DriveFailure(DriveIssue.REVISION)
+    }
     return value
 }
 
 internal fun updateDriveFile(drive: Drive, target: DriveSnapshot, metadata: File, content: ByteArrayContent) {
-    val update = drive.files().update(target.fileId, metadata, content)
-    update.mediaHttpUploader.isDirectUploadEnabled = true
-    update.requestHeaders.ifMatch = strongDriveRevision(target.remote.revision)
-    update.execute()
+    val url = drive.fileUrl(target.fileId, upload = true).apply {
+        set("uploadType", "multipart")
+        set("fields", "id")
+    }
+    val properties = metadata.appProperties.orEmpty().map { (key, value) ->
+        mapOf("key" to key, "value" to value, "visibility" to "PRIVATE")
+    }
+    val body = MultipartContent().apply {
+        mediaType.subType = "related"
+        addPart(MultipartContent.Part(JsonHttpContent(drive.jsonFactory, mapOf("properties" to properties))))
+        addPart(MultipartContent.Part(content))
+    }
+    val update = drive.requestFactory.buildPutRequest(url, body).setThrowExceptionOnExecuteError(false)
+    update.headers.ifMatch = strongDriveRevision(target.remote.revision)
+    val response = update.execute()
+    try {
+        if (!response.isSuccessStatusCode) throw GoogleJsonResponseException.from(drive.jsonFactory, response)
+    } finally {
+        response.disconnect()
+    }
 }
 
 internal suspend fun SyncService.transferDriveSnapshot(
     local: SyncData,
     tasteProfile: Boolean,
     read: () -> DriveSnapshot?,
+    resolve: ((DriveSnapshot) -> Backup)? = null,
+    onRejected: () -> Unit = {},
     write: suspend (SyncData, DriveSnapshot?) -> Unit,
 ): SyncResult {
     var target = read()
     repeat(3) { attempt ->
         try {
+            val current = target
+            if (current != null && resolve != null) {
+                val candidate = resolve(current)
+                currentCoroutineContext().ensureActive()
+                try {
+                    write(local.copy(backup = candidate), current)
+                } catch (failure: HttpResponseException) {
+                    if (failure.statusCode == 412) onRejected()
+                    throw failure
+                }
+                return SyncResult(candidate, true)
+            }
             return transfer(local, tasteProfile, target?.remote) { upload, _ -> write(upload, target) }
         } catch (failure: HttpResponseException) {
             if (failure.statusCode != 412 || target == null || attempt == 2) throw failure

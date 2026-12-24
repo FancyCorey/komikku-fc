@@ -10,8 +10,28 @@ In the app, open **More > About** and look under **What’s new in Komikku FC** 
 
 <p align="center"><a href="diagrams/guide-flows/release-notes/release-status.svg"><img src="diagrams/guide-flows/release-notes/release-status.svg" width="255" alt="Diagram for Release status"></a></p>
 
-<p align="center"><img src="visual-guide/v0.9.3-fix2/about.png" width="280" alt="About shows Komikku FC v0.9.3-fix2 below What’s new in Komikku FC."></p>
-<p align="center"><em>v0.9.3-fix2 · Look under What’s new in Komikku FC for the version used on the Releases page.</em></p>
+<p align="center"><img src="visual-guide/v0.9.6-fix1/about.png" width="280" alt="Find the feature version under What’s new in Komikku FC."></p>
+<p align="center"><em>v0.9.6-fix1 Dev · Find the feature version under What’s new in Komikku FC.</em></p>
+
+## Preview of v0.9.6-fix1
+
+[Fix 1 is in testing](releases/v0.9.6-fix1.md). The public release is still v0.9.6.
+
+- **[Google Drive](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#google-drive-sync).** When a device comes back online, sync compares your changes with the last sync it finished. If a sync would remove many titles, you can review the counts before you continue.
+- **[Manga pages](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#what-changes-and-what-stays-familiar).** Saved chapters can appear while extensions start. The app prepares cover colors in the background.
+- **[Best Version](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/versions.md#preview-pages).** Chapter comparisons use the full phone width. Zoom in on a panel and drag to the edge of the page.
+- **[Sync errors](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#google-drive-sync).** Expand the Google Drive notification to see where sync stopped. If another device is syncing, let it finish and tap **Sync now** again.
+- **[Recommendations](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendation-settings.md#your-taste).** Tag suggestions and diagnostics now show when they’re loading. If the check fails, tap **Retry**.
+- **[For You](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#where-you-find-it).** Return from a manga without restarting a recent feed. Pull down at the top to refresh.
+- **[Local tracking](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#change-automatic-behavior).** A linked tracker can now mark a manga Completed locally even when automatic chapter marking is off.
+- **[Similar manga](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#more-recommendations-for-a-manga).** When a manga or group has many tags, installed sources now search with the genres they support and try fewer if nothing turns up.
+- **[Source actions](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#what-changes-and-what-stays-familiar).** When an extension finishes loading, the manga page updates its source name and available actions.
+
+<p align="center"><img src="visual-guide/v0.9.6-fix1/whats-new.png" width="280" alt="Open a version to see the changes and their guides."></p>
+<p align="center"><em>v0.9.6-fix1 Dev · Open a version to see the changes and their guides.</em></p>
+
+<p align="center"><img src="visual-guide/v0.9.6-fix1/drive-sync.png" width="280" alt="In Data and storage, select Google Drive, sign in and choose what to sync."></p>
+<p align="center"><em>v0.9.6-fix1 Dev · In Data and storage, select Google Drive, sign in and choose what to sync.</em></p>
 
 ## App Updates
 

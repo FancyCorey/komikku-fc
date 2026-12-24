@@ -5,9 +5,12 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.data.download.model.Download
 import eu.kanade.tachiyomi.source.Source
 import exh.util.FakePreferenceStore
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
@@ -15,6 +18,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.tracker.model.LocalTrackedWork
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
@@ -68,6 +73,80 @@ class MangaChapterListPerformanceTest {
         }
         val afterRead = selected.copy(chapters = readItems).reuseChapterListFrom(selected)
         assertEquals(1L, afterRead.chapterPresentation.lastReadChapterTarget?.chapterId)
+    }
+
+    @Test
+    fun `unchanged observer rows retain the list and presentation across a metadata update`() = withPreferences {
+        val initial = state()
+        val rebuilt = initial.chapters.map { row ->
+            row.reuseOrBuildChapterItem(
+                row.chapter.copy(),
+                row.downloadState,
+                row.downloadProgress,
+                row.selected,
+                row.sourceName,
+                row.showScanlator,
+            ).also { assertSame(row, it) }
+        }
+        val updated = initial.copy(
+            manga = initial.manga.copy(ogTitle = "Updated"),
+            chapters = initial.reconcileChapterSelection(rebuilt),
+        ).reuseChapterListFrom(initial)
+
+        assertSame(initial.chapters, updated.chapters)
+        assertSame(initial.chapterPresentation, updated.chapterPresentation)
+        assertSame(initial.chapterListItems, updated.chapterListItems)
+
+        val reordered = rebuilt.reversed()
+        assertSame(reordered, initial.reconcileChapterSelection(reordered))
+    }
+
+    @Test
+    fun `each changed row input invalidates reuse`() {
+        val row = chapter(1, Download.State.DOWNLOADED)
+        listOf(
+            row.copy(chapter = row.chapter.copy(read = true)),
+            row.copy(downloadState = Download.State.NOT_DOWNLOADED),
+            row.copy(downloadProgress = 50),
+            row.copy(selected = true),
+            row.copy(sourceName = "Other"),
+            row.copy(showScanlator = false),
+        ).forEach { next ->
+            val rebuilt = row.reuseOrBuildChapterItem(
+                next.chapter,
+                next.downloadState,
+                next.downloadProgress,
+                next.selected,
+                next.sourceName,
+                next.showScanlator,
+            )
+            assertEquals(next, rebuilt)
+        }
+    }
+
+    @Test
+    fun `local badge never repeats the observed origin lookup`() = runTest {
+        val repository = mockk<LocalTrackerRepository>()
+        val origin = Manga.create().copy(source = 1L, url = "/one")
+        assertFalse(repository.hasTrackedSibling(origin, listOf(origin.copy())))
+        coVerify(exactly = 0) { repository.getWorkIdBySourceUrl(any(), any()) }
+        coVerify(exactly = 0) { repository.getWork(any()) }
+    }
+
+    @Test
+    fun `local badge skips missing records and stops at the first valid sibling`() = runTest {
+        val repository = mockk<LocalTrackerRepository>()
+        val origin = Manga.create().copy(source = 1L, url = "/one")
+        val targets = listOf(origin, origin.copy(url = "/two"), origin.copy(source = 2L), origin.copy(source = 3L))
+        coEvery { repository.getWorkIdBySourceUrl(1L, "/two") } returns "missing"
+        coEvery { repository.getWork("missing") } returns null
+        coEvery { repository.getWorkIdBySourceUrl(2L, "/one") } returns "valid"
+        coEvery { repository.getWork("valid") } returns mockk<LocalTrackedWork>()
+
+        assertFalse(repository.hasTrackedSibling(origin, targets.take(2)))
+        assertTrue(repository.hasTrackedSibling(origin, targets))
+        coVerify(exactly = 0) { repository.getWorkIdBySourceUrl(3L, any()) }
+        coVerify(exactly = 1) { repository.getWork("valid") }
     }
 
     @Test

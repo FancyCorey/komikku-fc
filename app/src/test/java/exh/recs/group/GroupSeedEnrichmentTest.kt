@@ -15,6 +15,25 @@ import tachiyomi.domain.manga.model.Manga
  */
 class GroupSeedEnrichmentTest {
 
+    @Test
+    fun groupKeepsLateGenresButSharedGenresRankHigher() {
+        val members = listOf(
+            manga(1L, List(32) { "Rare $it" } + listOf("Action", "ACTION", "Comedy")),
+            manga(2L, listOf("Comedy")),
+            manga(3L, null),
+        )
+        val (tags, count) = GroupRecommendationSeedBuilder.rankedGroupTags(members)
+        assertEquals(2, count)
+        assertEquals(34, tags.size)
+        assertEquals("comedy", tags.first().name)
+        assertEquals(1, tags.last().memberCount)
+        val seed = simpleSeed(tags)
+        fun score(tag: String) = GroupSeedRecommendationScorer.score(manga(4L, listOf(tag)), seed, emptyMap())
+        assertTrue(score("comedy") > score("action"))
+        assertTrue(score("action") > score("unrelated"))
+        assertEquals(0.0, score("unrelated"))
+    }
+
     // ---- Helper factories ----
 
     private fun manga(id: Long, genres: List<String>?) = Manga.create().copy(

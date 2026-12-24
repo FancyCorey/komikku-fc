@@ -2,11 +2,77 @@ package exh.recs.sources
 
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class GenreFilterMapperTest {
+
+    @Test
+    fun longSeedFindsLateGenresAndBroadensUntilAMatch() = runBlocking {
+        val supported = listOf("Action", "Comedy", "Fantasy", "Drama", "Mystery", "Romance")
+        val seed = List(35) { "Unknown $it" } + listOf(" ACTION ", "action") + supported
+        for (saving in listOf(false, true)) {
+            val attempts = mutableListOf<Int>()
+            val result = searchByGenre(seed, saving, {
+                FilterList(group("Genres", supported.map { checkBox(it) }))
+            }) { params ->
+                assertEquals("", params.textQuery)
+                val filters = (params.filters.single() as Filter.Group<*>).state.filterIsInstance<Filter.CheckBox>()
+                val selected = filters.filter { it.state }.map { it.name }
+                attempts.add(selected.size)
+                selected.singleOrNull()
+            }
+            assertEquals("Action", result)
+            assertEquals(if (saving) listOf(5, 1) else listOf(5, 2, 1), attempts)
+        }
+    }
+
+    @Test
+    fun singleSelectorKeepsFirstSupportedGenreWithoutRepeatingRequests() = runBlocking {
+        var calls = 0
+        searchByGenre<Unit>(listOf("Unknown", "Comedy", "Drama"), false, {
+            FilterList(select("Genre", "Any", "Drama", "Comedy"))
+        }) {
+            calls++
+            assertEquals(2, (it.filters.single() as Filter.Select<*>).state)
+            assertEquals("", it.textQuery)
+            null
+        }
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun textOnlySourcesGetOneGenreAndEmptySeedsSkipSearch() = runBlocking {
+        val queries = mutableListOf<String>()
+        for (seed in listOf(listOf(" ", "Martial Arts", "Fantasy"), emptyList())) {
+            searchByGenre<Unit>(seed, false, { FilterList() }) {
+                queries.add(it.textQuery)
+                null
+            }
+        }
+        assertEquals(listOf("Martial Arts"), queries)
+    }
+
+    @Test
+    fun excludedTagsAndDuplicateAliasesDoNotCountAsExtraFilters() = runBlocking {
+        var calls = 0
+        searchByGenre<Unit>(listOf("Action", "Fantasy", "Fantacy"), false, {
+            val excluded = triState("Action").apply { state = Filter.TriState.STATE_EXCLUDE }
+            FilterList(group("Genres", listOf(excluded, triState("Fantacy"))))
+        }) {
+            calls++
+            assertEquals(listOf("Fantasy"), it.matchedGenres)
+            assertEquals("", it.textQuery)
+            null
+        }
+        assertEquals(1, calls)
+        searchByGenre<Unit>(listOf("Action"), false, {
+            val excluded = triState("Action").apply { state = Filter.TriState.STATE_EXCLUDE }
+            FilterList(group("Genres", listOf(excluded)))
+        }) { error("Excluded genre sent as a query") }
+    }
 
     // --- Anonymous concrete subclasses of the abstract Filter types ---
 

@@ -50,7 +50,7 @@ class RecommendationsDataSavingSourceTest {
     @Test
     fun `each cross-extension source trims query variations, title fallbacks and detail requests only when saving`() {
         assertTrue(cross.contains("private val dataSaving: Boolean = false,"))
-        assertTrue(cross.contains("if (dataSaving) it.take(ForYouDataSavingPolicy.SAVING_MAX_PLANS_PER_SOURCE) else it"))
+        assertTrue(cross.contains("searchByGenre(desiredGenres, dataSaving,"))
         assertTrue(cross.contains("if (dataSaving) ForYouDataSavingPolicy.SAVING_MAX_TITLE_FALLBACKS else MAX_TITLE_FALLBACKS"))
         assertTrue(cross.contains("if (dataSaving) ForYouDataSavingPolicy.SAVING_MAX_ENRICH_PER_SOURCE else MAX_ENRICH_PER_SOURCE"))
     }

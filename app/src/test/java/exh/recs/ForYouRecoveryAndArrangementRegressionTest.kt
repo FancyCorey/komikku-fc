@@ -47,6 +47,17 @@ class ForYouRecoveryAndArrangementRegressionTest {
     }
 
     @Test
+    fun `saved modes are observed only inside Focus and edits read current storage`() {
+        val tab = File("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt").readText()
+        val model = File("src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt").readText()
+        assertFalse(tab.substringBefore("if (focusDialogOpen) {").contains("screenModel.savedFocusModes"))
+        val dialog = tab.substringAfter("if (focusDialogOpen) {", "").substringBefore("if (saveAsDialogOpen)")
+        assertTrue(dialog.contains("screenModel.savedFocusModes"))
+        assertTrue(model.contains("savedFocusModes by lazy"))
+        assertTrue(model.contains("SavedFocusModeStore.parse(savedFocusModes.get())"))
+    }
+
+    @Test
     fun `Focus mounts draft actions outside the tag list and matching before the catalogue`() {
         val tab = File("src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt").readText()
         val focus = tab.substringAfter("if (focusDialogOpen) {", "").substringBefore("if (saveAsDialogOpen)")

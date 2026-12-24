@@ -61,6 +61,7 @@ class MangaRestorer(
     private val setCustomMangaInfo: SetCustomMangaInfo = Injekt.get(),
     private val insertFlatMetadata: InsertFlatMetadata = Injekt.get(),
     private val getFlatMetadataById: GetFlatMetadataById = Injekt.get(),
+    private val resolvedDriveState: Boolean = false,
     // SY <--
 ) {
     private var now = ZonedDateTime.now()
@@ -143,8 +144,8 @@ class MangaRestorer(
             )
 
             if (isSync) {
-                mangasQueries.resetIsSyncing()
-                chaptersQueries.resetIsSyncing()
+                mangasQueries.resetIsSyncingForManga(restoredManga.id)
+                chaptersQueries.resetIsSyncingForManga(restoredManga.id)
             }
         }
     }
@@ -260,7 +261,7 @@ class MangaRestorer(
         return if (isSync) {
             chapter.copy(
                 id = dbChapter.id,
-                bookmark = chapter.bookmark || dbChapter.bookmark,
+                bookmark = if (resolvedDriveState) chapter.bookmark else chapter.bookmark || dbChapter.bookmark,
                 read = chapter.read,
                 lastPageRead = chapter.lastPageRead,
                 // KMK -->
@@ -442,7 +443,10 @@ class MangaRestorer(
             }
         }
 
-        if (mangaCategoriesToUpdate.isNotEmpty()) {
+        if (resolvedDriveState && backupCategories.isNotEmpty()) {
+            check(mangaCategoriesToUpdate.size == categories.size)
+        }
+        if (mangaCategoriesToUpdate.isNotEmpty() || (resolvedDriveState && backupCategories.isNotEmpty())) {
             handler.await(true) {
                 mangas_categoriesQueries.deleteMangaCategoryByMangaId(manga.id)
                 mangaCategoriesToUpdate.forEach { (mangaId, categoryId) ->

@@ -14,12 +14,14 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -35,6 +37,19 @@ import org.robolectric.annotation.Config
 class BestVersionPageZoomGestureTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun pinchKeepsTheSamePanelUnderTheFingersAndClampsPan() {
+        val page = IntSize(360, 1800)
+        val focus = Offset(80f, 200f)
+        val zoom = ComparisonZoom().transform(page, focus, 2f, Offset.Zero)
+        assertEquals(Offset(100f, 700f), zoom.offset)
+        val bottom = zoom.transform(page, focus, 1f, Offset(500f, -3000f))
+        assertEquals(Offset(180f, -900f), bottom.offset)
+        assertTrue(!bottom.canPan(page, Offset(0f, -5f)))
+        assertTrue(bottom.canPan(page, Offset(0f, 5f)))
+        assertEquals(ComparisonZoom(), bottom.transform(page, focus, 0.5f, Offset.Zero))
+    }
 
     @Test
     fun forwardSwipesCrossALongVerticalPage() {

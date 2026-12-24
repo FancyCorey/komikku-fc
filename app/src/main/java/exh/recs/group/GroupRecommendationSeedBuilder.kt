@@ -44,6 +44,35 @@ class GroupRecommendationSeedBuilder(
     private val identityResolver: CrossSourceIdentityAuthorizationResolver = CrossSourceIdentityAuthorizationResolver(),
 ) {
     companion object {
+        internal fun rankedGroupTags(members: Collection<Manga>): Pair<List<GroupSeedTag>, Int> {
+            val tagFrequency = mutableMapOf<String, Int>()
+            var metadataMemberCount = 0
+            for (manga in members) {
+                val genres = manga.genre
+                    ?.map { it.trim().lowercase(Locale.ROOT) }
+                    ?.filter { it.isNotBlank() }
+                    ?.distinct()
+                    ?: emptyList()
+                if (genres.isNotEmpty()) {
+                    metadataMemberCount++
+                    genres.forEach { tag -> tagFrequency[tag] = (tagFrequency[tag] ?: 0) + 1 }
+                }
+            }
+
+            val totalMembers = metadataMemberCount.coerceAtLeast(1)
+            val seedTags = tagFrequency.entries
+                .sortedByDescending { it.value }
+                .map { (tag, count) ->
+                    GroupSeedTag(
+                        name = tag,
+                        weight = count.toDouble() / totalMembers,
+                        memberCount = count,
+                    )
+                }
+
+            return seedTags to metadataMemberCount
+        }
+
         /** Members with fewer than this many nonblank genres are candidates for enrichment. */
         internal const val MIN_LOCAL_GENRES_THRESHOLD = 2
 
@@ -61,9 +90,6 @@ class GroupRecommendationSeedBuilder(
 
         /** …across at least this many members, skip enriching additional members. */
         internal const val EARLY_STOP_MEMBER_COUNT = 2
-
-        /** Maximum seed tags kept after ranking. */
-        private const val TOP_TAGS_LIMIT = 10
     }
 
     suspend fun build(
@@ -187,30 +213,7 @@ class GroupRecommendationSeedBuilder(
         }
 
         // Step 4: Build weighted seed tags from the final member set
-        val tagFrequency = mutableMapOf<String, Int>()
-        var metadataMemberCount = 0
-        for ((_, manga) in mangaByKey) {
-            val genres = manga.genre
-                ?.map { it.trim().lowercase(Locale.ROOT) }
-                ?.filter { it.isNotBlank() }
-                ?: emptyList()
-            if (genres.isNotEmpty()) {
-                metadataMemberCount++
-                genres.forEach { tag -> tagFrequency[tag] = (tagFrequency[tag] ?: 0) + 1 }
-            }
-        }
-
-        val totalMembers = metadataMemberCount.coerceAtLeast(1)
-        val seedTags = tagFrequency.entries
-            .sortedByDescending { it.value }
-            .take(TOP_TAGS_LIMIT)
-            .map { (tag, count) ->
-                GroupSeedTag(
-                    name = tag,
-                    weight = count.toDouble() / totalMembers,
-                    memberCount = count,
-                )
-            }
+        val (seedTags, metadataMemberCount) = rankedGroupTags(mangaByKey.values)
 
         return GroupRecommendationSeed(
             primaryTitle = primaryTitle,

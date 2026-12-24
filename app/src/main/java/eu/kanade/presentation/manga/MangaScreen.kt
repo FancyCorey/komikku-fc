@@ -652,29 +652,12 @@ private fun MangaScreenSmallImpl(
     // SY -->
     val metadataDescription = metadataDescription(state.source)
     val evaluationModeEnabled = rememberEvaluationModeEnabled()
-    val displaySourceName = remember(evaluationModeEnabled, state.source.id, state.mergedData?.sources) {
-        if (evaluationModeEnabled) {
-            EvaluationModeFormatter.sourceLabel(state.source.id)
-        } else {
-            state.source.getNameForMangaInfo(state.mergedData?.sources)
-        }
-    }
-    val displayDescription = remember(
+    val (displaySourceName, displayDescription) = rememberMangaSourceText(
+        state.source,
+        state.mergedData?.sources,
         state.manga.description,
         evaluationModeEnabled,
-        displaySourceName,
-        state.mergedData?.sources,
-    ) {
-        EvaluationModeMangaDescriptionPolicy.displayDescription(
-            description = state.manga.description,
-            evaluationModeEnabled = evaluationModeEnabled,
-            sourceLabel = displaySourceName,
-            rawSourceNames = buildList {
-                add(state.source.name)
-                addAll(state.mergedData?.sources.orEmpty().map { it.name })
-            },
-        )
-    }
+    )
     var maxWidth by remember {
         mutableStateOf(Dp.Hairline)
     }
@@ -870,9 +853,9 @@ private fun MangaScreenSmallImpl(
                             appBarPadding = topPadding,
                             manga = state.manga,
                             sourceName = displaySourceName,
-                            isStubSource = remember { state.source is StubSource },
+                            isStubSource = state.source is StubSource,
                             // KMK -->
-                            isSourceIncognito = remember { state.source.isIncognitoModeEnabled() },
+                            isSourceIncognito = remember(state.source) { state.source.isIncognitoModeEnabled() },
                             // KMK <--
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
@@ -1168,29 +1151,12 @@ private fun MangaScreenLargeImpl(
     // SY -->
     val metadataDescription = metadataDescription(state.source)
     val evaluationModeEnabled = rememberEvaluationModeEnabled()
-    val displaySourceName = remember(evaluationModeEnabled, state.source.id, state.mergedData?.sources) {
-        if (evaluationModeEnabled) {
-            EvaluationModeFormatter.sourceLabel(state.source.id)
-        } else {
-            state.source.getNameForMangaInfo(state.mergedData?.sources)
-        }
-    }
-    val displayDescription = remember(
+    val (displaySourceName, displayDescription) = rememberMangaSourceText(
+        state.source,
+        state.mergedData?.sources,
         state.manga.description,
         evaluationModeEnabled,
-        displaySourceName,
-        state.mergedData?.sources,
-    ) {
-        EvaluationModeMangaDescriptionPolicy.displayDescription(
-            description = state.manga.description,
-            evaluationModeEnabled = evaluationModeEnabled,
-            sourceLabel = displaySourceName,
-            rawSourceNames = buildList {
-                add(state.source.name)
-                addAll(state.mergedData?.sources.orEmpty().map { it.name })
-            },
-        )
-    }
+    )
     // SY <--
     // KMK -->
     val uiPreferences = Injekt.get<UiPreferences>()
@@ -1392,9 +1358,9 @@ private fun MangaScreenLargeImpl(
                             appBarPadding = contentPadding.calculateTopPadding(),
                             manga = state.manga,
                             sourceName = displaySourceName,
-                            isStubSource = remember { state.source is StubSource },
+                            isStubSource = state.source is StubSource,
                             // KMK -->
-                            isSourceIncognito = remember { state.source.isIncognitoModeEnabled() },
+                            isSourceIncognito = remember(state.source) { state.source.isIncognitoModeEnabled() },
                             // KMK <--
                             onCoverClick = onCoverClicked,
                             doSearch = onSearch,
@@ -1753,9 +1719,40 @@ typealias MetadataDescriptionComposable = @Composable (
     search: (String) -> Unit,
 ) -> Unit
 
+// A cached manga can first render with a stub and then a registered source with the same ID.
+@Composable
+internal fun rememberMangaSourceText(
+    source: Source,
+    mergedSources: List<Source>?,
+    description: String?,
+    evaluationModeEnabled: Boolean,
+): Pair<String, String?> {
+    val label = remember(evaluationModeEnabled, source, mergedSources) {
+        if (evaluationModeEnabled) {
+            EvaluationModeFormatter.sourceLabel(source.id)
+        } else {
+            source.getNameForMangaInfo(mergedSources)
+        }
+    }
+    return remember(description, evaluationModeEnabled, label, source, mergedSources) {
+        if (evaluationModeEnabled && (source.name.isBlank() || mergedSources.orEmpty().any { it.name.isBlank() })) {
+            return@remember label to null
+        }
+        label to EvaluationModeMangaDescriptionPolicy.displayDescription(
+            description = description,
+            evaluationModeEnabled = evaluationModeEnabled,
+            sourceLabel = label,
+            rawSourceNames = buildList {
+                add(source.name)
+                addAll(mergedSources.orEmpty().map { it.name })
+            },
+        )
+    }
+}
+
 @Composable
 fun metadataDescription(source: Source): MetadataDescriptionComposable? {
-    val metadataSource = remember(source.id) { source.getMainSource<MetadataSource<*, *>>() }
+    val metadataSource = remember(source) { source.getMainSource<MetadataSource<*, *>>() }
     return remember(metadataSource) {
         when (metadataSource) {
             is EHentai -> { state, openMetadataViewer, search ->

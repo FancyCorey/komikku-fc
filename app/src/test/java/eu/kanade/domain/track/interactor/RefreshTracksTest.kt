@@ -95,6 +95,19 @@ class RefreshTracksTest {
         coVerify(exactly = 0) { syncProgress.sync(42L, track, tracker, true, true) }
         coVerify(exactly = 0) { syncProgress.await(any(), any(), any()) }
         coVerify(exactly = 0) { localSync.sync(any(), any()) }
+        coVerify(exactly = 0) { localSync.syncStatus(any(), any()) }
+
+        val refresh = RefreshTracks(getTracks, trackerManager, insertTrack, syncProgress, localSync)
+        val completed = track.copy(status = 3L)
+        coEvery { tracker.refresh(any()) } returns completed.toDbTrack()
+        assertEquals(emptyList<Any>(), refresh.await(42L, enhancedTrackersOnly = false, localStatusOnly = true))
+        coVerify(exactly = 1) { localSync.syncStatus(completed, tracker) }
+        coVerify(exactly = 0) { syncProgress.sync(42L, completed, tracker, any(), any()) }
+        coVerify(exactly = 0) { syncProgress.await(any(), any(), any()) }
+        refresh.await(42L, enhancedTrackersOnly = false, uploadOnly = true, localStatusOnly = true)
+        coVerify(exactly = 2) { localSync.syncStatus(completed, tracker) }
+        coVerify(exactly = 1) { syncProgress.sync(42L, completed, tracker, true, false) }
+        coVerify(exactly = 0) { localSync.sync(any(), any()) }
     }
     // KMK <--
 

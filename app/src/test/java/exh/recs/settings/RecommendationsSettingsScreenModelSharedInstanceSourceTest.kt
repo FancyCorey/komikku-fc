@@ -58,8 +58,9 @@ class RecommendationsSettingsScreenModelSharedInstanceSourceTest {
         // Sharing one long-lived instance across navigation only preserves state freshness if source/
         // extension changes are already observed reactively rather than read once at construction.
         assertTrue(
-            source.contains("extensionManager.installedExtensionsFlow.collectLatest { refreshVisibleSources() }"),
-            "shared instance must keep reactively refreshing visible sources on extension changes",
+            source.contains("sourceManager.sources,") &&
+                source.contains("refreshVisibleSources(selected)"),
+            "shared instance must refresh visible sources when the registry publishes",
         )
     }
 }

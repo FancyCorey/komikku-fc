@@ -76,7 +76,7 @@ import eu.kanade.presentation.manga.components.MangaCoverDialog
 import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
 import eu.kanade.presentation.more.settings.screen.SettingsEhScreen
-import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.presentation.theme.MangaCoverTheme
 import eu.kanade.presentation.util.AssistContentScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.formattedMessage
@@ -256,7 +256,7 @@ class MangaScreen(
         }
 
         val seedColor = successState.seedColor
-        TachiyomiTheme(
+        MangaCoverTheme(
             seedColor = seedColor.takeIf { screenModel.themeCoverBased },
         ) {
             content()
@@ -280,13 +280,13 @@ class MangaScreen(
     ) {
         // KMK <--
         val haptic = LocalHapticFeedback.current
-        val isHttpSource = remember { successState.source is HttpSource }
+        val isHttpSource = successState.source is HttpSource
 
-        LaunchedEffect(successState.manga, screenModel.source) {
+        LaunchedEffect(successState.manga, successState.source) {
             if (isHttpSource) {
                 try {
                     withIOContext {
-                        assistUrl = getMangaUrl(screenModel.manga, screenModel.source)
+                        assistUrl = getMangaUrl(successState.manga, successState.source)
                     }
                 } catch (e: CancellationException) {
                     throw e

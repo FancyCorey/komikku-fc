@@ -23,7 +23,7 @@ class RecommendationLoadingTerminalOwnershipSourceTest {
         assertTrue(model.contains("isOffline = false"))
         val offline = model.substringAfter("return latest.settled().copy(").substringBefore("\n            )")
         assertTrue(offline.contains("isOffline = true"))
-        assertTrue(offline.contains("items = latest.items.mapValues { it.value.filterCards() }"))
+        assertTrue(offline.contains("items = latest.items.mapValues { it.value.filterCards(retained) }"))
         assertTrue(offline.contains("profileIsEmpty = emptyProfile"))
         val empty = model.substringBefore("profileIsEmpty = true,").substringAfterLast("it.withoutSourceRows(")
         assertTrue(empty.contains(".settled().copy("))

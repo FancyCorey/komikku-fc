@@ -39,7 +39,7 @@ object GroupSeedRecommendationScorer {
             ?.toSet()
             ?: return 0.0
 
-        val seedTagsByName = seed.seedTags.associateBy { it.name }
+        val seedTagsByName = seed.tagsByName
 
         var total = 0.0
         for (genre in candidateGenres) {

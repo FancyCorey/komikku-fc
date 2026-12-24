@@ -6,7 +6,7 @@ For You suggests manga from your chosen installed sources. It combines matches f
 
 Open **Browse**, then select **For You**. Use **Focus** in the toolbar to narrow the feed, the gear to open **Recommendation settings**, and the heart to open your rated lists. To refresh, pull down or choose **Refresh** from the menu.
 
-When you come back from settings or a manga page, For You checks what can still be shown. It can reuse recent results for up to ten minutes. If you lose your connection, you can still browse available recommendations. Reconnect and refresh when you want new ones. The menu also opens [Check sources against your taste](source-evaluation.md).
+In the Fix 1 preview, open a manga and press **Back** to continue browsing the same feed. For up to ten minutes after loading, For You checks locally for titles to hide without searching sources again. Pull down at the top for fresh results. Changing your settings can also update the feed. If you lose your connection, you can still browse available recommendations. Reconnect and refresh when you want new ones. The menu also opens [Check sources against your taste](source-evaluation.md).
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="Browse with Sources, For You and Extensions tabs"></p>
 <p align="center"><em>v0.9.3 development build · Tap For You from Browse.</em></p>
@@ -68,6 +68,10 @@ Hold a tab in **Browse** to open **Edit tabs**. Use the arrows to move a tab, or
 ## More recommendations for a manga
 
 On a manga’s page, tap **See Recommendations** below the description. At the bottom of the suggestions, tap **See more recommendations**. Press **Back** to return to the manga.
+
+To include installed sources, turn on **Search extensions for recommendations** in **Settings > Browse**. From a manga page, the search uses that edition's tags. To include tags from other confirmed editions, open [group recommendations](#recommendations-from-a-group).
+
+In the Fix 1 preview, each source starts with up to five genres it supports. If it finds nothing, the app tries fewer genres, down to one. A source without matching filters gets one genre as a search term. If that also fails, the app tries the manga title.
 
 <p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="280" alt="Manga page with See Recommendations below the description"></p>
 <p align="center"><em>v0.8.24 · Start with See Recommendations below the description.</em></p>

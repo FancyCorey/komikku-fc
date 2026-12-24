@@ -9,7 +9,10 @@ class MangaScreenModelRelatedMangaTest {
     @Test
     fun cachedDetailsAreNotHeldForeverBySourceRegistration() = runTest {
         val ready = kotlinx.coroutines.flow.MutableStateFlow(false)
+        assertFalse(awaitMangaSources(ready, hasCachedDetails = true))
+        org.junit.jupiter.api.Assertions.assertEquals(0L, testScheduler.currentTime)
         assertFalse(awaitMangaSources(ready))
+        org.junit.jupiter.api.Assertions.assertEquals(2_000L, testScheduler.currentTime)
         ready.value = true
         assertTrue(awaitMangaSources(ready))
     }

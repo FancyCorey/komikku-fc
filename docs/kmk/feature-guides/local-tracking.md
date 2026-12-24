@@ -93,7 +93,7 @@ Opening a manga, using **Track on other sources** and refreshing a tracker apply
 
 Copying a chapter from another source never changes a status you chose. **On hold** and **Dropped** stay set; only you change them, or reading on this device.
 
-After a library update, the app also refreshes the tracker of each group once when **Mark chapters read from trackers** is on, so progress made on any source reaches the others without opening them.
+After a library update, **Update local tracking from trackers** checks each linked group once. Turn on **Mark chapters read from trackers** if you also want newer tracker progress to mark chapters read.
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-sharing.png" width="280" alt="When you add another source — Check Track a group together before adding another source"></p>
 <p align="center"><em>v0.9.3 development build · Check Track a group together before adding another source.</em></p>
@@ -262,8 +262,8 @@ Open **Settings > Tracking**, or select the settings icon beside the local track
 | Update progress when marked as read | Chooses Always, Ask, or Never for sending newer progress when you manually mark chapters read. With Ask, accept the update message to send it; dismissing the message leaves that update unsent. |
 | Start tracking when you rate a manga | Creates local tracking when you rate a manga, so you do not need to start it separately. |
 | Share progress across a group | Keeps participating, confirmed copies of the same manga caught up with local progress. |
-| Update local tracking from trackers | Uses a higher chapter reported by a connected tracker to bring local progress forward. |
-| Mark chapters read from trackers | Uses connected trackers' newer progress to mark chapters read, and enables automatic tracker checks when you open a manga. Manual refresh can still upload with this off. |
+| Update local tracking from trackers | In Fix 1, a linked tracker can move local status from Planned to Reading or Completed, or from Reading to Completed. On Hold and Dropped stay as you set them. |
+| Mark chapters read from trackers | Marks chapters read up to the progress reported by your trackers. In Fix 1, you can turn this off and still receive status updates. |
 | Match progress when chapter numbers differ | Uses reading order when importing tracker progress from a source whose numbering starts later. Turn it off to compare chapter numbers only. |
 | Use source links to match tracker titles | When adding an external tracker, tries the tracker link supplied by the manga source before opening title search. If that match cannot be registered, title search still opens. This does not confirm links between local manga versions. |
 

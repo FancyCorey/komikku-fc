@@ -11,7 +11,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import exh.recs.ForYouDataSavingPolicy
 import exh.recs.RecommendationQueryAttemptPolicy
 import exh.recs.RecommendationQueryFailureKind
-import exh.recs.RecommendationQueryPlan
+import exh.recs.RecommendationQueryStrategyType
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -21,8 +21,38 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.source.NoResultsException
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.model.normalizeTag
 import tachiyomi.i18n.kmk.KMR
 import xyz.nulldev.ts.api.http.serializer.FilterSerializer
+
+// KMK -->
+// Match the whole seed before limiting filters. Some sources require every selected genre.
+internal suspend fun <T : Any> searchByGenre(
+    desiredGenres: List<String>,
+    dataSaving: Boolean,
+    loadFilters: suspend () -> FilterList,
+    search: suspend (GenreFilterMapper.SearchParams) -> T?,
+): T? {
+    val genres = desiredGenres.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.normalizeTag() }
+    if (genres.isEmpty()) return null
+
+    val limits = if (dataSaving) {
+        listOf(5, 1).take(ForYouDataSavingPolicy.SAVING_MAX_PLANS_PER_SOURCE)
+    } else {
+        listOf(5, 2, 1).take(RecommendationQueryAttemptPolicy.MAX_TAG_ATTEMPTS)
+    }
+    var previousCount = Int.MAX_VALUE
+    for (limit in limits) {
+        if (previousCount <= limit) continue
+        val params = GenreFilterMapper.buildSearch(loadFilters(), genres, suggestionLimit = limit)
+        if (params.matchedGenres.isEmpty() && params.textQuery.isBlank()) break
+        previousCount = params.matchedGenres.size
+        search(params)?.let { return it }
+        if (previousCount <= 1) break
+    }
+    return null
+}
+// KMK <--
 
 // KMK -->
 /**
@@ -114,38 +144,29 @@ internal class CrossExtensionGenreSearchSource(
 
         val desiredGenres = genreOverride ?: manga.genre.orEmpty()
 
-        // KMK --> v0.7.44: strict-to-lenient tag attempt chain (shared with For You via
-        // RecommendationQueryAttemptPolicy), then a bounded title fallback only if every tag
-        // attempt failed to return any raw result.
-        val chain = RecommendationQueryAttemptPolicy.buildTagAttemptChain(desiredGenres)
-            // KMK v0.8.24: fewer, broader-first query variations when saving data (same cap as For You)
-            .let { if (dataSaving) it.take(ForYouDataSavingPolicy.SAVING_MAX_PLANS_PER_SOURCE) else it }
-        for (plan in chain) {
-            val page = tryAttempt(plan)
-            if (page != null) return page
-        }
-        return runTitleFallback()
-        // KMK <--
+        return searchByGenre(desiredGenres, dataSaving, ::loadFilters, ::tryAttempt) ?: runTitleFallback()
     }
 
-    // KMK --> v0.7.44: one tag-based attempt; returns the page if useful, null if the caller
-    // should try the next, more lenient attempt. Exceptions other than NoResultsException are
-    // logged and treated as a failed attempt (not rethrown) so one source's transient error
-    // doesn't prevent trying a more lenient query — CancellationException always propagates.
-    private suspend fun tryAttempt(plan: RecommendationQueryPlan): MangasPage? {
+    private suspend fun loadFilters(): FilterList {
         // Step 1: get filter list (local call into extension APK — no network in most extensions)
         // KMK v0.8.10-fix4: routed through SourceRuntime instead of a local try/catch(Exception)/
         // catch(Error) pair -- one shared boundary classifies both, and records a recoverable
         // failure (including an extension LinkageError) in SourceRuntimeFailureRegistry.
-        val filterList = SourceRuntime.run(catalogueSource, SourceRuntimeOperation.FilterList) {
+        return SourceRuntime.run(catalogueSource, SourceRuntimeOperation.FilterList) {
             getFilterList()
         }.getOrElse {
             logcat(LogPriority.WARN) { "Cross-extension filter loading failed; using empty filters" }
             FilterList()
         }
+    }
 
-        // Step 2: map this attempt's tags to filters; unmatched tags become a text query
-        val searchParams = GenreFilterMapper.buildSearch(filterList, plan.tags, forceTextOnly = plan.forceTextOnly)
+    private suspend fun tryAttempt(searchParams: GenreFilterMapper.SearchParams): MangasPage? {
+        val strategy = when (searchParams.matchedGenres.size) {
+            0 -> RecommendationQueryStrategyType.TEXT_ONLY_TOP_TAGS
+            1 -> RecommendationQueryStrategyType.SINGLE_STRONGEST_TAG
+            2 -> RecommendationQueryStrategyType.TAG_PAIR
+            else -> RecommendationQueryStrategyType.TOP_TAGS_FILTER
+        }
         cachedTextQuery = searchParams.textQuery
         cachedFiltersJson = runCatching {
             filterSerializer.serialize(searchParams.filters).toString()
@@ -170,7 +191,7 @@ internal class CrossExtensionGenreSearchSource(
         val rawCount = mangasPage?.mangas?.size ?: 0
         if (rawCount == 0) {
             lastFailureKind = RecommendationQueryAttemptPolicy.classify(
-                strategy = plan.type,
+                strategy = strategy,
                 rawCount = 0,
                 enrichedCount = 0,
                 relevantCount = 0,
@@ -188,7 +209,7 @@ internal class CrossExtensionGenreSearchSource(
         lastFailureKind = RecommendationQueryFailureKind.NONE
         return MangasPage(mangasPage.mangas, false).also {
             logcat(LogPriority.DEBUG) {
-                "Cross-extension search results: strategy=${plan.type}, raw=$rawCount, enriched=$enrichedCount"
+                "Cross-extension search results: strategy=$strategy, raw=$rawCount, enriched=$enrichedCount"
             }
         }
     }

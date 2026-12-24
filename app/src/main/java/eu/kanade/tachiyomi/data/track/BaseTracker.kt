@@ -105,7 +105,7 @@ abstract class BaseTracker(
         if (track.status == getCompletionStatus() && track.total_chapters != 0L) {
             track.last_chapter_read = track.total_chapters.toDouble()
         }
-        updateRemote(track)
+        updateRemote(track, importStatus = true)
     }
 
     override suspend fun setRemoteLastChapterRead(track: Track, chapterNumber: Int): /* KMK --> */ Track /* KMK <-- */ {
@@ -154,7 +154,7 @@ abstract class BaseTracker(
     }
     // SY <--
 
-    private suspend fun updateRemote(track: Track): Track = withIOContext {
+    private suspend fun updateRemote(track: Track, importStatus: Boolean = false): Track = withIOContext {
         val request = checkNotNull(track.toDomainTrack(idRequired = false))
         val batch = kotlin.coroutines.coroutineContext[eu.kanade.domain.track.interactor.BatchProgressScope]
         if (batch != null) {
@@ -180,6 +180,20 @@ abstract class BaseTracker(
                 eu.kanade.domain.track.interactor.MirrorTrackToLinkedVersions(insertTrack = { insertTrack })
                     .await(it, authoritative = true)
             }
+            // KMK --> A confirmed status edit is already saved. Never retry a remote write for a local error.
+            if (importStatus && isLoggedIn && signInRevision == revision) {
+                try {
+                    if (insertTrack.isCurrent(updated)) {
+                        Injekt.get<eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal>()
+                            .syncStatus(updated, this@BaseTracker)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    logcat(LogPriority.WARN) { "Local status update deferred to tracker refresh" }
+                }
+            }
+            // KMK <--
             result
         } catch (e: CancellationException) {
             throw e

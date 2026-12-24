@@ -62,11 +62,13 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -132,13 +134,16 @@ internal fun BestVersionReaderComparison(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         androidx.compose.material3.Surface {
-            BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
-                val layout = bestVersionComparisonLayout(maxWidth, maxHeight, allowSplit && partner != null)
+            BoxWithConstraints(Modifier.fillMaxSize().padding(vertical = 12.dp)) {
+                val layout = bestVersionComparisonLayout(maxWidth - 24.dp, maxHeight, allowSplit && partner != null)
                 val split = layout == BestVersionComparisonLayout.Split
                 val compact = layout == BestVersionComparisonLayout.Compact
                 val selected = partner?.takeIf { showingPartner } ?: primary
                 val visible = if (split) listOf(primary, requireNotNull(partner)) else listOf(selected)
-                Column(verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+                Column(
+                    modifier = Modifier.padding(horizontal = if (compact) 0.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp),
+                ) {
                     if (compact) {
                         BestVersionCompactComparisonHeader(
                             source = sourceLabel(selected.manga.source),
@@ -308,7 +313,7 @@ internal fun BestVersionCompactComparisonHeader(
     onSwitchVersion: () -> Unit,
     onChooseVersion: (() -> Unit)?,
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onDismiss) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.kmk_compare_close))
         }
@@ -338,7 +343,7 @@ internal fun BestVersionCompactComparisonActions(
     var menuOpen by remember { mutableStateOf(false) }
     val buttonPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -481,7 +486,7 @@ private fun BestVersionTrialPane(
                                 BestVersionTrialPage(loader, index, pages[index], Modifier.fillMaxWidth().heightIn(min = 160.dp))
                             }
                         } else {
-                            BestVersionTrialPage(loader, index, pages[index], Modifier.fillMaxSize())
+                            BestVersionTrialPage(loader, index, pages[index], Modifier.fillMaxSize(), fitWidth = false)
                         }
                     }
                 }
@@ -565,13 +570,13 @@ private fun BestVersionTrialPage(
     index: Int,
     page: ReaderPage,
     modifier: Modifier,
+    fitWidth: Boolean = true,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
-    var scale by remember { mutableStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
-    val transform = rememberTransformableState { _, zoom, pan, _ ->
-        scale = (scale * zoom).coerceIn(1f, 5f)
-        offset = if (scale > 1f) offset + pan else Offset.Zero
+    var zoom by remember(page) { mutableStateOf(ComparisonZoom()) }
+    var size by remember(page) { mutableStateOf(IntSize.Zero) }
+    val transform = rememberTransformableState { centroid, factor, pan, _ ->
+        zoom = zoom.transform(size, centroid, factor, pan)
     }
     val context = LocalContext.current
     val status by page.statusFlow.collectAsState()
@@ -592,14 +597,19 @@ private fun BestVersionTrialPage(
                 SubcomposeAsyncImage(
                     model = request,
                     contentDescription = stringResource(R.string.kmk_compare_page_image, index + 1),
-                    contentScale = ContentScale.Fit,
+                    contentScale = if (fitWidth) ContentScale.FillWidth else ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth()
-                        .bestVersionPageZoom(transform) { scale > 1f }
+                        .onSizeChanged {
+                            if (size != it) zoom = ComparisonZoom()
+                            size = it
+                        }
+                        .clipToBounds()
+                        .bestVersionPageZoom(transform) { zoom.canPan(size, it) }
                         .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x
-                            translationY = offset.y
+                            scaleX = zoom.scale
+                            scaleY = zoom.scale
+                            translationX = zoom.offset.x
+                            translationY = zoom.offset.y
                         },
                     loading = { Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() } },
                     error = {
@@ -607,12 +617,9 @@ private fun BestVersionTrialPage(
                     },
                     success = { SubcomposeAsyncImageContent() },
                 )
-                if (scale > 1f) {
+                if (zoom.scale > 1f) {
                     TextButton(
-                        onClick = {
-                            scale = 1f
-                            offset = Offset.Zero
-                        },
+                        onClick = { zoom = ComparisonZoom() },
                         modifier = Modifier.align(Alignment.BottomEnd),
                     ) { Text(stringResource(R.string.kmk_compare_fit_page)) }
                 }
@@ -623,5 +630,29 @@ private fun BestVersionTrialPage(
 }
 
 /** Pinch zoom on a preview page. Until the page is zoomed, a one-finger drag scrolls the list or turns the page. */
-internal fun Modifier.bestVersionPageZoom(state: TransformableState, zoomed: () -> Boolean): Modifier =
-    transformable(state = state, canPan = { zoomed() }, lockRotationOnZoomPan = true)
+internal fun Modifier.bestVersionPageZoom(state: TransformableState, canPan: (Offset) -> Boolean): Modifier =
+    transformable(state = state, canPan = canPan, lockRotationOnZoomPan = true)
+
+/** Keep the point under the fingers stationary and hand vertical drags at the edge back to the list. */
+internal data class ComparisonZoom(val scale: Float = 1f, val offset: Offset = Offset.Zero) {
+    fun transform(size: IntSize, centroid: Offset, factor: Float, pan: Offset): ComparisonZoom {
+        if (size.width == 0 || size.height == 0) return this
+        val next = (scale * factor).coerceIn(1f, 5f)
+        if (next == 1f) return ComparisonZoom()
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val anchor = if (centroid != Offset.Unspecified) centroid - center else Offset.Zero
+        val moved = anchor + (offset - anchor) * (next / scale) + pan
+        val limit = center * (next - 1f)
+        return ComparisonZoom(
+            next,
+            Offset(moved.x.coerceIn(-limit.x, limit.x), moved.y.coerceIn(-limit.y, limit.y)),
+        )
+    }
+
+    fun canPan(size: IntSize, delta: Offset): Boolean {
+        if (scale <= 1f) return false
+        if (kotlin.math.abs(delta.x) > kotlin.math.abs(delta.y)) return true
+        val limit = size.height / 2f * (scale - 1f)
+        return if (delta.y > 0) offset.y < limit else offset.y > -limit
+    }
+}

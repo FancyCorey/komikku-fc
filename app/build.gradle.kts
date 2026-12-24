@@ -7,7 +7,7 @@ import mihon.gradle.tasks.ReplaceShortcutsPlaceholderTask
 import java.time.Instant
 
 private val defaultAndroidVersionName = "1.14.2"
-private val defaultAndroidVersionCode = 110
+private val defaultAndroidVersionCode = 112
 
 plugins {
     alias(mihonx.plugins.android.application)
@@ -136,6 +136,7 @@ android {
             "kmk.buildTime must be an ISO-8601 UTC instant, for example 2026-09-07T12:00:00Z"
         }
         buildConfigField("String", "BUILD_TIME", buildConfigString(buildTime))
+        buildConfigField("boolean", "KMK_DRIVE_READ_ONLY", "false")
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
         buildConfigField("boolean", "GOOGLE_DRIVE_SYNC_ENABLED", "${Config.enableGoogleDriveSync}")
@@ -171,6 +172,8 @@ android {
 
             buildConfigField("boolean", "UPDATER_ENABLED", "false")
             // Development sign-in uses a separately registered debug package and certificate.
+            val readOnlyDrive = providers.gradleProperty("kmk.googleDrive.debug.readOnly").orNull == "true"
+            buildConfigField("boolean", "KMK_DRIVE_READ_ONLY", "$readOnlyDrive")
             val debugGoogleDriveEnabled = providers.gradleProperty("kmk.googleDrive.debug.enabled").orNull == "true"
             buildConfigField("boolean", "GOOGLE_DRIVE_SYNC_ENABLED", "$debugGoogleDriveEnabled")
 

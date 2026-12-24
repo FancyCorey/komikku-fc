@@ -15,7 +15,7 @@ package exh.recs.group
 data class GroupRecommendationSeed(
     val primaryTitle: String,
     val titles: List<String>,
-    /** Flat tag list for query building — top tags by weight, already normalized. */
+    /** Ranked tags. Each source limits its own supported matches. */
     val tags: List<String>,
     /** Weighted tag list built from all confirmed linked members. Empty if seed has no metadata. */
     val seedTags: List<GroupSeedTag>,
@@ -26,5 +26,8 @@ data class GroupRecommendationSeed(
     val metadataMemberCount: Int = 0,
     /** How many group members were detail-enriched via source API call in this build. */
     val enrichedMemberCount: Int = 0,
-)
+) {
+    // Build once per group instead of once per candidate.
+    internal val tagsByName = seedTags.associateBy { it.name }
+}
 // KMK <--

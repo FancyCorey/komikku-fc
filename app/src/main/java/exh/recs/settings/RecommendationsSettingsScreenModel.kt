@@ -20,7 +20,6 @@ import exh.recs.RecommendationSourceFilter
 import exh.recs.RecommendationSourceOrdering
 import exh.recs.RecommendationSourceRunStatus
 import exh.recs.RecommendationSourceRunStatusStore
-import exh.recs.SavedFocusMode
 import exh.recs.SavedFocusModeStore
 import exh.recs.SourceAutoArrange
 import exh.recs.SourceFitStats
@@ -51,18 +50,15 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -94,6 +90,12 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+
+sealed interface TasteInsightState<out T> {
+    data object Loading : TasteInsightState<Nothing>
+    data object Failed : TasteInsightState<Nothing>
+    data class Loaded<T>(val value: T) : TasteInsightState<T>
+}
 
 @Immutable
 sealed interface SourcesToTryInstallFeedback {
@@ -223,7 +225,6 @@ class RecommendationsSettingsScreenModel(
     // KMK <--
 
     private val sourceSelectionReadAttempt = MutableStateFlow(0)
-    private var tasteInsightsJob: Job? = null
     private val discoveryHistoryResetResults = Channel<StringResource>(Channel.BUFFERED)
     val discoveryHistoryResetMessages = discoveryHistoryResetResults.receiveAsFlow()
 
@@ -534,7 +535,6 @@ class RecommendationsSettingsScreenModel(
         screenModelScope.launch {
             getTagTaste.subscribeAll().collectLatest { tags ->
                 mutableState.update { it.copy(tagPreferences = tags.sortedBy { tag -> tag.displayName }.toImmutableList()) }
-                loadTasteInsights()
             }
         }
         screenModelScope.launch {
@@ -554,95 +554,71 @@ class RecommendationsSettingsScreenModel(
                                 sourceSelectionReadFailed = false,
                             )
                         }
-                        loadTasteInsights()
                     }
             }
         }
 
-        // KMK --> v0.7.7 follow-up: refresh visible sources when extensions are installed or uninstalled
-        screenModelScope.launch {
-            extensionManager.installedExtensionsFlow.collectLatest { refreshVisibleSources() }
-        }
-        // KMK <--
-        // KMK v0.8.12: also refresh the language chip list when the available-extension repo data
-        // changes (a repo refresh can surface new non-English extensions) or when the user's
-        // selected languages change (e.g. from another screen/device via sync) -- previously only
-        // installed-extension changes triggered a refresh, so the chip list could go stale.
+        // Registration can finish after the extension list settles. Recheck visibility even
+        // on the first map emission to cover changes between construction and subscription.
         screenModelScope.launch {
             combine(
+                sourceManager.sources,
                 extensionManager.availableExtensionsFlow,
-                languagesPref.changes(),
-            ) { _, _ -> Unit }.collectLatest { refreshVisibleSources() }
+                languagesPref.changes().onStart { emit(languagesPref.get()) }.distinctUntilChanged(),
+            ) { _, _, selected -> RecommendationSourceFilter.normalizeLanguages(selected) }
+                .collect { selected -> refreshVisibleSources(selected) }
         }
-        // KMK <--
     }
 
-    // KMK v0.8.21-fix4: R4/AUG-14 correction -- Management and Diagnostics is the persistent
-    // management surface for saved focus modes (rename/delete/reorder), per the corrected AUG-14
-    // contract: "the For You control and Management and Diagnostics settings must use the same
-    // focus-mode owner, persistence model, and ordering policy." This reads/writes the exact same
-    // sourcePreferences.savedFocusModes() preference through the exact same SavedFocusModeStore
-    // pure functions that exh.recs.BrowsePersonalRecommendationsScreenModel's own
-    // savedFocusModes/renameFocusMode/deleteFocusMode/reorderFocusModes already use -- there is
-    // only one focus-mode store; this is a second observer/writer of it, not a second system.
-    // "Edit" (changing a mode's stored groups) is intentionally not duplicated here: the For You
-    // page's Focus dialog is the only place with a live, current set of available recommendation
-    // groups to build an "Update with current selection" editor from, and Management and
-    // Diagnostics has no equivalent live context -- editing a saved mode's criteria remains a
-    // For You-page action, exactly as create/apply already are.
-    val savedFocusModes: StateFlow<List<SavedFocusMode>> =
-        sourcePreferences.savedFocusModes().changes()
-            .map { SavedFocusModeStore.parse(it) }
-            .stateIn(
-                screenModelScope,
-                SharingStarted.Eagerly,
-                SavedFocusModeStore.parse(sourcePreferences.savedFocusModes().get()),
-            )
+    // Only the preset UI observes this preference. Edits also work without an active collector.
+    internal val savedFocusModes by lazy { sourcePreferences.savedFocusModes() }
+
+    private fun currentFocusModes() = SavedFocusModeStore.parse(savedFocusModes.get())
 
     fun renameFocusMode(id: String, newName: String) {
-        val updated = SavedFocusModeStore.rename(savedFocusModes.value, id, newName, now = System.currentTimeMillis())
-        sourcePreferences.savedFocusModes().set(SavedFocusModeStore.serialize(updated))
+        val updated = SavedFocusModeStore.rename(currentFocusModes(), id, newName, now = System.currentTimeMillis())
+        savedFocusModes.set(SavedFocusModeStore.serialize(updated))
     }
 
     fun deleteFocusMode(id: String) {
-        val updated = SavedFocusModeStore.delete(savedFocusModes.value, id)
-        sourcePreferences.savedFocusModes().set(SavedFocusModeStore.serialize(updated))
+        val updated = SavedFocusModeStore.delete(currentFocusModes(), id)
+        savedFocusModes.set(SavedFocusModeStore.serialize(updated))
     }
 
     fun reorderFocusModes(orderedIds: List<String>) {
-        val updated = SavedFocusModeStore.reorder(savedFocusModes.value, orderedIds)
-        sourcePreferences.savedFocusModes().set(SavedFocusModeStore.serialize(updated))
+        val updated = SavedFocusModeStore.reorder(currentFocusModes(), orderedIds)
+        savedFocusModes.set(SavedFocusModeStore.serialize(updated))
     }
     // KMK <--
 
-    // KMK v0.8.10: Taste suggestions + diagnostics loading -->
-    /**
-     * Reloads suggestions and diagnostics, replacing any older read still in flight.
-     */
-    private fun loadTasteInsights() {
-        tasteInsightsJob?.cancel()
-        mutableState.update { it.copy(tasteInsightsLoading = true) }
-        tasteInsightsJob = screenModelScope.launch {
-            try {
-                val suggestions = getTasteSuggestions.await()
-                val diagnostics = getTasteDiagnostics.await()
-                ensureActive()
-                mutableState.update {
-                    it.copy(tasteSuggestions = suggestions, tasteDiagnostics = diagnostics, tasteInsightsLoading = false)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Local-DB-only aggregation; a failure here must never crash the settings screen --
-                // simply leave the previous (possibly empty) insights in place.
-                ensureActive()
-                mutableState.update { it.copy(tasteInsightsLoading = false) }
-            }
+    // The destination owns cancellation. The navigator-scoped model can outlive both pages.
+    internal suspend fun refreshTasteSuggestions() = refreshTasteInsight(getTasteSuggestions::await) { state, result ->
+        if (result is TasteInsightState.Loading && state.tasteSuggestions is TasteInsightState.Loaded) {
+            state
+        } else {
+            state.copy(tasteSuggestions = result)
         }
     }
 
-    /** Explicit user-triggered refresh (e.g. a refresh action on the suggestions/diagnostics screens). */
-    fun refreshTasteInsights() = loadTasteInsights()
+    internal suspend fun refreshTasteDiagnostics() = refreshTasteInsight(getTasteDiagnostics::await) { state, result ->
+        state.copy(tasteDiagnostics = result)
+    }
+
+    private suspend fun <T> refreshTasteInsight(
+        read: suspend () -> T,
+        applyResult: (State, TasteInsightState<T>) -> State,
+    ) {
+        mutableState.update { applyResult(it, TasteInsightState.Loading) }
+        val result = try {
+            TasteInsightState.Loaded(read())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            TasteInsightState.Failed
+        }
+        currentCoroutineContext().ensureActive()
+        mutableState.update { applyResult(it, result) }
+    }
 
     /**
      * Adds a suggested tag as an explicit preference, using the exact same mutation path
@@ -947,20 +923,7 @@ class RecommendationsSettingsScreenModel(
         journalPreferenceChange(exh.util.PreferenceJournalActionType.RECOMMENDATION_LANGUAGES, "recommendationLanguages", languagesPref, normalized) {
             languagesPref.set(normalized)
         }
-        recomputeSourcesForLanguages(normalized)
-        mutableState.update { it.copy(recommendationLanguages = normalized.toImmutableSet()) }
-    }
-
-    private fun recomputeSourcesForLanguages(languages: Set<String>) {
-        val filteredSources = RecommendationSourceFilter.filterForRecommendations(sourceManager.getVisibleSources(), languages)
-        val storedOrder = RecommendationSourceOrdering.parse(sourceOrderPref.get())
-        val allInOrder = RecommendationSourceOrdering.applyAll(filteredSources, storedOrder)
-        val disabledIds = state.value.disabledSourceIds
-        val enabledOrdered = allInOrder.filter { it.id !in disabledIds }
-        val boosted = RecommendationSourceOrdering.boostedSourceIds(enabledOrdered).toImmutableSet()
-        mutableState.update {
-            it.copy(orderedSources = allInOrder.toImmutableList(), boostedSourceIds = boosted)
-        }
+        if (normalized != state.value.recommendationLanguages) refreshVisibleSources(normalized)
     }
 
     // --- Source ordering actions ---
@@ -1842,11 +1805,9 @@ class RecommendationsSettingsScreenModel(
     }
     // KMK <--
 
-    // KMK --> v0.7.7 follow-up: called whenever installed extensions change so orderedSources and
-    // availableLanguages reflect the current source list without requiring a screen restart.
-    private fun refreshVisibleSources() {
+    // The registry includes hidden sources. Always use the visibility-filtered snapshot.
+    private fun refreshVisibleSources(languages: Set<String> = state.value.recommendationLanguages) {
         val freshSources = sourceManager.getVisibleSources()
-        val languages = state.value.recommendationLanguages.toSet()
         val filteredSources = RecommendationSourceFilter.filterForRecommendations(freshSources, languages)
         val storedOrder = RecommendationSourceOrdering.parse(sourceOrderPref.get())
         val allInOrder = RecommendationSourceOrdering.applyAll(filteredSources, storedOrder)
@@ -1861,6 +1822,7 @@ class RecommendationsSettingsScreenModel(
         val boosted = RecommendationSourceOrdering.boostedSourceIds(enabledOrdered).toImmutableSet()
         mutableState.update {
             it.copy(
+                recommendationLanguages = languages.toImmutableSet(),
                 orderedSources = allInOrder.toImmutableList(),
                 availableLanguages = availableLangs.toImmutableList(),
                 boostedSourceIds = boosted,
@@ -1977,9 +1939,8 @@ class RecommendationsSettingsScreenModel(
         val bestVersionAvoidFirstPages: Boolean = true,
         // KMK <--
         // KMK v0.8.10: taste suggestions + diagnostics
-        val tasteSuggestions: TasteSuggestionResult = TasteSuggestionResult(persistentListOf(), persistentListOf(), 0),
-        val tasteDiagnostics: TasteDiagnosticsResult? = null,
-        val tasteInsightsLoading: Boolean = false,
+        val tasteSuggestions: TasteInsightState<TasteSuggestionResult> = TasteInsightState.Loading,
+        val tasteDiagnostics: TasteInsightState<TasteDiagnosticsResult> = TasteInsightState.Loading,
         /** Latest persisted source-evaluation rows used for metadata/tag coverage diagnostics. */
         val sourceMetadataTagDiagnostics: ImmutableList<tachiyomi.domain.taste.model.SourceEvaluation> = persistentListOf(),
         val priorityFitSnapshot: ImmutableList<SourceRecommendationFit> = persistentListOf(),

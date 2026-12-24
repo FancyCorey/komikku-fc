@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +53,7 @@ import exh.recs.ForYouResultBudgetPolicy
 import exh.recs.GroupPreviewBudgetPolicy
 import exh.recs.RecommendationEnrichmentCapPolicy
 import exh.recs.SavedFocusMode
+import exh.recs.SavedFocusModeStore
 import exh.recs.evaluation.SourceEvaluationDialogs
 import exh.recs.evaluation.SourceEvaluationScreenModel
 import exh.recs.evaluation.sourceDiagnosticsItemKeys
@@ -122,10 +124,6 @@ class RecommendationDiagnosticsSettingsScreen(
         // Settings destination screens -- see RecommendationSourcePrioritySettingsScreen.Content().
         val screenModel = navigator.rememberNavigatorScreenModel { RecommendationsSettingsScreenModel() }
         val state by screenModel.state.collectAsState()
-        // KMK v0.8.21-fix4: R4/AUG-14 correction -- saved focus modes, shared with the For You
-        // page's Focus dialog via the same SavedFocusModeStore-backed preference (see
-        // RecommendationsSettingsScreenModel.savedFocusModes' own doc).
-        val savedFocusModes by screenModel.savedFocusModes.collectAsState()
         var focusRenameTarget by remember { mutableStateOf<SavedFocusMode?>(null) }
         var focusDeleteTarget by remember { mutableStateOf<SavedFocusMode?>(null) }
         var showPreselectionModeDialog by remember { mutableStateOf(false) }
@@ -133,9 +131,10 @@ class RecommendationDiagnosticsSettingsScreen(
         val resetActions = remember { ResetAndClearActions() }
         val evalContext = LocalContext.current
         val isCurrentScreen = navigator.lastItem == this
+        var diagnosticsRetry by remember { mutableIntStateOf(0) }
         if (section.includes("taste_diagnostics_content")) {
-            LaunchedEffect(screenModel, isCurrentScreen) {
-                if (isCurrentScreen) screenModel.refreshTasteInsights()
+            LaunchedEffect(screenModel, isCurrentScreen, state.tagPreferences, state.disabledSourceIds, diagnosticsRetry) {
+                if (isCurrentScreen) screenModel.refreshTasteDiagnostics()
             }
         }
         if (section.includes("clear_discovery_history")) {
@@ -644,6 +643,9 @@ class RecommendationDiagnosticsSettingsScreen(
                     }
                     if (section.includes("focus_saved_modes")) {
                         item(key = "focus_saved_modes") {
+                            val preference = screenModel.savedFocusModes
+                            val rawModes by remember(preference) { preference.changes() }.collectAsState(preference.get())
+                            val savedFocusModes = remember(rawModes) { SavedFocusModeStore.parse(rawModes) }
                             if (savedFocusModes.isEmpty()) {
                                 Text(
                                     text = stringResource(KMR.strings.rec_settings_focus_empty),
@@ -687,7 +689,12 @@ class RecommendationDiagnosticsSettingsScreen(
                     }
                     if (section.includes("taste_diagnostics_content")) {
                         item(key = "taste_diagnostics_content") {
-                            TasteDiagnosticsContent(diagnostics = state.tasteDiagnostics)
+                            TasteInsightContent(
+                                state = state.tasteDiagnostics,
+                                loading = KMR.strings.taste_diagnostics_loading,
+                                failure = KMR.strings.taste_diagnostics_load_failed,
+                                onRetry = { diagnosticsRetry++ },
+                            ) { diagnostics -> TasteDiagnosticsContent(diagnostics) }
                         }
                     }
                     if (section.includes("source_metadata_tag_diagnostics_header")) {

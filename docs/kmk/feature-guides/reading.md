@@ -22,6 +22,8 @@ Tap the gear on the rating prompt, source chooser or end-of-chapter panel to cha
 
 ## What changes and what stays familiar
 
+**Opening a saved manga in Fix 1.** If chapters are already on your device, you can start browsing them while the extension loads. Once the source is ready, its name and available actions update on the same page. If you use cover colors, the page starts with the app’s colors and changes to the cover palette when it’s ready.
+
 These controls are optional. When disabled, they do not restrict ordinary reading. Dismissing a timer or schedule message does not change chapter progress or bypass an active restriction.
 
 The schedule entry in the reader opens the same choices found under **Settings > Reader**, so there is only one place to manage the schedule. Changes are saved with the app's other settings.

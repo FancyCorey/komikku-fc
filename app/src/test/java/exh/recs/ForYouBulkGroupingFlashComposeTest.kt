@@ -31,6 +31,40 @@ class ForYouBulkGroupingFlashComposeTest {
     val compose = createComposeRule()
 
     @Test
+    fun shortMangaVisitRestoresTheFirstFrameOnlyForTheSameVerifiedInput() {
+        val source = mockk<Source> { every { id } returns 1L }
+        val row = PersonalRecommendationResult.Success(listOf(card(1L, 1L)))
+        val feed = BrowsePersonalRecommendationsScreenModel.State(
+            resultGeneration = 1,
+            isLoading = false,
+            sourceOrder = persistentListOf(source),
+            items = persistentMapOf(source to row),
+        )
+        val focus = RecommendationFocusPolicy.FocusCriteria.EMPTY
+        val exclusions = emptySet<MangaTasteKey>()
+        val cache = ForYouDisplayCache()
+        val visit = mutableStateOf(0)
+        val frames = CopyOnWriteArrayList<Pair<Int, Boolean>>()
+        compose.setContent {
+            val step = visit.value
+            val display = key(step) { rememberForYouDerived(feed, focus, exclusions, cache).value }
+            SideEffect { frames += step to (display?.state === feed) }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            Snapshot.sendApplyNotifications()
+            frames.any { it.second }
+        }
+        compose.runOnIdle { visit.value++ }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            Snapshot.sendApplyNotifications()
+            frames.any { it.first == 1 }
+        }
+        assertTrue(frames.first { it.first == 1 }.second)
+        assertTrue(cache.read(feed.copy(resultGeneration = 2), focus, exclusions) == null)
+        assertTrue(cache.read(feed, focus, null) == null)
+    }
+
+    @Test
     fun rapidGroupingUpdatesKeepEligibleCardsVisibleUntilLatestDerivationWins() {
         val first = mockk<Source> { every { id } returns 1L }
         val second = mockk<Source> { every { id } returns 2L }

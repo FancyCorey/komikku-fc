@@ -248,6 +248,15 @@ UPDATE mangas
 SET is_syncing = 0
 WHERE is_syncing = 1;
 
+applySyncedRemoval:
+UPDATE mangas SET favorite = 0, is_syncing = 1
+WHERE _id = :mangaId AND favorite = 1;
+
+resetIsSyncingForManga:
+UPDATE mangas
+SET is_syncing = 0
+WHERE _id = :mangaId AND is_syncing = 1;
+
 -- KMK: never count or remove manga the user rated, grouped, tracked locally or linked to a tracker.
 getSourceIdsWithNonLibraryManga:
 SELECT source, COUNT(*) AS manga_count
