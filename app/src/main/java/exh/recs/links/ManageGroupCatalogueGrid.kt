@@ -217,17 +217,25 @@ private fun CoverBadge(text: String, modifier: Modifier) {
 @Composable
 internal fun MergeSelectedGroupsDialog(
     groups: List<CatalogueName>,
+    // counts a source once even when several of the groups have it; null until known
+    total: Int?,
     onDismiss: () -> Unit,
     onMerge: (keep: CatalogueName, others: List<CatalogueName>) -> Unit,
 ) {
     var keepId by remember(groups) { mutableStateOf(groups.maxByOrNull { it.preview.count }?.groupId) }
-    val total = groups.sumOf { it.preview.count }
     val masked = rememberEvaluationModeEnabled()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(androidString(R.string.manage_group_merge_question)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (groups.size > 2) {
+                    Text(
+                        androidPluralString(R.plurals.main_source_merge_count, groups.size, groups.size),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 Text(stringResource(KMR.strings.manga_groups_merge_keep))
                 LazyColumn(Modifier.heightIn(max = 260.dp)) {
                     items(groups, key = { it.groupId }) { group ->
@@ -251,7 +259,7 @@ internal fun MergeSelectedGroupsDialog(
                         }
                     }
                 }
-                Text(androidPluralString(R.plurals.manage_group_merge_total, total, total))
+                Text(total?.let { androidPluralString(R.plurals.manage_group_merge_total, it, it) }.orEmpty())
                 Text(androidString(R.string.manage_group_sharing))
             }
         },

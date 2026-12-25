@@ -306,12 +306,13 @@ internal fun ManageGroupDialog(
                     ) { chosenGroupId = it.groupId }
                 } else {
                     ManageGroupSummary {
-                        val from = dialog.group.links.size
-                        val total = from + target.preview.count
+                        val from = dialog.group.links.distinctBy { it.source }.size
+                        val merged = listOf(dialog.group.groupId, target.groupId)
+                        val total = (catalogueRead(merged, model) { model.sourceCount(merged) } as? CatalogueRead.Loaded)?.value
                         Text(androidStringResource(R.string.manage_group_merge_from, reference(dialog.group)))
                         Text(androidStringResource(R.string.manage_group_merge_into, managedGroupReference(catalogueCaption(target), catalogueCue(target, target.preview))))
                         Text(androidPluralStringResource(R.plurals.manage_group_merge_moving, from, from))
-                        Text(androidPluralStringResource(R.plurals.manage_group_merge_total, total, total))
+                        Text(total?.let { androidPluralStringResource(R.plurals.manage_group_merge_total, it, it) }.orEmpty())
                         Text(androidStringResource(R.string.manage_group_sharing))
                     }
                 }

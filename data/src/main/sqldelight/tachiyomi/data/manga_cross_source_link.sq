@@ -85,6 +85,20 @@ WHERE s.source != :localSource AND NOT EXISTS (
 )
 ORDER BY w.updated_at DESC, w.id, s.updated_at DESC, s.source, s.url;
 
+-- Every link of the chosen groups in the order the groups list them, with what decides between repeats of one source.
+mainSourceEntries:
+SELECT l.group_id, l.source, l.url, l.created_at, m.favorite,
+    (SELECT COUNT(*) FROM chapters AS c WHERE c.manga_id = m._id) AS saved_chapters
+FROM manga_cross_source_link AS l
+LEFT JOIN mangas AS m ON m._id = (
+    SELECT MIN(v._id) FROM mangas AS v INDEXED BY mangas_url_index WHERE v.url = l.url AND v.source = l.source
+)
+WHERE l.group_id IN :groupIds
+ORDER BY l.rowid;
+
+distinctSourcesInGroups:
+SELECT DISTINCT source FROM manga_cross_source_link WHERE group_id IN :groupIds;
+
 upsert:
 INSERT INTO manga_cross_source_link(source, url, group_id, title, created_at, updated_at)
 VALUES (:source, :url, :groupId, :title, :createdAt, :updatedAt)

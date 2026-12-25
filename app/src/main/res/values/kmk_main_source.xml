@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_source_change">Change main source</string>
+    <string name="main_source_now">Main source now</string>
+    <string name="main_source_any">Any source</string>
+    <string name="main_source_new">New main source</string>
+    <string name="main_source_not_installed">%1$s · Not installed</string>
+    <string name="main_source_effect">Groups stay separate. Your library, ratings and progress stay the same.</string>
+    <string name="main_source_none">None of these groups has another installed source.</string>
+    <string name="main_source_confirm">Change</string>
+    <string name="main_source_confirm_count">Change %1$d</string>
+    <string name="main_source_no_chapters">No chapters saved</string>
+    <string name="main_source_select_failed">Couldn’t select every group. Try again.</string>
+    <plurals name="main_source_selected">
+        <item quantity="one">%1$d group selected</item>
+        <item quantity="other">%1$d groups selected</item>
+    </plurals>
+    <plurals name="main_source_groups">
+        <item quantity="one">%1$d group</item>
+        <item quantity="other">%1$d groups</item>
+    </plurals>
+    <plurals name="main_source_in_groups">
+        <item quantity="one">In %1$d of %2$d group</item>
+        <item quantity="other">In %1$d of these %2$d groups</item>
+    </plurals>
+    <plurals name="main_source_will_change">
+        <item quantity="one">%1$d group will change</item>
+        <item quantity="other">%1$d groups will change</item>
+    </plurals>
+    <plurals name="main_source_already">
+        <item quantity="one">%1$d already uses %2$s.</item>
+        <item quantity="other">%1$d already use %2$s.</item>
+    </plurals>
+    <plurals name="main_source_without">
+        <item quantity="one">%1$d doesn’t have %2$s and stays as it is.</item>
+        <item quantity="other">%1$d don’t have %2$s and stay as they are.</item>
+    </plurals>
+    <plurals name="main_source_changed">
+        <item quantity="one">Main source changed in %1$d group.</item>
+        <item quantity="other">Main source changed in %1$d groups.</item>
+    </plurals>
+    <plurals name="main_source_still_selected">
+        <item quantity="one">%1$d group without %2$s is still selected.</item>
+        <item quantity="other">%1$d groups without %2$s are still selected.</item>
+    </plurals>
+    <plurals name="main_source_more">
+        <item quantity="one">%1$d more from %2$s</item>
+        <item quantity="other">%1$d more from %2$s</item>
+    </plurals>
+    <plurals name="main_source_chapters">
+        <item quantity="one">%1$d chapter saved</item>
+        <item quantity="other">%1$d chapters saved</item>
+    </plurals>
+    <plurals name="main_source_merge_count">
+        <item quantity="one">%1$d group will become one.</item>
+        <item quantity="other">%1$d groups will become one.</item>
+    </plurals>
+</resources>

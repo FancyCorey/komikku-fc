@@ -52,6 +52,7 @@ data class LinkGroupMember(
     val link: CrossSourceMangaLink,
     val manga: Manga?,
     val sourceName: String,
+    val savedChapters: Long = 0,
 )
 
 @Immutable
@@ -650,6 +651,28 @@ class LinkGroupManagementScreenModel(
             )
         }
     }
+
+    /** KMK 0.9.6: what the selected groups can use as their main source. Groups that no longer exist are left out. */
+    internal suspend fun mainSourceChoices(groupIds: Collection<String>): MainSourceChoices {
+        val groups = mainSourceGroups(reader.mainSourceEntries(groupIds), getCrossSourceGroupPrimary.awaitAll())
+        val sourceIds = groups.flatMap { group -> group.entries.map { it.key.source } }.distinct()
+        val installed = sourceManager.getAll().filterNot { it is tachiyomi.domain.source.model.StubSource }
+        return MainSourceChoices(
+            groups = groups,
+            installed = installed.mapTo(mutableSetOf()) { it.id },
+            names = readManagedSourceNames().withCachedSourceNames(sourceIds, ::fallbackSourceName),
+            languages = installed.associate { it.id to it.lang },
+        )
+    }
+
+    internal fun changeMainSources(plan: MainSourcePlan, onResult: (LinkGroupMutationResult) -> Unit = {}) = mutate(onResult) {
+        saveGroupMainSources(plan.changes, getCrossSourceGroupPrimary, restoreCrossSourceGroupState) { ids, stored ->
+            mainSourceGroups(reader.mainSourceEntries(ids), stored)
+        }
+    }
+
+    /** How many different sources these groups have together. */
+    internal suspend fun sourceCount(groupIds: Collection<String>): Int = reader.sourceCount(groupIds)
 
     fun undo(entryId: String, onResult: (GroupUndoOutcome) -> Unit = {}) {
         launchEdit(onResult) {

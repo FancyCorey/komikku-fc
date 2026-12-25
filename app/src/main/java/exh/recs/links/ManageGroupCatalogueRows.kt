@@ -157,6 +157,16 @@ internal class CatalogueWindow(
         }
     }
 
+    /** Reads the rest of the list. False when a read failed; the list then offers Retry. */
+    suspend fun loadAll(): Boolean {
+        while (hasMore) {
+            next()
+            job?.join()
+            if (status is CatalogueRead.Failed) return false
+        }
+        return true
+    }
+
     fun cancel() {
         job?.cancel()
     }

@@ -154,7 +154,7 @@ class GroupMatchFinder(
                 groupId = groupId,
                 label = label,
                 names = names,
-                versionCount = groupLinks.size,
+                versionCount = groupLinks.distinctBy { it.source }.size,
                 otherName = names.firstOrNull { LibraryGroupSuggestionPlanner.normalize(it) != LibraryGroupSuggestionPlanner.normalize(label) },
                 cover = primary.second ?: withManga.firstNotNullOfOrNull { it.second },
                 rejected = false,

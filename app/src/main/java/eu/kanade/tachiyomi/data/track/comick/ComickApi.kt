@@ -251,6 +251,9 @@ class ComickApi(
                 .appendQueryParameter("state", request.state)
                 .appendQueryParameter("code_challenge", request.challenge)
                 .appendQueryParameter("code_challenge_method", "S256")
+                // KMK: once access was approved, Comick redirects straight to the app. Its service worker fails on that
+                // redirect and shows "ComicK needs a reload" instead, so always ask for the approval page.
+                .appendQueryParameter("prompt", "consent")
                 .build()
         }
 

@@ -169,6 +169,10 @@
             <item quantity="one">%1$d source removed from a group</item>
             <item quantity="other">%1$d sources removed from a group</item>
         </plurals>
+    <plurals name="eval_undo_summary_groups_primary">
+            <item quantity="one">Changed the main source of %1$d group</item>
+            <item quantity="other">Changed the main source of %1$d groups</item>
+        </plurals>
     <plurals name="eval_undo_summary_group_ungroup">
             <item quantity="one">%1$d source taken out of its group</item>
             <item quantity="other">%1$d sources taken out of their group</item>

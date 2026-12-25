@@ -121,7 +121,7 @@ internal fun managedPrimaryCue(group: LinkGroup): String? = group.primary?.let {
 
 @Composable
 internal fun managedGroupSubtitle(group: LinkGroup): String {
-    val size = group.links.size
+    val size = group.links.distinctBy { it.source }.size
     val count = pluralStringResource(KMR.plurals.link_group_management_source_count, size, size)
     val cue = managedPrimaryCue(group) ?: return count
     return stringResource(R.string.kmk_manage_count_and_primary, count, cue)

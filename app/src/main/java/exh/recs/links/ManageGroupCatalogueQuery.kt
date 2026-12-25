@@ -130,14 +130,14 @@ WHERE trim(${key("l.title")}, ?3) = ?11 OR trim(${key(DISPLAY_TITLE)}, ?3) = ?11
         WHEN trim(saved, ?3) != '' AND trim(saved, ?3) != trim(url, ?3) THEN saved END AS usable
     FROM edition_rows e
 ), version_flags AS (
-    SELECT e.group_id, CASE WHEN e.source = v.source THEN 1 ELSE 0 END AS same_id,
+    SELECT e.group_id, e.source, CASE WHEN e.source = v.source THEN 1 ELSE 0 END AS same_id,
         CASE WHEN CAST(json_extract(?2, '$."' || e.source || '".key') AS TEXT)
             IS v.source_key THEN 1 ELSE 0 END AS same_name,
         CASE WHEN trim(${key("e.usable")}, ?3) IS trim(${key("v.primary_title")}, ?3) THEN 1 ELSE 0 END AS same_title,
         CASE WHEN e.source < v.source OR (e.source = v.source AND e.url < v.url) THEN 1 ELSE 0 END AS earlier
     FROM editions e JOIN visible v ON v.group_id = e.group_id
 ), counts AS (
-    SELECT group_id, COUNT(*) AS versions,
+    SELECT group_id, COUNT(DISTINCT source) AS versions,
         CASE WHEN SUM(same_title * same_name) > 1 THEN 1 + SUM(same_title * same_name * earlier) END AS ordinal,
         CASE WHEN SUM(same_title * same_id) > 1 THEN 1 + SUM(same_title * same_id * earlier) END AS masked_ordinal
     FROM version_flags GROUP BY group_id

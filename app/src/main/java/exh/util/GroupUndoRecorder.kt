@@ -142,15 +142,18 @@ object GroupUndoRecorder {
         groupId: String,
         previousPrimary: CrossSourceGroupPrimary?,
         newPrimary: RatedLinkKey,
+    ): GroupJournalEntry? = buildSetPrimariesEntry(
+        previous = previousPrimary?.let { mapOf(groupId to it) }.orEmpty(),
+        chosen = mapOf(groupId to newPrimary),
+    )
+
+    /** One inverse for changing the main source of several groups together. Groups that keep their main are left out. */
+    fun buildSetPrimariesEntry(
+        previous: Map<String, CrossSourceGroupPrimary>,
+        chosen: Map<String, RatedLinkKey>,
     ): GroupJournalEntry? {
-        val expectedPrimary = GroupPrimarySnapshot(
-            groupId = groupId,
-            source = newPrimary.source,
-            url = newPrimary.url,
-            updatedAt = previousPrimary?.updatedAt ?: 0L,
-        )
-        val previousSnapshot = previousPrimary?.let { GroupPrimarySnapshot.from(it) }
-        if (previousSnapshot?.source == expectedPrimary.source && previousSnapshot.url == expectedPrimary.url) return null
+        val changed = chosen.filter { (id, key) -> previous[id]?.let { it.source == key.source && it.url == key.url } != true }
+        if (changed.isEmpty()) return null
         return GroupJournalEntry(
             id = GroupJournalEntry.newId(),
             timestamp = System.currentTimeMillis(),
@@ -158,9 +161,11 @@ object GroupUndoRecorder {
             touchedKeys = emptySet(),
             previousLinks = emptyMap(),
             expectedPostLinks = emptyMap(),
-            touchedGroupIds = setOf(groupId),
-            previousPrimaries = mapOf(groupId to previousSnapshot),
-            expectedPostPrimaries = mapOf(groupId to expectedPrimary),
+            touchedGroupIds = changed.keys.toSet(),
+            previousPrimaries = changed.keys.associateWith { id -> previous[id]?.let { GroupPrimarySnapshot.from(it) } },
+            expectedPostPrimaries = changed.mapValues { (id, key) ->
+                GroupPrimarySnapshot(groupId = id, source = key.source, url = key.url, updatedAt = previous[id]?.updatedAt ?: 0L)
+            },
         )
     }
 }

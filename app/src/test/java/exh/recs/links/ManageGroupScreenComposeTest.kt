@@ -14,9 +14,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasAnyAncestor
@@ -33,6 +35,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -140,6 +143,7 @@ class ManageGroupScreenComposeTest {
     private val sources = mockk<SourceManager>().also { manager ->
         val editionSource = mockk<Source>()
         every { editionSource.name } returns editionSourceName
+        every { editionSource.lang } returns "en"
         every { manager.get(any()) } returns null
         every { editionSource.id } returns edition.source
         every { manager.getAll() } answers { listOfNotNull(manager.get(primary.source), manager.get(edition.source)).distinctBy { it.id } }
@@ -643,6 +647,7 @@ class ManageGroupScreenComposeTest {
         val title = primary.title
         val masked = EvaluationModeFormatter.sourceLabel(primary.source)
         val primaryCue = "$masked · Entry 1"
+        val secondRow = hasText("Entry 2") and hasClickAction()
         val secondEdition = "$title · $masked · Entry 2"
         val from = "$title · Includes ${edition.title}"
         val destination = "$title · Includes ${otherGroup.title}"
@@ -657,11 +662,16 @@ class ManageGroupScreenComposeTest {
 
         mount(focusedGroupId = groupId)
         compose.onNodeWithText("Open focused group").performClick()
-        waitFor(hasText("$masked · Entry 2", substring = true) and hasClickAction())
+        val more = hasText("1 more from $masked") and hasClickAction()
+        waitFor(more)
         compose.onNodeWithText(from).assertIsDisplayed()
-        compose.onNode(hasText(primaryCue, substring = true) and hasClickAction()).assertIsDisplayed()
+        compose.onNodeWithText("2 sources in this group").assertIsDisplayed()
+        compose.onNode(secondRow).assertDoesNotExist()
+        compose.onNode(more).performClick()
+        waitFor(secondRow)
+        captureGroupScreen("manage-group-repeats-masked")
         compose.onNodeWithText("Shared source", substring = true).assertDoesNotExist()
-        openEditionActions(hasText("$masked · Entry 2", substring = true) and hasClickAction())
+        compose.onNodeWithContentDescription("Actions for $secondEdition").performClick()
         compose.onNodeWithText("Move to another group").performClick()
         compose.onNodeWithText("Choose a group for $secondEdition.").assertIsDisplayed()
         val maskedPrimary = hasText("$masked (main)", substring = true)
@@ -694,7 +704,7 @@ class ManageGroupScreenComposeTest {
         compose.onNodeWithText("Merge groups?").assertIsDisplayed()
         compose.onNodeWithText("From: $fromReference").assertIsDisplayed()
         compose.onNodeWithText("Group that stays: $destination · $masked (main)").assertIsDisplayed()
-        compose.onNodeWithText("The group will have 5 sources.").assertIsDisplayed()
+        compose.onNodeWithText("The group will have 3 sources.").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Merge groups?").assertDoesNotExist()
         assertUnchanged()
@@ -925,6 +935,7 @@ class ManageGroupScreenComposeTest {
             groupUndoService = GroupUndoService(links, primaries, restore, inTransaction = { it() }),
             joinSynchronizer = lazy { join },
             groupConfirmations = lazy { mockk<GroupJoinConfirmations>(relaxed = true) },
+            setCrossSourceGroupPrimary = lazy { tachiyomi.domain.taste.interactor.SetCrossSourceGroupPrimary(repo) },
             sourcePreferences = lazy { preferences },
             trackingLifecycle = lazy { GroupTrackingLifecycle(links, primaries, lazy { join }, lazy { tracker }) },
         )
@@ -952,6 +963,168 @@ class ManageGroupScreenComposeTest {
         waitFor(hasText("Undo merge") and hasClickAction())
         assertEquals(setOf(groupId), persistedLinks().map { it.groupId }.toSet())
         assertEquals(originalLinks.map { it.source to it.url }.toSet(), persistedLinks().map { it.source to it.url }.toSet())
+    }
+
+    // KMK 0.9.6: one main source for many groups. Source 7 is gone, source 2 is installed.
+    private fun seedOldMains(groups: Int = 45, withoutNew: Set<Int> = setOf(3, 40)): Set<String> {
+        val ids = (0 until groups).map { "bulk-$groupId-" + it.toString().padStart(2, '0') }
+        runBlocking {
+            handler.await { sourcesQueries.upsert(7L, "en", "Old source") }
+            repo.upsertCrossSourceMangaLinks(
+                ids.flatMapIndexed { n, id ->
+                    listOfNotNull(
+                        CrossSourceMangaLink(7L, "/$id/7", id, "Bulk ${n.toString().padStart(2, '0')}", 1L, 1L),
+                        CrossSourceMangaLink(8L, "/$id/8", id, "Bulk ${n.toString().padStart(2, '0')}", 1L, 1L),
+                        CrossSourceMangaLink(2L, "/$id/2", id, "Bulk ${n.toString().padStart(2, '0')}", 1L, 1L).takeIf { n !in withoutNew },
+                    )
+                },
+            )
+            ids.forEach { repo.upsertCrossSourceGroupPrimary(CrossSourceGroupPrimary(it, 7L, "/$it/7", 1L)) }
+        }
+        return ids.toSet()
+    }
+
+    private fun mains(ids: Set<String>): Map<String, Long> = runBlocking {
+        repo.getAllCrossSourceGroupPrimaries().filter { it.groupId in ids }.associate { it.groupId to it.source }
+    }
+
+    private fun selectAllGroups(first: String, expected: Int) {
+        val row = hasText(first) and hasClickAction()
+        waitFor(row)
+        compose.onNode(row).performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("Select all").performClick()
+        waitFor(hasText(expected.toString()))
+    }
+
+    private fun openChangeMain() {
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Change main source").performClick()
+        waitFor(hasText("New main source") or hasText("None of these groups has another installed source."))
+    }
+
+    @Test
+    fun selectAllReachesUnloadedGroupsAndOneUndoReversesTheirNewMainSource() {
+        val ids = seedOldMains()
+        mount()
+        // 45 seeded groups and the fixture's two
+        selectAllGroups("Bulk 00", expected = 47)
+        captureGroupScreen("main-source-selected")
+        openChangeMain()
+        compose.onNodeWithText("47 groups selected").assertIsDisplayed()
+        compose.onNode(hasText("Change") and hasClickAction()).assertIsNotEnabled()
+        compose.onNode(hasText("Any source") and hasClickAction()).performClick()
+        waitFor(hasText("45 groups · Not installed"))
+        compose.onNodeWithText("Old source").assertIsDisplayed()
+        captureGroupScreen("main-source-from")
+        compose.onNodeWithText("45 groups · Not installed").performClick()
+        val community = hasText(editionSourceName) and hasClickAction()
+        waitFor(community and hasText("In 43 of these 45 groups"))
+        compose.onNode(community).performClick()
+        compose.onNodeWithText("43 groups will change", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("2 don’t have $editionSourceName and stay as they are.", useUnmergedTree = true).assertIsDisplayed()
+        captureGroupScreen("main-source-dialog")
+        compose.onNodeWithText("Change 43").performClick()
+
+        waitFor(hasText("Main source changed in 43 groups. 2 groups without $editionSourceName are still selected."))
+        compose.onNodeWithText("2").assertIsDisplayed()
+        captureGroupScreen("main-source-changed")
+        assertEquals(mapOf(2L to 43, 7L to 2), mains(ids).values.groupingBy { it }.eachCount())
+
+        compose.onNodeWithText("Undo main change").performClick()
+        waitFor(hasText("Grouping restored"))
+        assertEquals(setOf(7L), mains(ids).values.toSet())
+        compose.onNodeWithText("Main source changed in 43 groups.", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Undo main change").assertDoesNotExist()
+    }
+
+    @Test
+    fun selectAllTakesOnlyWhatTheSearchShowsAndTheMergeSaysHowManyBecomeOne() {
+        val ids = seedOldMains()
+        mount()
+        openSearch().performTextReplacement("Bulk 1")
+        waitFor(hasText("Bulk 10") and hasClickAction())
+        compose.onNodeWithText("Bulk 00").assertDoesNotExist()
+        compose.onNode(hasText("Bulk 10") and hasClickAction()).performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("Select all").performClick()
+        waitFor(hasText("10"))
+        compose.onNode(hasText("Merge") and hasClickAction()).performClick()
+        waitFor(hasText("10 groups will become one."))
+        // Sources 2, 7 and 8, however many of the groups list them
+        waitFor(hasText("The group will have 3 sources."))
+        captureGroupScreen("main-source-merge")
+        compose.onNode(hasText("Cancel") and hasClickAction()).performClick()
+        assertEquals(ids, persistedLinks().map { it.groupId }.filter { it in ids }.toSet())
+    }
+
+    @Test
+    fun largeTextKeepsEverySelectionActionWithMergeInTheMenu() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        val ids = seedOldMains(groups = 4, withoutNew = setOf(3))
+        mount()
+        selectAllGroups("Bulk 00", expected = 6)
+        compose.onNodeWithContentDescription("Set categories").assertIsDisplayed()
+        compose.onNode(hasText("Merge")).assertDoesNotExist()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNode(hasText("Merge") and hasClickAction()).assertIsDisplayed()
+        captureGroupScreen("main-source-large-menu")
+        compose.onNodeWithText("Change main source").performClick()
+        val community = hasText(editionSourceName) and hasClickAction()
+        waitFor(community)
+        compose.onNode(community).performScrollTo().performClick()
+        compose.onNodeWithText("Groups stay separate. Your library, ratings and progress stay the same.", useUnmergedTree = true)
+            .performScrollTo().assertIsDisplayed()
+        captureGroupScreen("main-source-large-dialog")
+        // three seeded groups and the fixture group whose main is source 1
+        compose.onNodeWithText("Change 4").assertIsDisplayed().performClick()
+        waitFor(hasText("Main source changed in 4 groups.", substring = true))
+        assertEquals(3, mains(ids).values.count { it == 2L })
+    }
+
+    @Test
+    fun changeMainSourceHidesNamesInEvaluationModeAndExplainsWhenNothingFits() {
+        preferences.evaluationMode().set(true)
+        mount()
+        val community = EvaluationModeFormatter.sourceLabel(edition.source)
+        val row = hasText(primary.title) and hasClickAction()
+        waitFor(row)
+        compose.onNode(row).performTouchInput { longClick() }
+        openChangeMain()
+        compose.onNode(hasText(community) and hasClickAction()).performClick()
+        compose.onNodeWithText("1 group will change", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText(editionSourceName, substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Cancel").performClick()
+
+        // Only the group without an installed source
+        compose.onNode(hasText(otherGroup.title) and hasClickAction()).performClick()
+        compose.onNode(row).performClick()
+        openChangeMain()
+        compose.onNodeWithText("None of these groups has another installed source.").assertIsDisplayed()
+        compose.onNodeWithText("Change").assertDoesNotExist()
+        captureGroupScreen("main-source-none")
+    }
+
+    @Test
+    fun repeatedEntriesFoldUnderOneSourceAndKeepTheirActions() {
+        val first = edition.copy(url = "/title/old-address")
+        val second = edition.copy(url = "/title/new-address", createdAt = 9L)
+        runBlocking { repo.upsertCrossSourceMangaLinks(listOf(first, second)) }
+        mount(focusedGroupId = groupId)
+        compose.onNodeWithText("Open focused group").performClick()
+        val more = hasText("2 more from $editionSourceName") and hasClickAction()
+        waitFor(more)
+        compose.onNodeWithText("2 sources in this group").assertIsDisplayed()
+        compose.onNodeWithText("Address", substring = true).assertDoesNotExist()
+        captureGroupScreen("group-repeats-folded")
+
+        compose.onNode(more).assertHeightIsAtLeast(48.dp).performClick()
+        waitFor(hasText("Address old-address") and hasClickAction())
+        compose.onAllNodes(hasText("No chapters saved")).assertCountEquals(2)
+        captureGroupScreen("group-repeats-open")
+        compose.onNodeWithContentDescription("Actions for ${edition.title} · $editionSourceName · Address old-address").performClick()
+        listOf("Use as main", "Move to another group", "Remove from group").forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithText("Use as main").performClick()
+        waitFor(hasText("Undo main change") and hasClickAction())
+        assertEquals(first.url, runBlocking { repo.getCrossSourceGroupPrimary(groupId) }?.url)
     }
 
     private fun persistedLinks(): Set<CrossSourceMangaLink> = runBlocking { links.awaitAll().toSet() }

@@ -190,12 +190,26 @@ internal class ManageGroupCatalogue(
             if (links.isEmpty()) return@await null
             val manga = memberManga(id)
             val names = sourceNames ?: sources.managedSourceNames(db)
+            val chapters = mainSourceEntries(listOf(id)).associate { it.key to it.savedChapters }
             val members = links.map {
                 val name = names[it.source] ?: sources.cachedManagedSourceName(it.source)
-                LinkGroupMember(it, manga[CrossSourceRecordKey(it.source, it.url)], name.orEmpty())
+                val key = CrossSourceRecordKey(it.source, it.url)
+                LinkGroupMember(it, manga[key], name.orEmpty(), chapters[key] ?: 0)
             }
             orderedLinkGroup(id, links, members, primaryReader.awaitByGroupId(id))
         }
+
+    suspend fun mainSourceEntries(groupIds: Collection<String>): List<MainSourceEntry> = groupIds.distinct().chunked(900).flatMap { chunk ->
+        db.awaitList {
+            manga_cross_source_linkQueries.mainSourceEntries(chunk) { group, source, url, addedAt, favorite, chapters ->
+                MainSourceEntry(group, CrossSourceRecordKey(source, url), favorite == true, chapters, addedAt)
+            }
+        }
+    }
+
+    suspend fun sourceCount(groupIds: Collection<String>): Int = groupIds.distinct().chunked(900).flatMap { chunk ->
+        db.awaitList { manga_cross_source_linkQueries.distinctSourcesInGroups(chunk) }
+    }.distinct().size
 
     private suspend fun memberManga(groupId: String): Map<CrossSourceRecordKey, Manga> {
         val keys = db.awaitList {

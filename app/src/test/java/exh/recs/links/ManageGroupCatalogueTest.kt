@@ -341,7 +341,8 @@ class ManageGroupCatalogueTest {
             assertEquals("/103", right.primary.key.url)
             assertEquals(GROUP_PAGE_SIZE, left.caption(masked = true).number)
             assertEquals(GROUP_PAGE_SIZE + 1, right.caption(masked = true).number)
-            assertEquals(2, left.preview.count)
+            // two entries of one source count as one source
+            assertEquals(1, left.preview.count)
             assertEquals(1, left.preview.maskedOrdinal)
             assertEquals(101L, left.preview.cover?.mangaId)
             assertEquals(103L, right.preview.cover?.mangaId)

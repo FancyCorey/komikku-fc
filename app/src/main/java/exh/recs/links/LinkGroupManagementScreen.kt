@@ -28,10 +28,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -159,6 +162,11 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         var categoryTargets by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
         var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
         var mergingPicked by remember { mutableStateOf(false) }
+        // KMK 0.9.6: Select all, and one main source for the selected groups
+        var selectingAll by remember { mutableStateOf<CatalogueWindow?>(null) }
+        var selectAllFailed by remember { mutableStateOf(false) }
+        var changingMain by rememberSaveable { mutableStateOf(false) }
+        var mainSourceNotice by rememberSaveable { mutableStateOf<MainSourceNotice?>(null) }
         fun togglePicked(groupId: String) {
             picked = if (groupId in picked) picked - groupId else picked + groupId
         }
@@ -215,6 +223,17 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         val order = (orderRead as? CatalogueRead.Loaded)?.value
         val window = catalogue?.takeIf { showCatalogue && (!needsOrder || order != null) }?.let {
             rememberCatalogueWindow(model, it, order = order)
+        }
+        val latestWindow by androidx.compose.runtime.rememberUpdatedState(window)
+        LaunchedEffect(selectingAll) {
+            val all = selectingAll ?: return@LaunchedEffect
+            val complete = all.loadAll()
+            // The selection was closed or the list changed while the rest was read.
+            if (all === latestWindow && picked.isNotEmpty()) {
+                selectAllFailed = !complete
+                if (complete) picked = all.groups.filter { filter.accepts(it.preview) }.map { it.groupId }
+            }
+            selectingAll = null
         }
         val selectedNameRead = catalogue?.let { directory ->
             selectedId?.let { id ->
@@ -284,6 +303,8 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
             }
             operationFailed = !result.succeeded
             undoResult = null
+            selectAllFailed = false
+            if (result.succeeded) mainSourceNotice = null
             if (result.succeeded && result.undoEntryId != null) {
                 previousPending = sharingIncompleteGroup
                 undoId = result.undoEntryId
@@ -324,12 +345,20 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         }
 
         if (mergingPicked) {
-            val pickedGroups = picked.mapNotNull { id -> window?.groups?.find { it.groupId == id } }
-            if (pickedGroups.size < 2) {
+            val loaded = window?.groups
+            val pickedGroups = remember(loaded, picked) {
+                val byId = loaded.orEmpty().associateBy { it.groupId }
+                picked.mapNotNull(byId::get)
+            }
+            if (pickedGroups.size < picked.size && window != null && window.hasMore && window.status !is CatalogueRead.Failed) {
+                // The list starts over after a change, so a selected group can be on a page that is not read yet.
+                LaunchedEffect(window) { window.loadAll() }
+            } else if (pickedGroups.size < 2) {
                 mergingPicked = false
             } else {
                 MergeSelectedGroupsDialog(
                     groups = pickedGroups,
+                    total = (catalogueRead(picked, model) { model.sourceCount(picked) } as? CatalogueRead.Loaded)?.value,
                     onDismiss = { mergingPicked = false },
                     onMerge = { keep, others ->
                         mergingPicked = false
@@ -346,6 +375,35 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                             }
                         }
                         merge()
+                    },
+                )
+            }
+        }
+
+        if (changingMain) {
+            if (picked.isEmpty()) {
+                changingMain = false
+            } else {
+                ChangeMainSourceDialog(
+                    read = catalogueRead(picked, catalogue) { model.mainSourceChoices(picked) },
+                    onDismiss = { changingMain = false },
+                    onChange = { plan, sourceName ->
+                        changingMain = false
+                        val firstVisible = catalogueScroll.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { item ->
+                            val id = (item.key as? String)?.removePrefix("grid-")
+                            window?.groups?.find { it.groupId == id }?.groupId
+                        }
+                        model.changeMainSources(plan) { result ->
+                            handle(result) {}
+                            if (result.succeeded) {
+                                undoLabel = R.string.kmk_manage_undo_primary
+                                undoGroup = null
+                                picked = plan.without
+                                mainSourceNotice = MainSourceNotice(plan.changes.size, plan.without.size, plan.source, sourceName)
+                                // The list reloads after the change; stay where the user was
+                                focusRow = firstVisible
+                            }
+                        }
                     },
                 )
             }
@@ -416,11 +474,42 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                 actionModeCounter = if (selectedId == null) picked.size else 0,
                 onCancelActionMode = { picked = emptyList() },
                 actionModeActions = {
+                    // Large text leaves no room for Merge beside the count, so it moves into the menu there
+                    val mergeInMenu = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f &&
+                        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+                    IconButton(enabled = window != null && selectingAll == null, onClick = {
+                        selectAllFailed = false
+                        selectingAll = window
+                    }) {
+                        Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(MR.strings.action_select_all))
+                    }
                     IconButton(onClick = { categoryTargets = ArrayList(picked) }) {
                         Icon(Icons.Outlined.Folder, contentDescription = androidString(R.string.kmk_groups_assign_categories))
                     }
-                    TextButton(enabled = picked.size >= 2, onClick = { mergingPicked = true }) {
-                        Text(stringResource(KMR.strings.same_name_groups_bulk_confirm))
+                    if (!mergeInMenu) {
+                        TextButton(enabled = picked.size >= 2, onClick = { mergingPicked = true }) {
+                            Text(stringResource(KMR.strings.same_name_groups_bulk_confirm))
+                        }
+                    }
+                    OverflowMenu(stringResource(MR.strings.action_menu_overflow_description)) { close ->
+                        if (mergeInMenu) {
+                            DropdownMenuItem(
+                                enabled = picked.size >= 2,
+                                text = { Text(stringResource(KMR.strings.same_name_groups_bulk_confirm)) },
+                                onClick = {
+                                    close()
+                                    mergingPicked = true
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            enabled = pendingEdits == 0,
+                            text = { Text(androidString(R.string.main_source_change)) },
+                            onClick = {
+                                close()
+                                changingMain = true
+                            },
+                        )
                     }
                 },
                 actions = {
@@ -490,6 +579,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                 model.undo(id) { outcome ->
                                     val notice = outcome.result.toGroupUndoNotice(wasRecovery)
                                     undoId = id.takeIf { notice == GroupUndoNotice.PENDING }
+                                    mainSourceNotice = null
                                     if (notice.membershipRestored) sharingIncompleteGroup = previousPending
                                     operationFailed = false
                                     if (notice.membershipRestored) {
@@ -505,6 +595,9 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                         if (recovery != null) {
                             GroupUndoRecoveryNotice(recovery, onRetry = runUndo, enabled = pendingEdits == 0)
                         } else if (undoId != null) {
+                            mainSourceNotice?.let {
+                                Text(mainSourceNoticeText(it), Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                            }
                             TextButton(onClick = runUndo, modifier = Modifier.focusRequester(undoFocus)) { Text(androidString(undoLabel)) }
                             LaunchedEffect(undoId, focusUndo) {
                                 if (focusUndo) {
@@ -527,6 +620,13 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                 } else {
                                     MaterialTheme.colorScheme.error
                                 },
+                            )
+                        }
+                        if (selectAllFailed) {
+                            Text(
+                                androidString(R.string.main_source_select_failed),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                color = MaterialTheme.colorScheme.error,
                             )
                         }
                         if (operationFailed) {
@@ -836,6 +936,19 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                     val orderedMembers = group.members
                                     val editions = remember(orderedMembers) { orderedMembers.map { it.managedEdition() } }
                                     val labels = managedEditionLabels(editions)
+                                    // KMK 0.9.6: a source that lists this manga more than once takes one row; the rest open below it
+                                    val bySource = remember(group) { group.bySource() }
+                                    var openSources by rememberSaveable(group.groupId) { mutableStateOf(listOf<Long>()) }
+                                    val rows = remember(bySource, openSources) {
+                                        bySource.flatMap { entry ->
+                                            val opened = entry.shown.link.source in openSources
+                                            buildList<GroupRow> {
+                                                add(GroupRow.Entry(entry.shown, repeated = entry.repeats.isNotEmpty()))
+                                                if (entry.repeats.isNotEmpty()) add(GroupRow.More(entry.shown, entry.repeats.size, opened))
+                                                if (opened) entry.repeats.forEach { add(GroupRow.Entry(it, repeatOf = entry.shown)) }
+                                            }
+                                        }
+                                    }
                                     LazyColumn(state = detailState) {
                                         item(key = "group-header") {
                                             LaunchedEffect(group.groupId, focusGroup) {
@@ -866,7 +979,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                     )
                                                 },
                                                 shared = groupSharedState(selectedName.preview),
-                                                sources = orderedMembers.size,
+                                                sources = bySource.size,
                                                 titleModifier = Modifier.focusRequester(groupFocus).focusable().semantics { heading() },
                                                 onOpen = openId?.let { id -> { navigator.push(MangaScreen(id)) } },
                                             )
@@ -879,21 +992,51 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                 }
                                             }
                                         }
-                                        items(orderedMembers, key = { "${it.link.source}|${it.link.url}" }) { member ->
-                                            val key = "${member.link.source}|${member.link.url}"
+                                        items(rows, key = { it.key }) { row ->
+                                            if (row is GroupRow.More) {
+                                                val source = row.shown.link.source
+                                                RepeatedEntriesRow(
+                                                    count = row.count,
+                                                    source = if (masked) {
+                                                        exh.util.EvaluationModeFormatter.sourceLabel(source)
+                                                    } else {
+                                                        row.shown.sourceName.ifBlank { stringResource(KMR.strings.linked_version_list_missing) }
+                                                    },
+                                                    opened = row.opened,
+                                                    onToggle = { openSources = if (row.opened) openSources - source else openSources + source },
+                                                )
+                                                HorizontalDivider()
+                                                return@items
+                                            }
+                                            row as GroupRow.Entry
+                                            val member = row.member
+                                            val key = row.key
                                             val label = labels.getValue(member.managedEdition().key)
                                             val rowTitle = member.managedEdition().title ?: androidString(R.string.manage_group_unnamed_version)
+                                            val sourceLabel = if (masked) {
+                                                exh.util.EvaluationModeFormatter.sourceLabel(member.link.source)
+                                            } else {
+                                                member.sourceName.ifBlank { stringResource(KMR.strings.linked_version_list_missing) }
+                                            }
+                                            // the label's detail tells entries apart that share a title and source
+                                            val detail = label.removePrefix(androidString(R.string.manage_group_label_detail, rowTitle, ""))
+                                                .takeIf { it != label && it.isNotBlank() } ?: sourceLabel
+                                            val repeat = row.repeatOf?.let { shown ->
+                                                val cue = detail.removePrefix(androidString(R.string.manage_group_label_detail, sourceLabel, ""))
+                                                    .takeIf { it != sourceLabel }
+                                                val chapters = savedChaptersText(member.savedChapters)
+                                                if (cue != null && rowTitle.equals(shown.managedEdition().title, ignoreCase = true)) {
+                                                    cue to chapters
+                                                } else {
+                                                    rowTitle to (cue?.let { androidString(R.string.manage_group_label_detail, it, chapters) } ?: chapters)
+                                                }
+                                            }
                                             ManageVersionRow(
                                                 label,
-                                                title = rowTitle,
-                                                // the label's detail keeps "Source 2" when two copies share a source and name
-                                                sourceLabel = label.removePrefix(androidString(R.string.manage_group_label_detail, rowTitle, ""))
-                                                    .takeIf { it != label && it.isNotBlank() }
-                                                    ?: if (masked) {
-                                                        exh.util.EvaluationModeFormatter.sourceLabel(member.link.source)
-                                                    } else {
-                                                        member.sourceName.ifBlank { stringResource(KMR.strings.linked_version_list_missing) }
-                                                    },
+                                                title = repeat?.first ?: rowTitle,
+                                                // The row below counts the repeats, so the shown entry needs only its source
+                                                sourceLabel = repeat?.second
+                                                    ?: if (row.repeated) sourceLabel else detail,
                                                 group.primary == member,
                                                 canMove,
                                                 member = member,
@@ -903,6 +1046,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                 showActions = memberSheetKey == key,
                                                 setShowActions = { memberSheetKey = if (it) key else null },
                                                 hideArtwork = hideArtwork,
+                                                modifier = if (repeat != null) Modifier.padding(start = 24.dp) else Modifier,
                                                 onOpen = { id -> navigator.push(MangaScreen(id, fromSource = true, inspectExactEdition = true)) },
                                                 onPrimary = {
                                                     if (model.pendingEdits.value == 0) {
@@ -1101,6 +1245,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         showActions: Boolean,
         setShowActions: (Boolean) -> Unit,
         hideArtwork: Boolean,
+        modifier: Modifier,
         onOpen: (Long) -> Unit,
         onPrimary: () -> Unit,
         onMove: () -> Unit,
@@ -1143,7 +1288,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                     Icon(Icons.Outlined.MoreVert, contentDescription = actionsLabel)
                 }
             },
-            modifier = Modifier.clickable(
+            modifier = modifier.clickable(
                 role = Role.Button,
                 enabled = !opening,
                 onClickLabel = stringResource(KMR.strings.manage_group_open_manga),
@@ -1238,6 +1383,59 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         }
     }
 }
+
+// KMK 0.9.6 -->
+private sealed interface GroupRow {
+    val key: String
+
+    /** @param repeatOf the entry shown for this source, when this one is behind it. */
+    data class Entry(
+        val member: LinkGroupMember,
+        val repeated: Boolean = false,
+        val repeatOf: LinkGroupMember? = null,
+    ) : GroupRow {
+        override val key get() = "${member.link.source}|${member.link.url}"
+    }
+
+    data class More(val shown: LinkGroupMember, val count: Int, val opened: Boolean) : GroupRow {
+        override val key get() = "more-${shown.link.source}"
+    }
+}
+
+/** Opens and closes the other entries of a source that the group lists more than once. */
+@Composable
+private fun RepeatedEntriesRow(count: Int, source: String, opened: Boolean, onToggle: () -> Unit) {
+    val state = stringResource(if (opened) MR.strings.manga_info_collapse else MR.strings.manga_info_expand)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClickLabel = state, onClick = onToggle)
+            .heightIn(min = 48.dp)
+            .padding(start = 24.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            androidx.compose.ui.res.pluralStringResource(R.plurals.main_source_more, count, count, source),
+            Modifier.weight(1f, fill = false),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Icon(
+            if (opened) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun savedChaptersText(count: Long): String = if (count == 0L) {
+    androidString(R.string.main_source_no_chapters)
+} else {
+    androidx.compose.ui.res.pluralStringResource(R.plurals.main_source_chapters, count.toInt(), count.toInt())
+}
+// KMK <--
 
 private val DIALOG_LIST_MAX_HEIGHT = 360.dp
 
