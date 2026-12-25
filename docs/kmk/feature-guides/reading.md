@@ -10,6 +10,9 @@ Jump to [timer and schedule basics](#what-changes-and-what-stays-familiar), [rea
 
 Tap the gear on the rating prompt, source chooser or end-of-chapter panel to change the settings for that screen. Press **Back** to return. In the **Track locally** group picker, the gear opens group settings. On a manga page, open the download menu for **Download settings**.
 
+<p align="center"><img src="../visual-guide/v0.9.6-fix1/source-chooser-gear.png" width="260" alt="Choose another source with a settings gear at the top right and Compare sources below"></p>
+<p align="center"><em>v0.9.6-fix1 · Tap the gear to change alternate source settings. Use the magnifying glass to search instead.</em></p>
+
 - **Timer:** open the timer action inside the reader.
 - **Schedule:** open it from the timer dialog or **Settings > Reader > Reading schedule**. Turn it on to apply your chosen times.
 - **Completion rating:** configure **Settings > Recommendations > Groups and ratings**. An eligible rating offer appears after you leave the reader.
@@ -323,14 +326,26 @@ The first time you tap **Find another source**, **Read from another source?** ex
 2. In **Choose the matching chapter**, review the suggested chapter. The first chapter with the same number is selected when available. Otherwise, the closest available number is suggested; if two are equally close, the lower number wins. For example, if you are on chapter 5 and the other source has only 4 and 6, it suggests 4.
 3. Check the chapter name and translation-group label when supplied by the source. Several translations may have the same chapter number. You can select a different entry, then choose **Read this chapter**, or **Stay on this source** to cancel.
 4. If the chapter won’t open, tap **Retry**. **Back to original source** takes you back to the version you started from.
-5. To add the version you’re reading to your library, tap the heart in the reader toolbar. Tap the filled heart to undo that addition. To make it the main one for your group, tap the pin (**Use as main**). The app adds it to your library. If it isn’t in the group yet, confirm **Treat these as the same manga?** first. Tap **Undo** in the message to bring back the previous main source. If the pin added this version to your library, Undo removes it. The versions stay in the same group. When you leave the reader, the new main version opens. If the earlier version is in your library, choose **Migrate** or **Copy**.
+5. To save this version to your library, tap the **heart**. The heart fills in when the version is saved. Tap it again to remove that version.
+
+<p align="center"><img src="../visual-guide/v0.9.6-fix1/reader-heart.png" width="260" alt="Reader toolbar with an empty heart next to the three-dot menu"></p>
+<p align="center"><em>v0.9.6-fix1 · Tap the heart to save the version you’re reading.</em></p>
+
+**Make this version the main source**
+
+Tap the **pin** in the reader toolbar. If you see **Treat these as the same manga?**, check the titles and sources before choosing **Yes, use as main**. The gear opens [group sharing settings](recommendation-settings.md#groups-and-ratings).
+
+<p align="center"><img src="../visual-guide/v0.9.6-fix1/reader-pin.png" width="260" alt="Pin to the left of the curved arrow, with the saved heart filled in"></p>
+<p align="center"><em>v0.9.6-fix1 · Use as main changes which version opens when you leave the reader.</em></p>
+
+The app adds the new main version to your library. Tap **Undo** to restore the previous main source. If the pin added the new version to your library, Undo also removes it. The two versions stay grouped. If your previous version is in your library, you can choose **Migrate** or **Copy**.
+
+<p align="center"><img src="../visual-guide/v0.9.6-fix1/reader-pin-undo.png" width="260" alt="Main source updated message with Undo above the reader controls"></p>
+<p align="center"><em>v0.9.6-fix1 · Tap Undo to switch back to your previous main source.</em></p>
 
 Tap **Compare sources** in the chooser to [compare the current chapter](versions.md#preview-pages). When **Next** offers a list of sources, the same button compares the next chapter. Tap **Read** on your preferred version to return to the reader, or go back without choosing. This comparison has no library transfer options.
 
 <p align="center"><a href="../diagrams/guide-flows/reading/switch-to-another-source.svg"><img src="../diagrams/guide-flows/reading/switch-to-another-source.svg" width="300" alt="Diagram for Switch to another source"></a></p>
-
-<p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="260" alt="Sample alternate-source chooser with no usable alternatives and three options to compare or search"></p>
-<p align="center"><em>v0.8.25 · Sample manga in the alternate-source chooser. The button shown as Compare versions is now called Compare sources.</em></p>
 
 **At the end of a source:** when the last chapter ends, the reader asks the versions you confirmed as the same manga whether any has a chapter after the one you finished. If one does, the **Next** row offers **Continue reading from** and names the source. Tapping it opens the next chapter, using your saved match if you have one. If several do, the Next row opens **Continue reading from**, a short list of only those versions: each shows its latest chapter and the number of available chapters ahead, and the furthest ahead comes first.
 

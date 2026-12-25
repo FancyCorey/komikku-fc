@@ -224,7 +224,10 @@ Choose a limit based on whether you want to show more cards, look up missing tag
 
 ## Groups and ratings
 
-A linked version is the same manga available from another source. It is not a software update or a different version of the app. These controls can also be found through settings search.
+A group connects versions of the same manga from different sources. When the reader asks **Treat these as the same manga?**, tap the gear to review how the group shares ratings, progress and tracking before you confirm.
+
+<p align="center"><img src="../visual-guide/v0.9.6-fix1/group-sharing-gear.png" width="260" alt="Group settings gear beside Treat these as the same manga in the reader"></p>
+<p align="center"><em>v0.9.6-fix1 · Check what the versions will share before you group them.</em></p>
 
 | Setting | What it lets you choose |
 | --- | --- |
