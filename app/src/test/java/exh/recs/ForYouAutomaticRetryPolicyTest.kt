@@ -49,10 +49,33 @@ class ForYouAutomaticRetryPolicyTest {
         assertEquals(30_000L, reopened.snapshot(listOf(2L), emptyMap(), 29_999L).active.getValue(2L).until)
         val activeAndExpired = reopened.snapshot(listOf(1L, 2L, 3L), emptyMap(), 30_000L)
         assertEquals(setOf(1L, 3L), activeAndExpired.active.keys)
-        assertEquals(setOf(2L), activeAndExpired.expired)
+        assertEquals(setOf(2L), activeAndExpired.expired.keys)
         assertEquals(ForYouRetryWindow.HOUR, activeAndExpired.active.getValue(3L).until)
         assertTrue(reopened.snapshot(listOf(1L), emptyMap(), 7_199_999L).active.getValue(1L).serverWait)
-        assertEquals(setOf(1L), reopened.snapshot(listOf(1L), emptyMap(), 7_200_000L).expired)
+        assertEquals(setOf(1L), reopened.snapshot(listOf(1L), emptyMap(), 7_200_000L).expired.keys)
+    }
+
+    @Test
+    fun `each failed check waits longer and one that works starts over`() {
+        val windows = ForYouRetryWindow(FakePreferenceStore().getStringSet("retry", emptySet()))
+        var now = 1_000L
+        fun fail() = windows.record(1, null, now, ForYouSourceTimeoutException(20))!!.until - now
+        repeat(3) { fail() }
+        val waits = List(4) { fail().also { now += it } }
+        assertEquals(listOf(1L, 4L, 24L, 24L).map { it * ForYouRetryWindow.HOUR }, waits)
+        windows.record(1, null, now, null)
+        assertEquals(ForYouRetryWindow.HOUR, fail())
+    }
+
+    @Test
+    fun `a blocked source is checked again after a day, also one an earlier version held for good`() {
+        val store = FakePreferenceStore().getStringSet("retry", emptySet())
+        val windows = ForYouRetryWindow(store)
+        assertEquals(ForYouRetryWindow.DAY, windows.record(1, null, 0L, HttpException(403))!!.until)
+        store.set(store.get().map { it.replace("|${ForYouRetryWindow.DAY}|", "|${Long.MAX_VALUE}|") }.toSet())
+        val old = windows.snapshot(listOf(1L), emptyMap(), 5L)
+        assertTrue(old.active.isEmpty())
+        assertEquals(ForYouSourceFailurePolicy.Cause.SITE_CHECK, old.expired.getValue(1L).cause)
     }
 
     private fun serverResponse(retryAfter: String) = HttpException(

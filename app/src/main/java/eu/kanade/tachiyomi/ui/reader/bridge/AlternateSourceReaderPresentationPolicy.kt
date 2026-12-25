@@ -15,7 +15,7 @@ data class AlternateSourceReaderCandidateRow(
     // KMK v0.8.25: the newest chapter this version has and how far ahead of the finished chapter it is (0 = not ahead)
     val latestChapter: Float? = null,
     val chaptersAhead: Int = 0,
-    // KMK v0.8.25: the chapter reading would continue with, shown in the list the Next row opens
+    val availability: AlternateSourceReaderAvailability = AlternateSourceReaderAvailability.READY,
 ) {
     init {
         require((primaryLabel != null) xor (genericLabel != null))
@@ -54,6 +54,10 @@ enum class AlternateSourceReaderRecoveryReason {
 
     // KMK v0.8.25: the version that had the next chapter no longer has it
     NEXT_CHAPTER_GONE,
+
+    // KMK: installing the extension helps with the first; trying again may help with the second
+    SOURCE_NOT_INSTALLED,
+    SOURCE_NOT_RESPONDING,
 }
 
 enum class AlternateSourceReaderNotice {
@@ -91,6 +95,8 @@ sealed interface AlternateSourceReaderPresentation {
         val searchedInstalledSources: Boolean = false,
         val checkingLater: Boolean = false,
         val laterCoverage: AlternateSourceReaderAheadChecker.Coverage? = null,
+        /** Names of the sources whose saved editions need an extension that is not installed. */
+        val missingSources: List<String> = emptyList(),
     ) : AlternateSourceReaderPresentation
     data class ChoosingChapter(
         val sourceToken: AlternateSourceReaderOpaqueToken,
@@ -137,11 +143,24 @@ object AlternateSourceReaderPresentationPolicy {
         sourceLabel: String?,
         evaluationSourceLabel: String,
         evaluationModeEnabled: Boolean,
+        availability: AlternateSourceReaderAvailability = AlternateSourceReaderAvailability.READY,
     ): AlternateSourceReaderCandidateRow = AlternateSourceReaderCandidateRow(
         token = token,
+        availability = availability,
         primaryLabel = title,
         secondaryLabel = if (evaluationModeEnabled) evaluationSourceLabel else sourceLabel,
     )
+
+    /** One name per missing source, however many editions it has in the group. */
+    fun missingSourceNames(
+        missing: List<AlternateSourceReaderMissingEdition>,
+        evaluationModeEnabled: Boolean,
+        evaluationSourceLabel: (Long) -> String,
+    ): List<String> = missing.distinctBy { it.record.source }
+        .map { edition ->
+            if (evaluationModeEnabled) evaluationSourceLabel(edition.record.source) else edition.sourceLabel.orEmpty()
+        }
+        .sortedWith(compareBy<String> { it.isBlank() }.thenBy(String.CASE_INSENSITIVE_ORDER) { it })
 
     fun chapterCandidateRow(
         token: AlternateSourceReaderOpaqueToken,

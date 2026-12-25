@@ -40,7 +40,6 @@ object ForYouSourceFailurePolicy {
 
     fun cause(error: Throwable): Cause = when {
         error is RecoverableSourceRuntimeException -> cause(original(error))
-        error is ForYouRetryWindow.Paused -> error.reason
         // CloudflareInterceptor throws a private CloudflareBypassException; match it by name
         error.javaClass.simpleName == "CloudflareBypassException" -> Cause.SITE_CHECK
         error is HttpException && (error.code == 403 || error.code == 503) -> Cause.SITE_CHECK

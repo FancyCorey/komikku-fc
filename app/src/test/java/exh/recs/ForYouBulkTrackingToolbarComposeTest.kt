@@ -39,6 +39,7 @@ class ForYouBulkTrackingToolbarComposeTest {
 
     private fun render(screenshot: String) {
         var trackingTaps = 0
+        var hideTaps = 0
         val ratings = mutableListOf<MangaRating>()
         compose.setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -50,12 +51,17 @@ class ForYouBulkTrackingToolbarComposeTest {
                     onFindBestVersion = {},
                     onOpen = {},
                     onTrackLocally = { trackingTaps++ },
+                    onHide = { hideTaps++ },
                     isSingleSelection = false,
                 )
             }
         }
         compose.onNodeWithText("Track locally").assertIsDisplayed().performClick()
         assertEquals(1, trackingTaps)
+        // Passing on manga is one tap at every width, and it is not a rating.
+        compose.onNodeWithText("Hide").assertIsDisplayed().performClick()
+        assertEquals(1, hideTaps)
+        assertEquals(emptyList<MangaRating>(), ratings)
         compose.runOnIdle {
             val view = WindowInspector.getGlobalWindowViews().last { it.isShown && it.width > 0 && it.height > 0 }
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)

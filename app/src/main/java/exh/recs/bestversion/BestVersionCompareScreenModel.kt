@@ -679,7 +679,7 @@ class BestVersionCompareScreenModel(
     fun retryFailedChapterLoads() {
         val current = state.value
         val retryableKeys = current.candidateChapters
-            .filterValues { it is CandidateChapterState.ChapterError }
+            .filterValues { it is CandidateChapterState.ChapterError && it.reason != BestVersionErrorReason.SourceUnavailable }
             .keys
         if (retryableKeys.isEmpty()) return
         val candidates = current.compareCandidates.filter { MangaIdentityKey(it.source, it.url) in retryableKeys }

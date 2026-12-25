@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -42,6 +43,7 @@ import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -131,6 +133,78 @@ class ForYouRetryComposeTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(ForYouCardVisibility.SETTLE_MILLIS + 100)
         compose.runOnIdle { assertEquals(listOf(listOf(newManga.id)), rendered) }
+    }
+
+    @Test
+    fun restingSourcesAreOneCardWithNamesAReasonAndRetry() {
+        var retries = 0
+        var enabled by mutableStateOf(true)
+        compose.setContent {
+            MaterialTheme {
+                ForYouRestingSources(
+                    names = listOf("First source", "Second source"),
+                    siteCheckCount = 1,
+                    nothingElse = false,
+                    retryEnabled = enabled,
+                    onRetry = { retries++ },
+                )
+            }
+        }
+        compose.onNodeWithText("2 sources are resting").assertIsDisplayed()
+        compose.onNodeWithText("First source, Second source").assertIsDisplayed()
+        compose.onNodeWithText("1 may need you to open its website first. Tap Retry to see how.").assertIsDisplayed()
+        compose.onNodeWithText("They failed several times in a row", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("2 sources are resting").performClick()
+        compose.onNodeWithText("They failed several times in a row", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Retry resting sources").performClick()
+        compose.runOnIdle {
+            assertEquals(1, retries)
+            enabled = false
+        }
+        compose.onNodeWithContentDescription("Retry resting sources").assertIsNotEnabled()
+    }
+
+    @Test
+    fun restingSourcesComeAfterTheRowsAndAloneTheyExplainAnEmptyPage() {
+        installPreferenceBindings()
+        val working = StubSource(10L, "en", "Working")
+        val resting = StubSource(20L, "en", "Broken one")
+        val manga = Manga.create().copy(id = 101L, source = working.id, url = "/a", ogTitle = "A manga")
+        val full = BrowsePersonalRecommendationsScreenModel.State(
+            items = persistentMapOf(working to success(manga)),
+            sourceOrder = persistentListOf(working),
+            resting = persistentMapOf(resting to ForYouSourceFailurePolicy.Cause.UNKNOWN),
+            isLoading = false,
+            resultGeneration = 3L,
+        )
+        var state by mutableStateOf(full)
+        val retried = mutableListOf<Pair<Set<Long>, Long>>()
+        compose.setContent {
+            MaterialTheme {
+                PersonalRecommendationsContent(
+                    state = state,
+                    derived = ForYouDerived.build(state, RecommendationFocusPolicy.FocusCriteria.EMPTY),
+                    getManga = { rememberUpdatedState(it) },
+                    onVisibleResultsRendered = {},
+                    onClickItem = {},
+                    onClickSource = {},
+                    onClickTopPicks = {},
+                    onRetrySource = { _, _ -> },
+                    onRetryFailedSources = { ids, generation -> retried += ids to generation },
+                    contentPadding = PaddingValues(),
+                )
+            }
+        }
+        val row = compose.onNodeWithText("A manga").getBoundsInRoot()
+        val card = compose.onNodeWithText("1 source is resting").assertIsDisplayed().getBoundsInRoot()
+        assertTrue("the working rows come first", card.top > row.top)
+        compose.onNodeWithContentDescription("Retry resting sources").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(setOf(20L) to 3L), retried)
+            state = full.copy(items = persistentMapOf(), sourceOrder = persistentListOf())
+        }
+        compose.onNodeWithText("Nothing to show yet. 1 source is resting.").assertIsDisplayed()
+        compose.onNodeWithText("Broken one").assertIsDisplayed()
     }
 
     @Test

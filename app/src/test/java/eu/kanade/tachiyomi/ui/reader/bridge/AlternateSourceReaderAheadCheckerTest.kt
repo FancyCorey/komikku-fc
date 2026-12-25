@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import java.util.concurrent.atomic.AtomicInteger
 
 // KMK v0.8.25 -->
@@ -99,6 +100,26 @@ class AlternateSourceReaderAheadCheckerTest {
         assertEquals(AlternateSourceReaderAheadChecker.Coverage.COMPLETE, visible.coverage)
         val partial = checker.checkVisible(34f, listOf(candidate(2), candidate(3)), discoveryIncomplete = false)
         assertEquals(AlternateSourceReaderAheadChecker.Coverage.PARTIAL, partial.coverage)
+    }
+
+    @Test
+    fun `versions without their extension leave every check to the ones that can answer`() = runTest {
+        val calls = AtomicInteger()
+        val missing = (10L..17L).map {
+            AlternateSourceReaderMissingEdition(CrossSourceRecordKey(it, "/m/$it"), "Source $it", confirmed = true)
+        }
+        val checker = AlternateSourceReaderAheadChecker(
+            discover = { AlternateSourceReaderCandidateDiscovery(listOf(candidate(2)), 0, missing = missing) },
+            chapters = {
+                calls.incrementAndGet()
+                chapters(35f)
+            },
+            now = { 0L },
+        )
+        val report = checker.check(request, 34f)
+        assertEquals(1, calls.get())
+        assertEquals("2:/m/2", (report.offer as Offer.One).ahead.key)
+        assertEquals(AlternateSourceReaderAheadChecker.Coverage.PARTIAL, report.coverage)
     }
 
     @Test

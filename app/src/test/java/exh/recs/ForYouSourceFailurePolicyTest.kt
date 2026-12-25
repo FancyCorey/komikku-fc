@@ -76,6 +76,7 @@ class ForYouSourceFailurePolicyTest {
         val installed = InstalledSourceIdentity("pkg", "certificate", 1L)
         repeat(3) { history.recordResult(1L, installed, succeeded = false, failedRetry = true) }
         assertEquals(setOf(1L), history.snapshot(mapOf(1L to installed)).hidden)
+        assertTrue(history.recordResult(1L, installed, succeeded = false, failedRetry = false), "a late failure keeps it resting")
 
         val replacementPackage = installed.copy(pkgName = "replacement", versionCode = 2L)
         val replacementSigner = installed.copy(signatureHash = "replacement-certificate", versionCode = 2L)
@@ -89,6 +90,10 @@ class ForYouSourceFailurePolicyTest {
         assertEquals(setOf(1L), history.snapshot(mapOf(1L to updated)).updated)
         assertFalse(history.recordResult(1L, updated, succeeded = true, failedRetry = false))
         assertTrue(history.snapshot(mapOf(1L to updated)).updated.isEmpty())
+
+        repeat(3) { history.recordResult(1L, updated, succeeded = false, failedRetry = true) }
+        assertFalse(history.recordResult(1L, updated, succeeded = true, failedRetry = false), "a check that works ends the rest")
+        assertTrue(history.snapshot(mapOf(1L to updated)).hidden.isEmpty())
     }
 
     @Test

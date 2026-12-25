@@ -32,11 +32,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +55,7 @@ import eu.kanade.presentation.manga.components.MangaCoverHide
 import eu.kanade.tachiyomi.R
 import exh.debug.DebugToggles
 import exh.util.rememberEvaluationModeEnabled
+import kotlinx.coroutines.flow.collectLatest
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
@@ -524,9 +525,6 @@ internal fun VisibleEditionThumbnail(
     modifier: Modifier = Modifier.size(width = 32.dp, height = 46.dp),
     coverSources: List<CrossSourceRecordKey>? = null,
 ) {
-    val visible by remember(list, rowKey) {
-        derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == rowKey } }
-    }
     val candidates = remember(savedCover, fallbacks, coverSources) {
         // An exact edition can have uploaded artwork even when its thumbnail URL is empty.
         val primary = savedCover?.takeUnless { coverSources != null && it.url.isNullOrBlank() }
@@ -539,8 +537,11 @@ internal fun VisibleEditionThumbnail(
     val recoveryKeys = coverSources ?: listOf(edition.key)
     var recovered by remember(recoveryKeys, candidates) { mutableStateOf<DomainMangaCover?>(null) }
     var nextRecovery by remember(recoveryKeys, candidates) { mutableStateOf(0) }
-    LaunchedEffect(visible, masked, hydrate, recoveryKeys, candidates, current, recovered) {
-        if (visible && hydrate && !masked && current == null && recovered == null) {
+    LaunchedEffect(list, rowKey, masked, hydrate, recoveryKeys, candidates, current, recovered) {
+        if (!hydrate || masked || current != null || recovered != null) return@LaunchedEffect
+        // Looking a cover up can ask the source, so only rows on screen do it. Rows kept ready off screen wait here.
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.any { it.key == rowKey } }.collectLatest { visible ->
+            if (!visible) return@collectLatest
             for (index in nextRecovery until recoveryKeys.size) {
                 val key = recoveryKeys[index]
                 val cover = recovery.hydrateCover(key, edition.title.takeIf { key == edition.key }, masked = masked)?.asMangaCover()
@@ -554,13 +555,14 @@ internal fun VisibleEditionThumbnail(
     }
     val cover = current ?: recovered
     ManageGroupThumbnail(
-        masked || !visible,
+        // A known cover is drawn as soon as its row is built, so it does not pop in after the row has arrived.
+        masked,
         onCoverError = {
             if (current != null && candidates.getOrNull(attempt) == current) attempt++
             if (recovered == cover) recovered = null
         },
         modifier = modifier,
-        allowNetwork = masked || !visible || cover == null || recovery.sourceAvailable(cover.sourceId),
+        allowNetwork = masked || cover == null || recovery.sourceAvailable(cover.sourceId),
     ) { cover }
 }
 

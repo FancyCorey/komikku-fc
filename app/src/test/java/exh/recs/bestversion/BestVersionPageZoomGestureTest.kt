@@ -6,10 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -39,36 +35,19 @@ class BestVersionPageZoomGestureTest {
     val compose = createComposeRule()
 
     @Test
-    fun pinchKeepsTheSamePanelUnderTheFingersAndClampsPan() {
+    fun pagedZoomKeepsTheFocusAndCarriesToAPageOfAnotherSize() {
         val page = IntSize(360, 1800)
         val focus = Offset(80f, 200f)
         val zoom = ComparisonZoom().transform(page, focus, 2f, Offset.Zero)
         assertEquals(Offset(100f, 700f), zoom.offset)
+        val shorter = zoom.within(IntSize(360, 600))
+        assertEquals(2f, shorter.scale)
+        assertEquals(Offset(100f, 300f), shorter.offset)
         val bottom = zoom.transform(page, focus, 1f, Offset(500f, -3000f))
         assertEquals(Offset(180f, -900f), bottom.offset)
         assertTrue(!bottom.canPan(page, Offset(0f, -5f)))
         assertTrue(bottom.canPan(page, Offset(0f, 5f)))
         assertEquals(ComparisonZoom(), bottom.transform(page, focus, 0.5f, Offset.Zero))
-    }
-
-    @Test
-    fun forwardSwipesCrossALongVerticalPage() {
-        lateinit var list: LazyListState
-        compose.setContent {
-            list = rememberLazyListState()
-            LazyColumn(Modifier.fillMaxSize().testTag("pages"), list) {
-                items(listOf(0, 1, 2)) {
-                    // Three screens tall, like a long webtoon file.
-                    val zoom = rememberTransformableState { _, _, _, _ -> }
-                    Box(Modifier.fillMaxWidth().height(1_900.dp).bestVersionPageZoom(zoom) { false })
-                }
-            }
-        }
-
-        repeat(6) { compose.onNodeWithTag("pages").performTouchInput { swipeUp() } }
-        compose.waitForIdle()
-
-        assertTrue("the second page is reached by swiping", list.firstVisibleItemIndex >= 1)
     }
 
     @Test

@@ -180,6 +180,8 @@ class TopPicksScreen(
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(96.dp + MaterialTheme.padding.small),
                     contentPadding = contentPadding,
+                    // KMK
+                    cacheWindow = CoverGridCacheWindow,
                 ) {
                     if (isPartial) {
                         item(span = { GridItemSpan(maxLineSpan) }) {

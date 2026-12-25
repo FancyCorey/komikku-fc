@@ -175,6 +175,41 @@ object RecommendationDisplayReranker {
     }
 
     /**
+     * Leaves out manga that are resting (see [RecommendationExposurePolicy.isResting]) but keeps the first ones needed for
+     * [keepAtLeast] cards. The order never changes. Nothing rests while the tracker state is unknown.
+     */
+    fun withoutResting(
+        candidates: List<PersonalRecommendation>,
+        exposureByKey: Map<ExposureKey, ExposureSummary>,
+        interactions: InteractionSignals,
+        now: Long,
+        windowDays: Int,
+        keepAtLeast: Int,
+        keyOf: (PersonalRecommendation) -> ExposureKey = { ExposureKey(it.manga.source, it.manga.url) },
+    ): List<PersonalRecommendation> {
+        if (exposureByKey.isEmpty() || candidates.size <= keepAtLeast) return candidates
+        val tracked = (interactions.tracked as? TrackedState.Known)?.keys ?: return candidates
+        val resting = candidates.map { candidate ->
+            val key = keyOf(candidate)
+            val summary = exposureByKey[key]
+            summary != null && RecommendationExposurePolicy.isResting(
+                now = now,
+                lastExposedAt = summary.lastExposedAt,
+                exposureCount = summary.exposureCount,
+                windowDays = windowDays,
+                isUntouched = RecommendationExposurePolicy.isUntouched(
+                    isInLibrary = key in interactions.library,
+                    isRated = key in interactions.rated,
+                    isTracked = key in tracked,
+                    lastInteractionAt = summary.lastInteractionAt,
+                ),
+            )
+        }
+        var needed = keepAtLeast - resting.count { !it }
+        return candidates.filterIndexed { index, _ -> !resting[index] || needed-- > 0 }
+    }
+
+    /**
      * True when [reranked] is a valid permutation of [original] -- same size and same candidate
      * identities in the same multiplicity. Exposed so callers and tests can assert invariant 1
      * directly rather than trusting the sort.

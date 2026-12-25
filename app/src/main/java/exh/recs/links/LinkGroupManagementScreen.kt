@@ -92,6 +92,8 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.util.system.activeNetworkState
 import exh.debug.DebugToggles
+import exh.recs.CoverGridCacheWindow
+import exh.recs.FeedCacheWindow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -763,10 +765,12 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                             Text(it.name, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), maxLines = 1)
                                         }
                                         if (window == null && orderRead != null) CatalogueReadNotice(orderRead)
+                                        val gridRows = remember(matches, columns, gridView) { if (gridView) matches.chunked(columns) else emptyList() }
                                         LazyColumn(
                                             state = catalogueScroll,
                                             // room for the New group button over the last row
                                             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp),
+                                            cacheWindow = if (gridView) CoverGridCacheWindow else FeedCacheWindow,
                                         ) {
                                             item(key = "tidy") {
                                                 if (showTidy) {
@@ -788,7 +792,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                 }
                                             }
                                             if (gridView) {
-                                                items(matches.chunked(columns), key = { row -> "grid-" + row.first().groupId }) { row ->
+                                                items(gridRows, key = { row -> "grid-" + row.first().groupId }, contentType = { "grid" }) { row ->
                                                     GroupGridRow(
                                                         groups = row,
                                                         columns = columns,
@@ -808,7 +812,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                                                     )
                                                 }
                                             } else {
-                                                itemsIndexed(matches, key = { _, group -> group.groupId }) { index, group ->
+                                                itemsIndexed(matches, key = { _, group -> group.groupId }, contentType = { _, _ -> "group" }) { index, group ->
                                                     val requester = remember { FocusRequester() }
                                                     LaunchedEffect(focusRow) {
                                                         if (focusRow == group.groupId) {

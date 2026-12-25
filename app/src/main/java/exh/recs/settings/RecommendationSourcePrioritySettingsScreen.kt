@@ -180,7 +180,9 @@ class RecommendationSourcePrioritySettingsScreen(
                     add("latest_exploration")
                     add("exploration")
                     add("exposure_window")
+                    add("rest_skipped")
                     add("exposure_clear")
+                    add("hidden_manga")
                     add("source_header")
                     add("source_status_note")
                     add("source_auto_arrange")
@@ -292,6 +294,23 @@ class RecommendationSourcePrioritySettingsScreen(
                             onValueChange = screenModel::setExposureWindowDays,
                         )
                     }
+                    item(key = "rest_skipped") {
+                        SwitchPreferenceWidget(
+                            title = stringResource(KMR.strings.rec_rest_skipped),
+                            subtitle = if (state.exposureWindowEnabled) {
+                                pluralStringResource(
+                                    KMR.plurals.rec_rest_skipped_summary,
+                                    state.exposureWindowDays,
+                                    exh.recs.RecommendationExposurePolicy.REST_EXPOSURE_COUNT,
+                                    state.exposureWindowDays,
+                                )
+                            } else {
+                                stringResource(KMR.strings.rec_rest_skipped_needs_lower)
+                            },
+                            checked = state.restSkippedManga && state.exposureWindowEnabled,
+                            onCheckedChanged = { if (state.exposureWindowEnabled) screenModel.setRestSkippedManga(it) },
+                        )
+                    }
                     // User-facing clear action for the
                     // local repeat/exposure history, gated behind an explicit confirmation. The dialog
                     // states plainly that only ordering history is removed -- ratings, library, and
@@ -302,6 +321,13 @@ class RecommendationSourcePrioritySettingsScreen(
                             title = stringResource(KMR.strings.rec_exposure_clear),
                             subtitle = stringResource(KMR.strings.rec_exposure_clear_summary),
                             onPreferenceClick = { navigator.push(RepeatHistoryScreen()) },
+                        )
+                    }
+                    item(key = "hidden_manga") {
+                        TextPreferenceWidget(
+                            title = stringResource(KMR.strings.rec_hidden_manga),
+                            subtitle = stringResource(KMR.strings.rec_hidden_manga_summary),
+                            onPreferenceClick = { navigator.push(HiddenMangaScreen()) },
                         )
                     }
                     item(key = "source_header") {

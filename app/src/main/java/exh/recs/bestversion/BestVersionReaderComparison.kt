@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -50,7 +49,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -72,11 +70,14 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
+import coil3.size.Dimension
+import coil3.size.Precision
 import eu.kanade.domain.manga.model.readingMode
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.model.Page
@@ -126,7 +127,8 @@ internal fun BestVersionReaderComparison(
     var showingPartner by rememberSaveable(primary.selector) { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     val partner = alternatives.firstOrNull { it.selector == partnerKey } ?: alternatives.firstOrNull()
-    val positions = remember(primary.selector) { mutableStateMapOf<String, Int>() }
+    // Each version keeps its page, zoom and sideways position while the reader switches between them.
+    val strips = remember(primary.selector) { mutableMapOf<String, BestVersionStripState>() }
     val context = LocalContext.current
     val allowSplit = remember(context) { !DeviceUtil.isLowRamDevice(context.applicationContext) }
     Dialog(
@@ -194,8 +196,7 @@ internal fun BestVersionReaderComparison(
                                     target = target,
                                     label = sourceLabel(target.manga.source),
                                     compact = compact,
-                                    savedPage = positions[target.selector] ?: 0,
-                                    onPageChange = { positions[target.selector] = it },
+                                    strip = strips.getOrPut(target.selector) { BestVersionStripState() },
                                     onFullPreview = { index -> onFullPreview(target, index) },
                                     onRead = { page -> onRead(target, page) },
                                     onMigrate = onMigrate?.takeIf { target.key != originKey }?.let { migrate ->
@@ -377,8 +378,7 @@ private fun BestVersionTrialPane(
     target: BestVersionTrialTarget,
     label: String,
     compact: Boolean,
-    savedPage: Int,
-    onPageChange: (Int) -> Unit,
+    strip: BestVersionStripState,
     onFullPreview: (Int) -> Unit,
     onRead: (Int) -> Unit,
     onMigrate: (() -> Unit)?,
@@ -403,6 +403,7 @@ private fun BestVersionTrialPane(
         }
         BestVersionReaderPreviewPolicy.resolve(mode, preferences.webtoonSidePadding.get())
     }
+    val savedPage = if (display.webtoonStyle) strip.page else strip.pagedPosition
     val loaded by produceState<Result<ReaderChapter>?>(null, target.selector, attempt) {
         value = null
         var ownedChapter: ReaderChapter? = null
@@ -450,9 +451,7 @@ private fun BestVersionTrialPane(
             Text(label, style = MaterialTheme.typography.titleMedium)
             Text(target.chapterLabel, style = MaterialTheme.typography.bodySmall)
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-            val sidePadding = if (compact) 0.dp else display.sidePaddingDp(maxWidth.value).dp
-            val frame = Modifier.fillMaxSize().padding(horizontal = sidePadding)
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             when {
                 loaded == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 pages.isEmpty() || loader == null -> TextButton(
@@ -460,35 +459,40 @@ private fun BestVersionTrialPane(
                     modifier = Modifier.align(Alignment.Center),
                 ) { Text(stringResource(R.string.kmk_compare_retry_chapter)) }
                 display.webtoonStyle -> {
-                    val state = rememberLazyListState(initialFirstVisibleItemIndex = savedPage.coerceIn(pages.indices))
-                    LaunchedEffect(state.firstVisibleItemIndex) { onPageChange(state.firstVisibleItemIndex) }
+                    LaunchedEffect(compact, display) {
+                        strip.sidePadding = if (compact) 0f else display.sidePaddingPercent / 100f
+                    }
                     LaunchedEffect(destination) {
-                        if (destination in pages.indices) state.scrollToItem(destination)
+                        if (destination in pages.indices) strip.jumpTo(destination)
                         destination = -1
                     }
-                    LazyColumn(frame, state) {
-                        itemsIndexed(pages) { index, page ->
-                            BestVersionTrialPage(loader, index, page, Modifier.fillMaxWidth().heightIn(min = 160.dp))
-                        }
+                    BestVersionComparisonStrip(strip, pages.size) { index, width ->
+                        BestVersionStripPage(loader, index, pages[index], strip, width)
                     }
                 }
                 else -> {
                     val pager = rememberPagerState(initialPage = savedPage.coerceIn(pages.indices), pageCount = { pages.size })
-                    LaunchedEffect(pager.currentPage) { onPageChange(pager.currentPage) }
+                    LaunchedEffect(pager.currentPage) { strip.pagedPosition = pager.currentPage }
                     LaunchedEffect(destination) {
                         if (destination in pages.indices) pager.scrollToPage(destination)
                         destination = -1
                     }
-                    HorizontalPager(pager, frame) { index ->
+                    HorizontalPager(pager, Modifier.fillMaxSize()) { index ->
                         if (compact) {
                             // Let tall pages use the phone's width. Vertical drags reveal the rest of the page.
                             BestVersionCompactPage {
-                                BestVersionTrialPage(loader, index, pages[index], Modifier.fillMaxWidth().heightIn(min = 160.dp))
+                                BestVersionTrialPage(loader, index, pages[index], strip, Modifier.fillMaxWidth().heightIn(min = 160.dp))
                             }
                         } else {
-                            BestVersionTrialPage(loader, index, pages[index], Modifier.fillMaxSize(), fitWidth = false)
+                            BestVersionTrialPage(loader, index, pages[index], strip, Modifier.fillMaxSize(), fitWidth = false)
                         }
                     }
+                }
+            }
+            // One button for the chapter, at its normal size over the pages.
+            if (strip.zoomed) {
+                FilledTonalButton(onClick = strip::fit, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
+                    Text(stringResource(R.string.kmk_compare_fit_page))
                 }
             }
         }
@@ -569,14 +573,14 @@ private fun BestVersionTrialPage(
     loader: PageLoader,
     index: Int,
     page: ReaderPage,
+    strip: BestVersionStripState,
     modifier: Modifier,
     fitWidth: Boolean = true,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
-    var zoom by remember(page) { mutableStateOf(ComparisonZoom()) }
     var size by remember(page) { mutableStateOf(IntSize.Zero) }
     val transform = rememberTransformableState { centroid, factor, pan, _ ->
-        zoom = zoom.transform(size, centroid, factor, pan)
+        strip.pagedZoom = strip.pagedZoom.within(size).transform(size, centroid, factor, pan)
     }
     val context = LocalContext.current
     val status by page.statusFlow.collectAsState()
@@ -599,13 +603,11 @@ private fun BestVersionTrialPage(
                     contentDescription = stringResource(R.string.kmk_compare_page_image, index + 1),
                     contentScale = if (fitWidth) ContentScale.FillWidth else ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth()
-                        .onSizeChanged {
-                            if (size != it) zoom = ComparisonZoom()
-                            size = it
-                        }
+                        .onSizeChanged { size = it }
                         .clipToBounds()
-                        .bestVersionPageZoom(transform) { zoom.canPan(size, it) }
+                        .bestVersionPageZoom(transform) { strip.pagedZoom.within(size).canPan(size, it) }
                         .graphicsLayer {
+                            val zoom = strip.pagedZoom.within(size)
                             scaleX = zoom.scale
                             scaleY = zoom.scale
                             translationX = zoom.offset.x
@@ -617,15 +619,54 @@ private fun BestVersionTrialPage(
                     },
                     success = { SubcomposeAsyncImageContent() },
                 )
-                if (zoom.scale > 1f) {
-                    TextButton(
-                        onClick = { zoom = ComparisonZoom() },
-                        modifier = Modifier.align(Alignment.BottomEnd),
-                    ) { Text(stringResource(R.string.kmk_compare_fit_page)) }
-                }
             }
             else -> CircularProgressIndicator()
         }
+    }
+}
+
+/** One page of the continuous strip. The spinner and Retry keep their size and stay in the pane while it is zoomed. */
+@Composable
+private fun BestVersionStripPage(loader: PageLoader, index: Int, page: ReaderPage, strip: BestVersionStripState, width: Int) {
+    var attempt by remember(page) { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val status by page.statusFlow.collectAsState()
+    LaunchedEffect(loader, page) { loader.loadPage(page) }
+    when (status) {
+        is Page.State.Error -> TextButton(onClick = { loader.retryPage(page) }) {
+            Text(stringResource(R.string.kmk_compare_retry_page, index + 1))
+        }
+        Page.State.Ready -> if (width > 0) {
+            val request = remember(page, status, attempt, width) {
+                ImageRequest.Builder(context)
+                    .data(BestVersionReaderImage(page, attempt))
+                    // Decoded for the pane, whatever the zoom was when the page came back on screen.
+                    .size(Dimension(width), Dimension.Undefined)
+                    .precision(Precision.INEXACT)
+                    .allowHardware(false)
+                    .memoryCachePolicy(CachePolicy.DISABLED)
+                    .build()
+            }
+            var shown by remember(request) { mutableStateOf<Boolean?>(null) }
+            AsyncImage(
+                model = request,
+                contentDescription = stringResource(R.string.kmk_compare_page_image, index + 1),
+                contentScale = ContentScale.FillBounds,
+                onSuccess = {
+                    val image = it.result.image
+                    strip.onPageMeasured(index, image.height.toFloat() / image.width, width)
+                    shown = true
+                },
+                onError = { shown = false },
+                modifier = Modifier.stripImage(strip, index),
+            )
+            when (shown) {
+                null -> CircularProgressIndicator()
+                false -> TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.kmk_compare_retry_page, index + 1)) }
+                true -> Unit
+            }
+        }
+        else -> CircularProgressIndicator()
     }
 }
 
@@ -647,6 +688,13 @@ internal data class ComparisonZoom(val scale: Float = 1f, val offset: Offset = O
             next,
             Offset(moved.x.coerceIn(-limit.x, limit.x), moved.y.coerceIn(-limit.y, limit.y)),
         )
+    }
+
+    /** The same zoom on a page of another size, kept inside that page. */
+    fun within(size: IntSize): ComparisonZoom {
+        val limitX = size.width / 2f * (scale - 1f)
+        val limitY = size.height / 2f * (scale - 1f)
+        return copy(offset = Offset(offset.x.coerceIn(-limitX, limitX), offset.y.coerceIn(-limitY, limitY)))
     }
 
     fun canPan(size: IntSize, delta: Offset): Boolean {

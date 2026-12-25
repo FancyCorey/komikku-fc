@@ -76,6 +76,58 @@ class RecommendationCandidateMemoryRankerTest {
     private val emptyTasteByKey = emptyMap<exh.recs.MangaTasteKey, MangaTaste>()
     private val defaultVisibility = RatedMangaVisibility.HIDE_DISLIKED_ONLY
 
+    // KMK: manga the reader keeps passing rest instead of only moving down
+    private fun mergeSkipped(
+        skipped: Set<Long>,
+        exposures: Int = 4,
+        rest: Boolean = true,
+        focus: exh.recs.RecommendationFocusPolicy.Discovery? = null,
+        rated: Set<Long> = emptySet(),
+        tracked: exh.recs.RecommendationDisplayReranker.TrackedState = exh.recs.RecommendationDisplayReranker.TrackedState.Known(emptySet()),
+        lastExposedAt: Long = 900L,
+    ): List<Long> {
+        fun key(id: Long) = exh.recs.RecommendationDisplayReranker.ExposureKey(1L, "/m/$id")
+        return RecommendationCandidateMemoryRanker.merge(
+            remembered = emptyList(),
+            newResults = (1L..12L).map { rec(manga(it, genres = listOf("Action"))) },
+            profile = TasteProfile.EMPTY.copy(learnedTagWeights = mapOf("action" to 1.0)),
+            aliasMap = emptyAliasMap,
+            tasteByKey = emptyTasteByKey,
+            visibility = defaultVisibility,
+            seenKeys = emptySet(),
+            knownIds = emptySet(),
+            limit = 12,
+            exposureByKey = skipped.associate { key(it) to exh.recs.RecommendationDisplayReranker.ExposureSummary(lastExposedAt, exposures, null) },
+            interactions = exh.recs.RecommendationDisplayReranker.InteractionSignals(
+                library = emptySet(),
+                rated = rated.mapTo(mutableSetOf(), ::key),
+                tracked = tracked,
+            ),
+            exposureNow = 1_000L,
+            exposureWindowDays = 7,
+            restSkipped = rest,
+            focus = focus,
+        ).map { it.manga.id }
+    }
+
+    @Test
+    fun `a manga passed four times rests while the others keep their order`() {
+        assertEquals((1L..12L) - setOf(2L, 5L), mergeSkipped(setOf(2L, 5L)))
+        assertEquals((1L..12L).toSet(), mergeSkipped(setOf(2L), exposures = 3).toSet(), "three times only moves it down")
+        assertEquals((1L..12L).toSet(), mergeSkipped(setOf(2L), rest = false).toSet(), "the reader can turn it off")
+        assertEquals((1L..12L).toSet(), mergeSkipped(setOf(2L), rated = setOf(2L)).toSet(), "a rated manga was not passed")
+        val eightDays = 8 * 24 * 60 * 60 * 1000L
+        assertEquals((1L..12L).toSet(), mergeSkipped(setOf(2L), lastExposedAt = 1_000L - eightDays).toSet(), "it returns after the window")
+    }
+
+    @Test
+    fun `resting never leaves a row shorter than eight and needs a known tracker state`() {
+        assertEquals(8, mergeSkipped((1L..12L).toSet()).size)
+        assertTrue(mergeSkipped((1L..6L).toSet()).containsAll((7L..12L).toList()))
+        val unknown = exh.recs.RecommendationDisplayReranker.TrackedState.Unknown
+        assertEquals((1L..12L).toSet(), mergeSkipped(setOf(2L), tracked = unknown).toSet())
+    }
+
     @Test
     fun `fresh and remembered exploration share final slots and report the actual placed score`() {
         val known = manga(110L, genres = listOf("Swordplay", "Action", "Horror", "Tragedy"))

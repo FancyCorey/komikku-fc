@@ -963,6 +963,10 @@ internal fun SelectChapterContent(
                     val entry = state.candidateChapters[MangaIdentityKey(manga.source, manga.url)]
                     entry !is CandidateChapterState.Available || entry.matchDisclosure is ChapterMatchDisclosure.Nearest
                 }
+                .thenBy { manga ->
+                    state.candidateChapters[MangaIdentityKey(manga.source, manga.url)] ==
+                        CandidateChapterState.ChapterError(BestVersionErrorReason.SourceUnavailable)
+                }
                 .thenBy { sourcePriority[it.source] ?: Int.MAX_VALUE },
         )
     }
@@ -1074,6 +1078,11 @@ internal fun SelectChapterContent(
                         }
                         CandidateChapterState.Unavailable -> Text(
                             stringResource(KMR.strings.best_version_chapter_unavailable),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        // Asking again cannot help without the extension, so there is no Retry here.
+                        CandidateChapterState.ChapterError(BestVersionErrorReason.SourceUnavailable) -> Text(
+                            stringResource(KMR.strings.linked_version_list_missing),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         is CandidateChapterState.ChapterError -> {

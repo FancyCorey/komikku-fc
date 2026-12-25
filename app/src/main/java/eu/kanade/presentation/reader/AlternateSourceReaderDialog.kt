@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAheadChecker
+import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAvailability
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderCandidateRow
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderGenericLabelKind
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderLoadState
@@ -73,6 +74,8 @@ fun AlternateSourceReaderDialog(
     onRetry: () -> Unit,
     // KMK: opens the settings that control when and how this offer appears
     onOpenSettings: (() -> Unit)? = null,
+    // KMK: where the extensions of saved sources can be installed again
+    onOpenExtensions: (() -> Unit)? = null,
 ) {
     when (presentation) {
         AlternateSourceReaderPresentation.Hidden -> Unit
@@ -109,6 +112,8 @@ fun AlternateSourceReaderDialog(
             compareAction = onCompareVersions.takeIf { presentation.content is AlternateSourceReaderLoadState.Content },
             retryAction = onRetry,
             settingsAction = onOpenSettings,
+            missingSources = presentation.missingSources,
+            extensionsAction = onOpenExtensions,
         )
         is AlternateSourceReaderPresentation.ChoosingChapter -> SelectionDialog(
             title = stringResource(KMR.strings.alternate_source_reader_choose_chapter_title),
@@ -204,6 +209,8 @@ private fun SelectionDialog(
     bringSelectedIntoView: Boolean = false,
     dismissLabel: String? = null,
     settingsAction: (() -> Unit)? = null,
+    missingSources: List<String> = emptyList(),
+    extensionsAction: (() -> Unit)? = null,
 ) {
     val selectedListState = rememberLazyListState()
     LaunchedEffect(bringSelectedIntoView, content) {
@@ -313,8 +320,9 @@ private fun SelectionDialog(
                                 Text(stringResource(KMR.strings.alternate_source_reader_loading))
                             }
                         }
-                        AlternateSourceReaderLoadState.Empty -> item {
-                            Text(stringResource(KMR.strings.alternate_source_reader_empty))
+                        // With saved sources that only need their extension, "none found" would be wrong. The note below says so.
+                        AlternateSourceReaderLoadState.Empty -> if (missingSources.isEmpty()) {
+                            item { Text(stringResource(KMR.strings.alternate_source_reader_empty)) }
                         }
                         is AlternateSourceReaderLoadState.Failed -> item {
                             Column {
@@ -339,6 +347,11 @@ private fun SelectionDialog(
                             }
                         }
                     }
+                    if (missingSources.isNotEmpty() && content != AlternateSourceReaderLoadState.Loading) {
+                        item(key = "missing-sources") {
+                            MissingSources(missingSources, onlyChoice = content == AlternateSourceReaderLoadState.Empty, extensionsAction)
+                        }
+                    }
                     if (!showSearchMenu) {
                         extraAction?.let { search ->
                             item {
@@ -359,6 +372,33 @@ private fun SelectionDialog(
             }
         },
     )
+}
+
+/** Saved sources without their extension: named once each, not offered as choices, with the way to get them back. */
+@Composable
+private fun MissingSources(names: List<String>, onlyChoice: Boolean, onOpenExtensions: (() -> Unit)?) {
+    val named = names.filter(String::isNotBlank)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text(
+            text = if (onlyChoice) {
+                stringResource(KMR.strings.alternate_source_reader_none_installed)
+            } else {
+                pluralStringResource(KMR.plurals.alternate_source_reader_missing_sources, names.size, names.size)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (named.isNotEmpty()) {
+            Text(
+                text = named.joinToString(", "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        onOpenExtensions?.let { open ->
+            TextButton(onClick = open) { Text(stringResource(KMR.strings.alternate_source_reader_open_extensions)) }
+        }
+    }
 }
 
 @Composable
@@ -446,6 +486,17 @@ private fun CandidateRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            when (row.availability) {
+                AlternateSourceReaderAvailability.READY -> null
+                AlternateSourceReaderAvailability.DOWNLOADED_ONLY -> KMR.strings.alternate_source_reader_downloaded_only
+                AlternateSourceReaderAvailability.NOT_RESPONDING -> KMR.strings.alternate_source_reader_not_responding
+            }?.let { note ->
+                Text(
+                    text = stringResource(note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             row.latestChapter?.let { latest ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -504,4 +555,6 @@ private val AlternateSourceReaderRecoveryReason.resource
         AlternateSourceReaderRecoveryReason.INVALID_SESSION -> KMR.strings.alternate_source_reader_error_invalid_session
         AlternateSourceReaderRecoveryReason.FAILED -> KMR.strings.alternate_source_reader_error_failed
         AlternateSourceReaderRecoveryReason.NEXT_CHAPTER_GONE -> KMR.strings.alternate_source_reader_error_next_gone
+        AlternateSourceReaderRecoveryReason.SOURCE_NOT_INSTALLED -> KMR.strings.alternate_source_reader_error_not_installed
+        AlternateSourceReaderRecoveryReason.SOURCE_NOT_RESPONDING -> KMR.strings.alternate_source_reader_error_not_responding
     }

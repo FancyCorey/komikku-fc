@@ -53,8 +53,8 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.sample
 import tachiyomi.presentation.core.components.Scroller.STICKY_HEADER_KEY_PREFIX
+import tachiyomi.presentation.core.util.throttleLatest
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -182,7 +182,8 @@ fun VerticalFastScroller(
             val isThumbVisible by remember { derivedStateOf { alpha.value > 0f } }
             LaunchedEffect(scrolled, alpha) {
                 scrolled
-                    .sample(100)
+                    // KMK: no timer while nothing changes
+                    .throttleLatest(100)
                     .collectLatest {
                         if (thumbAllowed()) {
                             alpha.snapTo(1f)
@@ -387,7 +388,8 @@ fun VerticalGridFastScroller(
             val isThumbVisible by remember { derivedStateOf { alpha.value > 0f } }
             LaunchedEffect(scrolled, alpha) {
                 scrolled
-                    .sample(100)
+                    // KMK: no timer while nothing changes
+                    .throttleLatest(100)
                     .collectLatest {
                         if (thumbAllowed()) {
                             alpha.snapTo(1f)

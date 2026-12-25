@@ -79,6 +79,8 @@ object RecommendationCandidateMemoryRanker {
         restoreCachedLanes: Boolean = false,
         onPlacement: ((PersonalRecommendation, ForYouSourcePlacement) -> Unit)? = null,
         focus: RecommendationFocusPolicy.Discovery? = null,
+        // Leave out manga the reader keeps passing. Focus is a direct request, so it shows every match.
+        restSkipped: Boolean = false,
     ): List<PersonalRecommendation> {
         // Build deduped candidate set: local id → (manga, source, lane)
         val candidateById = mutableMapOf<Long, Triple<Manga, Long, RecommendationDiscoveryLane>>()
@@ -149,6 +151,12 @@ object RecommendationCandidateMemoryRanker {
         // -- it never mutates PersonalRecommendation.score and never drops a candidate -- so applying
         // it before the cap is safe even when exposureByKey is empty (identity permutation), and it
         // is the only placement that can promote a less-exposed candidate into a visible slot.
+        val keyOf = { rec: PersonalRecommendation ->
+            exh.recs.RecommendationDisplayReranker.ExposureKey(
+                sourceIdByMangaId[rec.manga.id] ?: rec.manga.source,
+                rec.manga.url,
+            )
+        }
         val reranked = if (exposureByKey.isEmpty()) {
             ordered
         } else {
@@ -158,15 +166,23 @@ object RecommendationCandidateMemoryRanker {
                 interactions = interactions,
                 now = exposureNow,
                 windowDays = exposureWindowDays,
-                keyOf = { rec ->
-                    exh.recs.RecommendationDisplayReranker.ExposureKey(
-                        sourceIdByMangaId[rec.manga.id] ?: rec.manga.source,
-                        rec.manga.url,
-                    )
-                },
+                keyOf = keyOf,
             )
         }
-        val placed = RecommendationLatestBudgetPolicy.enforcePersonalizedMajority(reranked, limit, latestSlots, explorationSlots)
+        val awake = if (!restSkipped || focus != null) {
+            reranked
+        } else {
+            exh.recs.RecommendationDisplayReranker.withoutResting(
+                candidates = reranked,
+                exposureByKey = exposureByKey,
+                interactions = interactions,
+                now = exposureNow,
+                windowDays = exposureWindowDays,
+                keepAtLeast = minOf(limit, exh.recs.RecommendationExposurePolicy.MIN_ROW_AFTER_REST),
+                keyOf = keyOf,
+            )
+        }
+        val placed = RecommendationLatestBudgetPolicy.enforcePersonalizedMajority(awake, limit, latestSlots, explorationSlots)
         if (onPlacement != null && scoreByMangaId != null) {
             val scorePositions = ordered.withIndex().associate { (index, rec) -> rec.manga.id to index + 1 }
             val exposurePositions = reranked.withIndex().associate { (index, rec) -> rec.manga.id to index + 1 }

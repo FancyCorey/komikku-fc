@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -50,15 +51,17 @@ import tachiyomi.presentation.core.screens.EmptyScreenAction
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-/** Current negative choices by source identity, including authorized copies of the same manga. */
+/** Current negative choices and hidden manga by source identity, including authorized copies of the same manga. */
 internal fun observeForYouCandidateExclusions(
     repository: TasteRepository,
     visibility: Flow<RatedMangaVisibility>,
+    hidden: Flow<Set<MangaTasteKey>> = flowOf(emptySet()),
 ): Flow<Set<MangaTasteKey>> = combine(
     repository.getAllMangaTastesAsFlow(),
     repository.getAllCrossSourceMangaLinksAsFlow(),
     repository.getAllCrossSourceIdentityDecisionsAsFlow(),
     visibility,
+    hidden,
     ::forYouCandidateExclusions,
 ).distinctUntilChanged().flowOn(Dispatchers.Default)
 
@@ -67,13 +70,13 @@ private fun forYouCandidateExclusions(
     links: List<CrossSourceMangaLink>,
     decisions: List<CrossSourceIdentityDecision>,
     visibility: RatedMangaVisibility,
+    hidden: Set<MangaTasteKey>,
 ): Set<MangaTasteKey> {
     val negatives = tastes.asSequence()
         .filter { it.rating == MangaRating.DISLIKE.value || it.rating == MangaRating.NOT_INTERESTED.value }
-        .map { MangaTasteKey(it.source, it.url) }
-        .toSet()
+        .mapTo(HashSet(hidden)) { MangaTasteKey(it.source, it.url) }
     val direct = if (visibility == RatedMangaVisibility.HIDE_ALL_RATED) {
-        tastes.mapTo(HashSet()) { MangaTasteKey(it.source, it.url) }
+        tastes.mapTo(HashSet(hidden)) { MangaTasteKey(it.source, it.url) }
     } else {
         negatives
     }
@@ -139,6 +142,7 @@ internal fun forYouExclusionReader(
     observeForYouCandidateExclusions(
         Injekt.get(),
         sourcePreferences.recommendationRatedMangaVisibility().changes(),
+        ForYouHiddenManga(sourcePreferences.forYouHiddenManga()).changes(),
     )
 }
 

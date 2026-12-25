@@ -634,6 +634,30 @@
     </plurals>
     <!-- KMK v0.9.0 -->
     <!-- KMK v0.9.0 -->
+    <plurals name="rec_hidden_from_for_you">
+        <item quantity="one">Hidden from For You. Your ratings didn’t change.</item>
+        <item quantity="other">%d manga hidden from For You. Your ratings didn’t change.</item>
+    </plurals>
+    <plurals name="rec_hidden_manga_unhidden">
+        <item quantity="one">%d manga can appear in For You again</item>
+        <item quantity="other">%d manga can appear in For You again</item>
+    </plurals>
+    <plurals name="rec_rest_skipped_summary">
+        <item quantity="one">After For You has shown a manga %1$d times and you haven’t opened, saved, rated or tracked it, leave it out for %2$d day. Rows with only a few manga still show it.</item>
+        <item quantity="other">After For You has shown a manga %1$d times and you haven’t opened, saved, rated or tracked it, leave it out for %2$d days. Rows with only a few manga still show it.</item>
+    </plurals>
+    <plurals name="for_you_resting_sources">
+        <item quantity="one">%d source is resting</item>
+        <item quantity="other">%d sources are resting</item>
+    </plurals>
+    <plurals name="for_you_resting_sources_only">
+        <item quantity="one">Nothing to show yet. %d source is resting.</item>
+        <item quantity="other">Nothing to show yet. %d sources are resting.</item>
+    </plurals>
+    <plurals name="for_you_resting_sources_site_check">
+        <item quantity="one">%d may need you to open its website first. Tap Retry to see how.</item>
+        <item quantity="other">%d may need you to open their websites first. Tap Retry to see how.</item>
+    </plurals>
     <plurals name="rec_repeat_history_shown">
         <item quantity="one">Shown once · %2$s</item>
         <item quantity="other">Shown %1$d times · %2$s</item>
@@ -684,5 +708,9 @@
     <plurals name="source_evaluation_temporarily_unavailable">
         <item quantity="one">Skipped %1$d temporarily unavailable source.</item>
         <item quantity="other">Skipped %1$d temporarily unavailable sources.</item>
+    </plurals>
+    <plurals name="alternate_source_reader_missing_sources">
+        <item quantity="one">%1$d saved source isn’t installed</item>
+        <item quantity="other">%1$d saved sources aren’t installed</item>
     </plurals>
 </resources>

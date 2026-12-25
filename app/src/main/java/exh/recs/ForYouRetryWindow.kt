@@ -18,7 +18,7 @@ internal class ForYouRetryWindow(private val preference: Preference<Set<String>>
 
     data class Snapshot(
         val active: Map<Long, Entry> = emptyMap(),
-        val expired: Set<Long> = emptySet(),
+        val expired: Map<Long, Entry> = emptyMap(),
     )
 
     private fun decode(value: String): Entry? {
@@ -35,13 +35,14 @@ internal class ForYouRetryWindow(private val preference: Preference<Set<String>>
         if (rows.isEmpty()) return Snapshot()
         val idsByKey = ids.associateBy { key(it, installed[it]).dropLast(1) }
         val active = mutableMapOf<Long, Entry>()
-        val expired = mutableSetOf<Long>()
+        val expired = mutableMapOf<Long, Entry>()
         for (row in rows) {
             val parts = row.split('|', limit = 5)
             if (parts.size != 5) continue
             val id = idsByKey[parts.take(4).joinToString("|")] ?: continue
             val entry = decode(parts[4]) ?: continue
-            if (entry.until > now) active[id] = entry else expired.add(id)
+            // Earlier versions kept a blocked source out for good. Those entries are due for a check now.
+            if (entry.until > now && entry.until != Long.MAX_VALUE) active[id] = entry else expired[id] = entry
         }
         return Snapshot(active, expired)
     }
@@ -51,7 +52,8 @@ internal class ForYouRetryWindow(private val preference: Preference<Set<String>>
         val key = key(id, identity)
         val old = rows.firstOrNull { it.startsWith(key) }
             ?.let { decode(it.removePrefix(key)) }
-            ?.takeIf { it.until > now }
+            // A source that kept failing keeps its count, so the next wait is longer.
+            ?.takeIf { it.until > now || (!it.serverWait && it.held(ForYouAutomaticRetryPolicy.MAX_AUTOMATIC_RETRIES)) }
         val next = error?.let { classify(ForYouSourceFailurePolicy.original(it), now, old?.failures ?: 0) }
         val others = rows.filterNotTo(mutableSetOf()) { it.startsWith(key) }
         if (next != null) others.add(key + listOf(next.failures, next.until, next.automatic, next.serverWait, next.cause.name).joinToString("|"))
@@ -59,10 +61,9 @@ internal class ForYouRetryWindow(private val preference: Preference<Set<String>>
         next
     }
 
-    class Paused(val reason: ForYouSourceFailurePolicy.Cause) : Exception()
-
     companion object {
         const val HOUR = 3_600_000L
+        const val DAY = 24 * HOUR
         private val lock = Any()
 
         private fun classify(error: Throwable, now: Long, previous: Int): Entry {
@@ -77,12 +78,16 @@ internal class ForYouRetryWindow(private val preference: Preference<Set<String>>
             val temporary = !wait && cause != ForYouSourceFailurePolicy.Cause.SITE_CHECK &&
                 error !is java.io.FileNotFoundException && error !is javax.net.ssl.SSLException &&
                 (error is ForYouSourceTimeoutException || retryable)
+            val failures = (previous + 1).coerceAtMost(100)
+            // The first wait covers one load with its automatic retries. Each failed check after that waits longer.
+            val checks = failures - ForYouAutomaticRetryPolicy.MAX_AUTOMATIC_RETRIES - 1
             val until = when {
                 wait -> deadline ?: (now + HOUR)
-                temporary -> now + HOUR
-                else -> Long.MAX_VALUE
+                !temporary || checks > 1 -> now + DAY
+                checks == 1 -> now + 4 * HOUR
+                else -> now + HOUR
             }
-            return Entry((previous + 1).coerceAtMost(100), until, temporary, wait, cause)
+            return Entry(failures, until, temporary, wait, cause)
         }
     }
 }

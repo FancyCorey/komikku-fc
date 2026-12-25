@@ -32,7 +32,8 @@ internal class ForYouSourceRetryHistory(private val preference: Preference<Set<S
         val versionKey = key(sourceId, identity)
         val matching = records.filter { it.startsWith(versionKey) }
         val retries = matching.maxOfOrNull { it.substringAfterLast('|').toIntOrNull()?.coerceIn(0, MAX_RETRIES) ?: 0 } ?: 0
-        if (retries == MAX_RETRIES) return@synchronized true
+        // Only a search that works ends the rest. An older request that fails late cannot restart the count.
+        if (retries == MAX_RETRIES && !succeeded) return@synchronized true
         val next = when {
             succeeded -> 0
             failedRetry -> retries + 1

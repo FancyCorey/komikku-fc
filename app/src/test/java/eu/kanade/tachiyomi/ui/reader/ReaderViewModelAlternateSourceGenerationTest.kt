@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.DownloadProvider
 import eu.kanade.tachiyomi.data.saver.ImageSaver
+import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceRuntimeFailure
 import eu.kanade.tachiyomi.source.SourceRuntimeFailureKind
 import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
@@ -102,6 +103,7 @@ import tachiyomi.domain.manga.interactor.GetMergedMangaById
 import tachiyomi.domain.manga.interactor.GetMergedReferencesById
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.GetAlternateSourceBridge
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
@@ -1555,6 +1557,45 @@ class ReaderViewModelAlternateSourceGenerationTest {
             assertEquals("the saved match wins over the guessed URL after Retry", CANDIDATE_CHAPTER3_ID, current.viewModel.currentChapter?.id)
             assertEquals(saved, ReaderViewModelTestBindings.getAlternateSourceBridge.await(retainedBridgeKey()))
             coVerify(exactly = 0) { ReaderViewModelTestBindings.replaceAlternateSourceBridge.await(any()) }
+        } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun aSavedVersionWithoutItsExtensionIsNamedAndBecomesAChoiceOnceInstalled() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        try {
+            fixture = retainedFixture()
+            val current = requireNotNull(fixture)
+            val installed = MutableStateFlow<List<Source>>(emptyList())
+            every { current.sourceManager.sources } returns installed
+            every { current.sourceManager.get(CANDIDATE_SOURCE_ID) } returns null
+            every { current.sourceManager.getOrStub(CANDIDATE_SOURCE_ID) } returns StubSource(CANDIDATE_SOURCE_ID, "en", "Saved source")
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, page = null).getOrThrow())
+
+            current.viewModel.openAlternateSourceChooser(FIRST_CHAPTER_ID, SECOND_CHAPTER_ID)
+            val unavailable = awaitReal(5_000) {
+                current.viewModel.alternateSourcePresentation.first {
+                    (it as? AlternateSourceReaderPresentation.ChoosingSource)?.missingSources?.isNotEmpty() == true
+                }
+            } as AlternateSourceReaderPresentation.ChoosingSource
+            assertEquals(AlternateSourceReaderLoadState.Empty, unavailable.content)
+            assertEquals(listOf("Saved source"), unavailable.missingSources)
+            assertEquals(null, unavailable.selectedToken)
+
+            every { current.sourceManager.get(CANDIDATE_SOURCE_ID) } returns current.candidateSource
+            installed.value = listOf(current.candidateSource)
+            val recovered = awaitReal(5_000) {
+                current.viewModel.alternateSourcePresentation.first {
+                    (it as? AlternateSourceReaderPresentation.ChoosingSource)?.content is AlternateSourceReaderLoadState.Content
+                }
+            } as AlternateSourceReaderPresentation.ChoosingSource
+            assertEquals(1, (recovered.content as AlternateSourceReaderLoadState.Content).items.size)
+            assertTrue(recovered.missingSources.isEmpty())
+            assertEquals("the chooser never searched by itself", 0, current.searchCalls.get())
+            assertEquals(FIRST_CHAPTER_ID, current.viewModel.currentChapter?.id)
         } finally {
             closeRetainedFixture(fixture)
         }

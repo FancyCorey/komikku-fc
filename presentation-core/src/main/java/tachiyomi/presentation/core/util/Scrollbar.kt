@@ -67,7 +67,6 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.sample
 import tachiyomi.presentation.core.components.Scroller.STICKY_HEADER_KEY_PREFIX
 
 /**
@@ -216,7 +215,8 @@ private fun Modifier.drawScrollbar(
     val alpha = remember { Animatable(0f) }
     LaunchedEffect(scrolled, alpha) {
         scrolled
-            .sample(100)
+            // KMK: no timer while nothing changes
+            .throttleLatest(100)
             .collectLatest {
                 alpha.snapTo(1f)
                 delay(ScrollBarVisibilityDurationMillis)

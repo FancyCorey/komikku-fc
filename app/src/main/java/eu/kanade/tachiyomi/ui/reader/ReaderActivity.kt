@@ -153,7 +153,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -173,6 +172,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.throttleLatest
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.ByteArrayOutputStream
@@ -595,6 +595,7 @@ open class ReaderActivity : BaseActivity() {
                     onConfirmSkip = viewModel::confirmSkipAlternateSourceChapter,
                     onRetry = viewModel::retryAlternateSourcePresentation,
                     onOpenSettings = ::openAlternateSourceSettings,
+                    onOpenExtensions = ::openExtensions,
                 )
             }
 
@@ -1053,6 +1054,11 @@ open class ReaderActivity : BaseActivity() {
                 eu.kanade.tachiyomi.ui.setting.InContextSettingsActivity.Target.ALTERNATE_SOURCES,
             ),
         )
+    }
+
+    /** Opened above the reader, so Back returns to the page and the open chooser. */
+    private fun openExtensions() {
+        startActivity(Intent(this, MainActivity::class.java).setAction(Constants.SHORTCUT_EXTENSIONS))
     }
 
     // KMK: Opening is cancellable. Saving history on exit still has its own lifetime.
@@ -2192,7 +2198,8 @@ open class ReaderActivity : BaseActivity() {
         private fun setCustomBrightness(enabled: Boolean) {
             if (enabled) {
                 readerPreferences.customBrightnessValue.changes()
-                    .sample(100)
+                    // KMK: no timer while nothing changes
+                    .throttleLatest(100)
                     .onEach(::setCustomBrightnessValue)
                     .launchIn(lifecycleScope)
             } else {

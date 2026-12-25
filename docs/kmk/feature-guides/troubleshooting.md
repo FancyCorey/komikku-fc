@@ -50,7 +50,7 @@ In **Suggested sources for you**, clear a search that finds nothing before chang
 
 ## A For You source keeps failing
 
-Tap **Try again** on one row or **Retry** on the failure card for all failed sources. If a row disappears after three failed retries, update the extension in **Browse > Extensions**, then refresh For You. You can still open the source in Browse. [See what the error messages mean](recommendations.md#when-a-source-fails).
+Tap **Try again** on one row or **Retry** on the failure card for all failed sources. If it keeps failing, it moves to the resting sources card at the end of the feed. For You checks it quietly later and brings it back when it works. An extension update in **Browse > Extensions** can fix it sooner. You can still open the source in Browse. [See what the error messages mean](recommendations.md#when-a-source-fails).
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-failed-source.png" width="260" alt="Failed For You rows with Try again, Check source, Manage extension and Don't use in For You"></p>
 <p align="center"><em>v0.8.24 · Check source and Don’t use in For You on a failed row.</em></p>
@@ -80,6 +80,8 @@ To check another edition, tap **Try another source**. [Find Best Version](versio
 
 <p align="center"><img src="../visual-guide/v0.9.6/reader-offline.png" width="280" alt="Offline reader with Retry, Try another source and Back buttons"></p>
 <p align="center"><em>v0.9.6 development build · An offline chapter on a phone.</em></p>
+
+If the reader’s source list is empty and names missing extensions, tap **Open Extensions** and install one. The list fills in when you return. Saved versions stay in their group either way.
 
 If alternate-source switching cannot find the matching chapter, check the chapter list and its scanlator or release-group labels. Choose the appropriate chapter instead of assuming different sources number every chapter identically. See [Reading](reading.md) and [Compare versions](versions.md).
 

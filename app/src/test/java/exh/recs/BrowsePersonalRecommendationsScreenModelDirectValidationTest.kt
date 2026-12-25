@@ -1789,12 +1789,13 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
                 assertEquals(initial.items[healthy], hidden.items[healthy])
                 assertEquals(initial.combinedResult, hidden.combinedResult)
                 assertFalse(hidden.isLoading)
+                assertEquals(listOf(broken), hidden.restingSources, "the page still says which source is missing")
                 verifySourceAttempts(memory, failingId, 4)
 
-                model.retrySource(broken.id, hidden.resultGeneration)
                 model.userRefresh()
                 advanceUntilIdle()
                 assertFalse(broken in model.state.value.items)
+                assertEquals(listOf(broken), model.state.value.restingSources)
                 verifySourceAttempts(memory, failingId, 4)
             }
 
@@ -1806,6 +1807,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             failing = false
             val afterUpdate = refreshQueue(fixture, preferences = preferences, installedSourceIdentities = installed, memory = memory)
             assertTrue(afterUpdate.items[broken] is PersonalRecommendationResult.Success)
+            assertTrue(afterUpdate.restingSources.isEmpty())
             verifySourceAttempts(memory, failingId, 5)
         } finally {
             SourceRuntimeFailureRegistry.clear(failingId)
@@ -1957,7 +1959,7 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
     }
 
     @Test
-    fun `temporary failures pause for an hour across reloads and reopening`() = runTest {
+    fun `temporary failures rest across reloads and wait longer after each failed check`() = runTest {
         val sourceId = 81_301L
         val prefs = SourcePreferences(FakePreferenceStore())
         var now = 1_000L
@@ -1982,7 +1984,8 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
 
                 model.userRefresh()
                 advanceUntilIdle()
-                assertTrue(model.state.value.items[source] is PersonalRecommendationResult.Error)
+                assertFalse(source in model.state.value.items, "the same error row does not come back")
+                assertEquals(listOf(source), model.state.value.restingSources)
                 model.reloadAfterNestedVisit()
                 advanceUntilIdle()
                 verifySourceAttempts(memory, sourceId, 4)
@@ -1992,9 +1995,101 @@ class BrowsePersonalRecommendationsScreenModelDirectValidationTest {
             verifySourceAttempts(memory, sourceId, 4)
             now++
             refreshQueue(fixture, preferences = prefs, memory = memory, automaticRetryLimit = 3, now = { now })
-            verifySourceAttempts(memory, sourceId, 8)
+            verifySourceAttempts(memory, sourceId, 5)
+            now += 4 * ForYouRetryWindow.HOUR - 1
+            refreshQueue(fixture, preferences = prefs, memory = memory, automaticRetryLimit = 3, now = { now })
+            verifySourceAttempts(memory, sourceId, 5)
+            now++
+            refreshQueue(fixture, preferences = prefs, memory = memory, automaticRetryLimit = 3, now = { now })
+            verifySourceAttempts(memory, sourceId, 6)
         } finally {
             SourceRuntimeFailureRegistry.clear(sourceId)
+        }
+    }
+
+    /** Two working sources around one that keeps timing out, already resting and due for its next check. */
+    private suspend fun kotlinx.coroutines.test.TestScope.checkRestingSource(
+        firstId: Long,
+        works: Boolean,
+        dataSaving: String? = null,
+        verify: suspend (Source, List<BrowsePersonalRecommendationsScreenModel.State>, BrowsePersonalRecommendationsScreenModel, Int) -> Unit,
+    ) {
+        val restingId = firstId + 1
+        var now = 1_000L
+        var broken = true
+        var attempts = 0
+        val fixture = queueFixture(count = 3, firstSourceId = firstId, beforeFirstPage = { id ->
+            if (id == restingId && broken) throw java.net.SocketTimeoutException("Unavailable source")
+        })
+        val memory = mockk<GetRecommendationCandidateMemory>(relaxed = true)
+        coEvery { memory.awaitBySourceQuery(restingId, any()) } answers {
+            attempts++
+            emptyList()
+        }
+        val source = fixture.sources[1]
+        val prefs = SourcePreferences(FakePreferenceStore())
+        prefs.recommendationSourceAutoArrange().set(false)
+        prefs.recommendationSourceOrder().set(fixture.sources.joinToString(",") { it.id.toString() })
+        try {
+            refreshQueue(fixture, preferences = prefs, memory = memory, automaticRetryLimit = 3, now = { now })
+            val before = attempts
+            now += ForYouRetryWindow.HOUR
+            broken = !works
+            val seen = mutableListOf<BrowsePersonalRecommendationsScreenModel.State>()
+            refreshQueue(
+                fixture,
+                preferences = prefs,
+                memory = memory,
+                automaticRetryLimit = 3,
+                now = { now },
+                dataSaving = dataSaving,
+                duringRefresh = { model ->
+                    backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) {
+                        model.state.collect { seen += it }
+                    }
+                },
+            ) { model -> verify(source, seen, model, attempts - before) }
+        } finally {
+            SourceRuntimeFailureRegistry.clear(restingId)
+        }
+    }
+
+    @Test
+    fun `a resting source that works again joins in its own place without a loading row`() = runTest {
+        checkRestingSource(82_100L, works = true) { source, seen, model, attempts ->
+            val state = model.state.value
+            assertEquals(1, attempts)
+            assertTrue(state.items[source] is PersonalRecommendationResult.Success)
+            assertTrue(state.restingSources.isEmpty())
+            assertEquals(listOf(82_100L, 82_101L, 82_102L), state.sourceOrder.map { it.id })
+            assertTrue(seen.none { it.items[source] is PersonalRecommendationResult.Loading || it.items[source] is PersonalRecommendationResult.Error })
+            assertTrue(seen.any { !it.isLoading && source in it.restingSources }, "the page was ready before the check")
+            assertFalse(state.isLoading)
+        }
+    }
+
+    @Test
+    fun `a resting source that still fails is checked once and never shown as an error`() = runTest {
+        checkRestingSource(82_200L, works = false) { source, seen, model, attempts ->
+            assertEquals(1, attempts)
+            assertEquals(listOf(source), model.state.value.restingSources)
+            assertTrue(seen.none { source in it.items })
+            model.userRefresh()
+            advanceUntilIdle()
+            assertEquals(listOf(source), model.state.value.restingSources)
+            assertFalse(source in model.state.value.items)
+        }
+    }
+
+    @Test
+    fun `data saving leaves resting sources alone and Retry still reaches them`() = runTest {
+        checkRestingSource(82_300L, works = true, dataSaving = "on") { source, _, model, attempts ->
+            assertEquals(0, attempts)
+            assertEquals(listOf(source), model.state.value.restingSources)
+            model.retryFailedSources(setOf(source.id), model.state.value.resultGeneration)
+            advanceUntilIdle()
+            assertTrue(model.state.value.items[source] is PersonalRecommendationResult.Success)
+            assertTrue(model.state.value.restingSources.isEmpty())
         }
     }
 

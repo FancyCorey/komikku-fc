@@ -6,7 +6,7 @@ For You suggests manga from your chosen installed sources. It combines matches f
 
 Open **Browse**, then select **For You**. Use **Focus** in the toolbar to narrow the feed, the gear to open **Recommendation settings**, and the heart to open your rated lists. To refresh, pull down or choose **Refresh** from the menu.
 
-In the Fix 1 preview, open a manga and press **Back** to continue browsing the same feed. For up to ten minutes after loading, For You checks locally for titles to hide without searching sources again. Pull down at the top for fresh results. Changing your settings can also update the feed. If you lose your connection, you can still browse available recommendations. Reconnect and refresh when you want new ones. The menu also opens [Check sources against your taste](source-evaluation.md).
+In the Fix 1 preview, open a manga or your settings and press **Back** to continue browsing the same feed. For a day after loading, For You only checks on your device for titles to hide. It builds the feed again when you change a rating, tag, group or recommendation setting. Pull down at the top for fresh results. If you lose your connection, you can still browse available recommendations. Reconnect and refresh when you want new ones. The menu also opens [Check sources against your taste](source-evaluation.md).
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="Browse with Sources, For You and Extensions tabs"></p>
 <p align="center"><em>v0.9.3 development build · Tap For You from Browse.</em></p>
@@ -35,7 +35,7 @@ On the For You page, hold a card to select it, then choose **More → Why this?*
 - Topic shortcuts provide fast entry points into broad recommendation groups.
 - Each source row shows its own results, loading status, or an explanation when results are unavailable.
 - A row labelled **Shown without a taste match** contains looser matches. See [When a source's manga don't match your taste](#when-a-sources-manga-dont-match-your-taste).
-- Tap a card to open its manga page. Hold it to select it for actions such as **Rate**.
+- Tap a card to open its manga page. Press and hold a card to select it for actions such as **Rate**.
 - Name hiding can hide source labels in screenshots. It does not change which manga are recommended or hide every personal detail. See [Sharing](sharing.md).
 
 The order can change as new results arrive and previously shown manga move lower. Your filters still apply.
@@ -128,7 +128,7 @@ Looser matches still respect your blocked tags, dislikes, ratings, known-manga c
 
 ### When a source is much slower than the others
 
-If a source takes too long, For You stops that attempt. For You retries temporary failures up to three times, then waits an hour before the next automatic attempt on a feed load. Refreshing or reopening the feed does not reset the wait. A site can require a longer wait. If a source needs a browser check or an extension update, fix that first. The time limit follows how long your other sources took, and it is always between 30 seconds and 3 minutes. Until the first source finishes, the limit is 3 minutes. On a slow connection every source takes longer, so the limit grows with them instead of cutting sources off at a fixed time.
+If a source takes too long, For You stops that attempt. For You retries temporary failures up to three times, then waits an hour before the next check. If that check fails too, it waits four hours, then a day. Refreshing or reopening the feed does not reset the wait. A site can require a longer wait. If a source needs a browser check or an extension update, fix that first. The time limit follows how long your other sources took, and it is always between 30 seconds and 3 minutes. Until the first source finishes, the limit is 3 minutes. On a slow connection every source takes longer, so the limit grows with them instead of cutting sources off at a fixed time.
 
 <p align="center"><a href="../diagrams/guide-flows/recommendations/when-a-source-is-much-slower-than-the-others.svg"><img src="../diagrams/guide-flows/recommendations/when-a-source-is-much-slower-than-the-others.svg" width="408" alt="Diagram for When a source is much slower than the others"></a></p>
 
@@ -137,14 +137,16 @@ If a source takes too long, For You stops that attempt. For You retries temporar
 
 ### When a source fails
 
-For You pauses retries while offline. After three unsuccessful retries, the source waits an hour. If the site asks for more time, **Try again** is unavailable during that wait.
+For You pauses retries while offline. After three unsuccessful retries, the source rests. If the site asks for more time, **Try again** is unavailable during that wait.
+
+In the Fix 1 preview, resting sources share one card at the end of the feed instead of returning as error rows. Tap the card to see every name, or **Retry** to try them now. When the wait is over, For You checks up to four of them after the feed has loaded. A source that works again adds its row. One that still fails stays on the card. For You skips these checks while it is saving data.
 
 Choose **Try again** on one source or **Retry** on the failure card above the rows to retry the failed sources together. If a search is still running, the retry waits for it to finish. You can open cards in For You and Top Picks while you wait.
 
 <p align="center"><img src="../visual-guide/v0.9.6/for-you-source-retry.png" width="280" alt="For You failure card naming the source that couldn't load, with Retry"></p>
 <p align="center"><em>v0.9.6 development build · The failure card names the source that couldn’t load. Retry tries it again.</em></p>
 
-After three failed retries that you start yourself on the same extension version, For You hides that source and its error. A successful search before the third failure resets the count. You can still use the source in Browse. Update its extension in **Browse > Extensions**, then refresh For You to try it again.
+After three failed retries that you start yourself on the same extension version, the source moves to the resting card. A successful search resets the count. You can still use the source in Browse. An update to its extension in **Browse > Extensions** gives it a fresh start on the next refresh.
 
 A failed row explains what happened and what you can try.
 
@@ -321,6 +323,20 @@ The name of a title you loved is sent to a source as a search, like any search y
 
 <p align="center"><img src="../visual-guide/v0.8.25/for-you-feed-exploration.png" width="280" alt="More like what you loved — Choose whether to search for more manga like your favorites"></p>
 <p align="center"><em>v0.8.25 development build · Choose whether to search for more manga like your favorites.</em></p>
+
+## Hide manga without rating it
+
+In the Fix 1 preview, you can pass on a manga that isn’t bad but isn’t for you. Press and hold the manga in For You, select any others, then tap **Hide**. Tap **Undo** if you change your mind.
+
+| Choice | What it does |
+| --- | --- |
+| Hide | Leaves the manga and its confirmed copies out of For You. Your tags, library and tracking stay the same. |
+| Not interested | A rating. It hides the manga and slightly lowers similar ones. |
+| Dislike | A stronger rating. It lowers the manga’s tags. |
+
+To bring manga back, tap the heart in For You and choose **Hidden manga**. Select the ones you want and tap **Unhide**, or tap **Unhide all**. You can tap **Undo** right after. The same list is under **Settings > Recommendations > For You feed**. Hidden manga are part of your app settings, so a backup that includes settings keeps them.
+
+You can also just scroll past. After For You has shown a manga four times and you haven’t opened, saved, rated or tracked it, the manga rests until your **Keep it lower for** time ends. A row always keeps at least eight cards when it has them. Turn this off with **Rest manga you keep passing**.
 
 ## Why repeated cards can move lower
 

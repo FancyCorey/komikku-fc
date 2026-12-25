@@ -1,5 +1,12 @@
 package eu.kanade.tachiyomi.ui.reader.bridge
 
+import eu.kanade.domain.chapter.interactor.SyncChaptersWithSource
+import eu.kanade.tachiyomi.data.download.DownloadManager
+import io.mockk.Called
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -10,8 +17,10 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.model.AlternateSourceBridge
 import tachiyomi.domain.taste.model.AlternateSourceBridgeEvidenceState
 import tachiyomi.domain.taste.model.AlternateSourceBridgeMapping
@@ -208,17 +217,112 @@ class AlternateSourceReaderCandidateGatewayTest {
     }
 
     @Test
-    fun `missing extension remains a candidate with no source label`() = runTest {
+    fun `usable versions come first, failing ones stay choices and missing extensions are only named`() = runTest {
         val reads = FakeCandidateReads().apply {
-            confirmed = listOf(CONFIRMED_KEY)
-            sourceLabels = emptyMap()
+            links = listOf(link(PRIMARY_KEY, "group"), link(ALTERNATE_KEY, "group"), link(CONFIRMED_KEY, "group"), link(LEGACY_KEY, "group"))
+            confirmed = listOf(ALTERNATE_KEY, CONFIRMED_KEY, NEVER_OPENED_KEY)
+            notResponding = setOf(ALTERNATE_KEY.source)
+            missingExtensions = setOf(LEGACY_KEY.source, NEVER_OPENED_KEY.source)
+        }
+        val gateway = AlternateSourceReaderCandidateGateway(reads)
+
+        val mixed = gateway.discover(request(), includeLiveSearch = false)
+        assertEquals(listOf(CONFIRMED_KEY, ALTERNATE_KEY), mixed.candidates.map { it.manga.recordKey() })
+        assertEquals(
+            listOf(AlternateSourceReaderAvailability.READY, AlternateSourceReaderAvailability.NOT_RESPONDING),
+            mixed.candidates.map { it.availability },
+        )
+        assertEquals(setOf(LEGACY_KEY, NEVER_OPENED_KEY), mixed.missing.mapTo(mutableSetOf()) { it.record })
+        assertEquals("Five", mixed.missing.first { it.record == LEGACY_KEY }.sourceLabel)
+        assertFalse(mixed.incomplete, "a missing extension is not a failed lookup")
+
+        // The extension is back: the saved version is a choice again, still under the same saved record.
+        reads.missingExtensions = emptySet()
+        reads.notResponding = emptySet()
+        val recovered = gateway.discover(request(), includeLiveSearch = false)
+        assertEquals(setOf(ALTERNATE_KEY, CONFIRMED_KEY, LEGACY_KEY), recovered.candidates.mapTo(mutableSetOf()) { it.manga.recordKey() })
+        assertTrue(recovered.candidates.all { it.availability == AlternateSourceReaderAvailability.READY })
+        assertTrue(recovered.missing.isEmpty())
+        assertEquals(0, reads.liveReadCount)
+        assertEquals(0, reads.chapterReadCount)
+    }
+
+    @Test
+    fun `when every saved extension is missing nothing is searched until the reader asks`() = runTest {
+        val reads = FakeCandidateReads().apply {
+            context = context?.copy(following = null)
+            confirmed = listOf(ALTERNATE_KEY, CONFIRMED_KEY)
+            missingExtensions = setOf(ALTERNATE_KEY.source, CONFIRMED_KEY.source)
+            live = listOf(AlternateSourceReaderLiveCandidateRead.Candidate(manga(LIVE_KEY, 44L, "Primary")))
+        }
+        val gateway = AlternateSourceReaderCandidateGateway(reads)
+        val end = request().copy(followingPrimaryChapterId = null)
+
+        val unavailable = gateway.discover(end, includeLiveSearch = false, searchIfEmpty = true)
+        assertTrue(unavailable.candidates.isEmpty())
+        assertEquals(2, unavailable.missing.size)
+        assertFalse(unavailable.searchedInstalledSources)
+        assertEquals(0, reads.liveReadCount)
+
+        val searched = gateway.discover(end, includeLiveSearch = true)
+        assertEquals(listOf(LIVE_KEY), searched.candidates.map { it.manga.recordKey() })
+        assertEquals(1, reads.liveReadCount)
+    }
+
+    @Test
+    fun `downloaded chapters keep a version without its extension usable`() = runTest {
+        val reads = FakeCandidateReads().apply {
+            confirmed = listOf(ALTERNATE_KEY, CONFIRMED_KEY)
+            missingExtensions = setOf(ALTERNATE_KEY.source, CONFIRMED_KEY.source)
+            downloaded = setOf(CONFIRMED_KEY)
         }
 
-        val candidate = AlternateSourceReaderCandidateGateway(reads)
-            .discover(request(), includeLiveSearch = false)
-            .candidates.single()
+        val result = AlternateSourceReaderCandidateGateway(reads).discover(request(), includeLiveSearch = false)
 
-        assertEquals(null, candidate.sourceLabel)
+        val offline = result.candidates.single()
+        assertEquals(CONFIRMED_KEY, offline.manga.recordKey())
+        assertEquals(AlternateSourceReaderAvailability.DOWNLOADED_ONLY, offline.availability)
+        assertEquals(listOf(ALTERNATE_KEY), result.missing.map { it.record })
+    }
+
+    @Test
+    fun `without its extension only the downloaded chapters of a version are listed`() = runTest {
+        val saved = manga(CONFIRMED_KEY, 33L, "Confirmed")
+        val chapters = listOf("/c/1", "/c/2", "/c/3").mapIndexed { index, url ->
+            chapter(301L + index, saved.id, url).copy(name = "Chapter ${index + 1}", chapterNumber = index + 1.0)
+        }
+        val sources = mockk<SourceManager>()
+        every { sources.get(any()) } returns null
+        val downloads = mockk<DownloadManager> {
+            every { getDownloadCount(saved) } returns 1
+            every { isChapterDownloaded(any(), any(), any(), any(), any(), any(), any()) } answers { thirdArg<String>() == "/c/2" }
+        }
+        val byManga = mockk<GetChaptersByMangaId> { coEvery { await(saved.id, any()) } returns chapters }
+        val sync = mockk<SyncChaptersWithSource>()
+        val reads = DefaultAlternateSourceReaderCandidateReads(
+            getManga = mockk(),
+            getMangaByUrlAndSourceId = mockk(),
+            getChapter = mockk(),
+            getBridge = mockk(),
+            getLinks = mockk(),
+            getIdentityDecisions = mockk(),
+            identityResolver = mockk(),
+            sourcePreferences = mockk(relaxed = true),
+            networkToLocalManga = mockk(),
+            sourceManager = sources,
+            syncChaptersWithSource = sync,
+            downloadManager = downloads,
+            getChaptersByMangaId = byManga,
+            dispatcher = Dispatchers.Unconfined,
+            scope = backgroundScope,
+        )
+
+        val offline = reads.chapters(saved) as AlternateSourceReaderChapterDiscovery.Available
+        assertEquals(listOf("/c/2"), offline.chapters.map { it.url })
+        verify { sync wasNot Called }
+
+        every { downloads.getDownloadCount(saved) } returns 0
+        assertEquals(AlternateSourceReaderChapterDiscovery.SourceUnavailable, reads.chapters(saved))
     }
 
     @Test
@@ -273,6 +377,10 @@ class AlternateSourceReaderCandidateGatewayTest {
         var live: List<AlternateSourceReaderLiveCandidateRead> = emptyList()
         var sourceLabels: Map<Long, String> = mapOf(2L to "Two", 3L to "Three", 4L to "Four", 5L to "Five")
         var chapterResult: AlternateSourceReaderChapterDiscovery = AlternateSourceReaderChapterDiscovery.Empty
+        var missingExtensions: Set<Long> = emptySet()
+        var notResponding: Set<Long> = emptySet()
+        var downloaded: Set<CrossSourceRecordKey> = emptySet()
+        var chapterReadCount = 0
         var bridgeFailure: Throwable? = null
         var bridgeReadCount = 0
         var mappingReadCount = 0
@@ -317,11 +425,14 @@ class AlternateSourceReaderCandidateGatewayTest {
         override suspend fun isConfirmed(origin: CrossSourceRecordKey, candidate: CrossSourceRecordKey) =
             candidate in confirmed
         override fun sourceLabel(sourceId: Long) = sourceLabels[sourceId]
+        override fun isInstalled(sourceId: Long) = sourceId !in missingExtensions
+        override fun isNotResponding(sourceId: Long) = sourceId in notResponding
+        override suspend fun hasDownloads(manga: Manga) = manga.recordKey() in downloaded
         override suspend fun liveSearch(origin: Manga): List<AlternateSourceReaderLiveCandidateRead> {
             liveReadCount++
             return live
         }
-        override suspend fun chapters(manga: Manga) = chapterResult
+        override suspend fun chapters(manga: Manga) = chapterResult.also { chapterReadCount++ }
     }
 
     private companion object {
@@ -330,6 +441,9 @@ class AlternateSourceReaderCandidateGatewayTest {
         val CONFIRMED_KEY = CrossSourceRecordKey(3L, "/m/confirmed")
         val LIVE_KEY = CrossSourceRecordKey(4L, "/m/live")
         val LEGACY_KEY = CrossSourceRecordKey(5L, "/m/legacy")
+
+        /** Saved in the group, but never opened on this device, so it has no local manga. */
+        val NEVER_OPENED_KEY = CrossSourceRecordKey(6L, "/m/never-opened")
 
         fun request(
             originKey: CrossSourceRecordKey = PRIMARY_KEY,

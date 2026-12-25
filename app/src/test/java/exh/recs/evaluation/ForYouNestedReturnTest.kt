@@ -104,7 +104,7 @@ class ForYouNestedReturnTest {
         assertEquals(setOf(2L), (after.items[source] as Success).result.map { it.manga.id }.toSet())
         assertFalse(after.isLoading || after.checkingEligibility)
         assertEquals(initial, searches)
-        now += 540_000
+        now += 24 * 60 * 60 * 1000L
         model.openingManga()
         assertFalse(model.resumeMangaVisit())
         model.userRefresh()
@@ -683,6 +683,8 @@ class ForYouNestedReturnTest {
             }
             emptySet()
         }
+        // A repeat setting changes the page but not the saved results.
+        preferences.recommendationExposureWindowDays().set(9)
         model.reloadAfterNestedVisit()
         advanceUntilIdle()
         assertTrue(checkedMemory)
@@ -757,7 +759,7 @@ class ForYouNestedReturnTest {
         advanceUntilIdle()
         assertEquals(first, searches)
         assertFalse(model.state.value.isLoading)
-        now += 540_000
+        now += 24 * 60 * 60 * 1000L
         model.reloadAfterNestedVisit()
         advanceUntilIdle()
         assertTrue(searches > first)
@@ -808,7 +810,7 @@ class ForYouNestedReturnTest {
     }
 
     @Test
-    fun `unchanged returns hit cache while expanded visibility and unrestricted network search again`() = runTest {
+    fun `unchanged returns and a new connection keep the page while expanded visibility searches again`() = runTest {
         online = true
         constrained = true
         coEvery { tastes.awaitAll() } returns listOf(MangaTaste(1L, 71L, "/title/1", "A", MangaRating.LIKE.value, 0L, 0L))
@@ -834,10 +836,86 @@ class ForYouNestedReturnTest {
         assertTrue(searches > initial)
         assertEquals(setOf(1L, 2L), shown())
         val restricted = searches
+        val page = model.state.value
         constrained = false
         model.reloadAfterNestedVisit()
         advanceUntilIdle()
-        assertTrue(searches > restricted)
+        assertEquals(restricted, searches)
+        assertTrue(page === model.state.value)
         assertEquals(setOf(1L, 2L), shown())
+    }
+
+    // KMK: "why refresh the For You page if nothing changes?"
+    @Test
+    fun `coming back from settings without a change keeps the page with every filter on`() = runTest {
+        online = true
+        preferences.recommendationHideKnownManga().set(true)
+        preferences.recommendationMinChapterCount().set(5)
+        preferences.recommendationSourceAutoArrange().set(true)
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val page = model.state.value
+        val initial = searches
+        assertTrue(initial > 0)
+        cache.clear()
+
+        now += 6 * 60 * 60 * 1000L
+        // Auto-arrange saves a new order after loads, and reading moves the learned recent tags. Neither is a choice.
+        preferences.recommendationSourceOrder().set("71,72")
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+
+        assertEquals(initial, searches)
+        assertEquals(page.resultGeneration, model.state.value.resultGeneration)
+        assertEquals(page, model.state.value.copy(configuredSourceOrder = page.configuredSourceOrder))
+    }
+
+    @Test
+    fun `a changed rating tag or setting builds the page again`() = runTest {
+        online = true
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        suspend fun rebuilds(change: () -> Unit) {
+            val before = model.state.value.resultGeneration
+            change()
+            model.reloadAfterNestedVisit()
+            advanceUntilIdle()
+            assertTrue(model.state.value.resultGeneration > before)
+            val settled = model.state.value
+            model.reloadAfterNestedVisit()
+            advanceUntilIdle()
+            assertTrue(settled === model.state.value, "the same choices again change nothing")
+        }
+        rebuilds {
+            coEvery { tastes.awaitAll() } returns listOf(MangaTaste(2L, 71L, "/title/2", "B", MangaRating.LOVE.value, 0L, 0L))
+        }
+        rebuilds { profile = profile.copy(blockedGroups = setOf("horror")) }
+        rebuilds { preferences.recommendationMinChapterCount().set(7) }
+        rebuilds { preferences.recommendationExposureWindowEnabled().set(false) }
+    }
+
+    @Test
+    fun `coming back while the page still loads does not start it over`() = runTest {
+        online = true
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        coEvery { source.getSearchManga(any(), any(), any()) } coAnswers {
+            searches++
+            started.complete(Unit)
+            release.await()
+            MangasPage(emptyList(), false)
+        }
+        model.refresh()
+        started.await()
+        val generation = model.state.value.resultGeneration
+        assertTrue(model.state.value.isLoading)
+        val running = searches
+        model.reloadAfterNestedVisit()
+        testScheduler.runCurrent()
+        assertEquals(generation, model.state.value.resultGeneration)
+        assertEquals(running, searches)
+        release.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(generation, model.state.value.resultGeneration)
     }
 }

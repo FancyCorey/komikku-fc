@@ -9,6 +9,7 @@ import java.io.BufferedWriter
 import java.io.IOException
 import java.util.concurrent.BlockingQueue
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.days
 import com.elvishew.xlog.flattener.Flattener2 as Flattener
 
@@ -67,7 +68,9 @@ class EnhancedFilePrinter internal constructor(
                         }.isEmpty()
                     ),
             ) { "File name should not be empty." }
-            if (newFileName != lastFileName) {
+            // KMK -->
+            if (newFileName != lastFileName || !writer.reopen()) {
+                // KMK <--
                 if (writer.isOpened) {
                     writer.close()
                 }
@@ -223,10 +226,16 @@ class EnhancedFilePrinter internal constructor(
 
         override fun run() {
             try {
-                var log: LogItem
-                while (logs.take().also { log = it } != null) {
-                    doPrintln(log.timeMillis, log.level, log.tag, log.msg)
+                // KMK -->
+                while (true) {
+                    val log = if (writer.isOpened) logs.poll(IDLE_CLOSE_SECONDS, TimeUnit.SECONDS) else logs.take()
+                    if (log == null) {
+                        writer.release()
+                    } else {
+                        doPrintln(log.timeMillis, log.level, log.tag, log.msg)
+                    }
                 }
+                // KMK <--
             } catch (e: InterruptedException) {
                 e.printStackTrace()
                 synchronized(this) { started = false }
@@ -271,7 +280,8 @@ class EnhancedFilePrinter internal constructor(
          */
         fun open(file: UniFile): Boolean {
             return try {
-                bufferedWriter = file.openOutputStream().bufferedWriter()
+                // KMK: append, so reopening the day's file keeps what it already holds
+                bufferedWriter = file.openOutputStream(true).bufferedWriter()
                 lastFileName = file.name
                 this.file = file
                 true
@@ -280,6 +290,28 @@ class EnhancedFilePrinter internal constructor(
                 false
             }
         }
+
+        // KMK -->
+        /**
+         * Closes the file but remembers it, so the next log can continue in it.
+         *
+         * An open file in the storage folder ties this app to Android's storage provider process. Android clears that
+         * process when it is idle and then kills every app that still has one of its files open, so a log file left
+         * open made the app start again from nothing after a short time in the background.
+         */
+        fun release() {
+            try {
+                bufferedWriter?.close()
+            } catch (e: IOException) {
+                e.printStackTrace()
+            } finally {
+                bufferedWriter = null
+            }
+        }
+
+        /** Opens the remembered file again. False when there is none or it can no longer be opened. */
+        fun reopen(): Boolean = isOpened || file?.let(::open) == true
+        // KMK <--
 
         /**
          * Close the current log file if it is opened.
@@ -324,6 +356,9 @@ class EnhancedFilePrinter internal constructor(
          * Use worker, write logs asynchronously.
          */
         private const val USE_WORKER = true
+
+        // KMK: how long the log file stays open after the last line
+        private const val IDLE_CLOSE_SECONDS = 1L
     }
 
     init {

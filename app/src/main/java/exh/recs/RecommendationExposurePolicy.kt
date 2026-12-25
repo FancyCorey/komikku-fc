@@ -15,16 +15,16 @@ package exh.recs
  *   association for the title.
  * - **Explicit negative feedback** -- Not Interested, Dislike, a blocked tag, or a disliked source.
  *
- * Only explicit negative feedback changes *eligibility*, and that is already owned by
- * [RecommendationCandidateVisibilityPolicy]. Exposure may only ever **reorder**. The absence of
- * interaction is an *unknown outcome*, never a dislike, and this policy contains no path that turns
- * it into one.
+ * Only explicit negative feedback changes *eligibility* for good, and that is already owned by
+ * [RecommendationCandidateVisibilityPolicy]. The absence of interaction is an *unknown outcome*, never
+ * a dislike: it changes no rating, tag or score.
  *
- * ## What the penalty may and may not do
+ * ## What repetition may do
  *
  * The penalty is bounded by [MAX_PENALTY], decays to zero at the end of the configured window, and
- * is consumed only by [RecommendationDisplayReranker], which is a display-order permutation. Nothing
- * here removes, hides, blocks, or alters a candidate's base relevance score.
+ * only reorders a row. A manga shown [REST_EXPOSURE_COUNT] times without a tap can also rest: it is
+ * left out until the window since it was last shown ends, and never when that would leave a row with
+ * fewer than [MIN_ROW_AFTER_REST] cards. The reader can turn the rest off.
  */
 object RecommendationExposurePolicy {
 
@@ -49,6 +49,12 @@ object RecommendationExposurePolicy {
      * by novelty alone.
      */
     const val MAX_PENALTY = 1.0
+
+    /** Loads that showed a manga on screen before it may rest. */
+    const val REST_EXPOSURE_COUNT = 4
+
+    /** Resting never makes a row shorter than this. */
+    const val MIN_ROW_AFTER_REST = 8
 
     private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1000L
 
@@ -136,6 +142,10 @@ object RecommendationExposurePolicy {
 
         return (MAX_PENALTY * repeatShare * recency.coerceIn(0.0, 1.0)).coerceIn(0.0, MAX_PENALTY)
     }
+
+    /** Whether the reader passed this manga often enough for it to rest until the window ends. */
+    fun isResting(now: Long, lastExposedAt: Long, exposureCount: Int, windowDays: Int, isUntouched: Boolean): Boolean =
+        isUntouched && exposureCount >= REST_EXPOSURE_COUNT && isWithinWindow(now, lastExposedAt, windowDays)
 
     /** The cutoff timestamp before which exposure rows may be pruned. */
     fun pruneBefore(now: Long, windowDays: Int): Long =

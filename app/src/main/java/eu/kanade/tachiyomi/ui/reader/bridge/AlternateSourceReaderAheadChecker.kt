@@ -73,7 +73,8 @@ class AlternateSourceReaderAheadChecker internal constructor(
             }
             .distinctBy { keyOf(it) }
         // KMK: Do not claim complete coverage when discovery failed.
-        return checkVisible(finishedChapterNumber, eligible, discovery.incomplete).also {
+        // A confirmed edition without its extension could have more, so the answer stays partial.
+        return checkVisible(finishedChapterNumber, eligible, discovery.incomplete || discovery.missing.any { it.confirmed }).also {
             if (eligible.isNotEmpty()) remember(cacheKey, it)
         }
     }

@@ -112,6 +112,42 @@ class ForYouCandidateExclusionsTest {
     }
 
     @Test
+    fun `a hidden manga and its confirmed copies leave For You without a rating and come back`() = runBlocking {
+        val repository = mockk<TasteRepository> {
+            every { getAllMangaTastesAsFlow() } returns flowOf(emptyList())
+            every { getAllCrossSourceMangaLinksAsFlow() } returns flowOf(listOf(link(original), link(alternate), link(legacyOnly)))
+            every { getAllCrossSourceIdentityDecisionsAsFlow() } returns flowOf(
+                listOf(decision(CrossSourceIdentityDecisionValue.USER_CONFIRMED)),
+            )
+        }
+        val preference = exh.util.FakePreferenceStore().getStringSet("hidden", emptySet())
+        val hidden = ForYouHiddenManga(preference)
+        suspend fun excluded() = withTimeout(5_000) {
+            observeForYouCandidateExclusions(repository, flowOf(RatedMangaVisibility.SHOW_ALL_RATED), hidden.changes()).first()
+        }
+
+        assertEquals(setOf(original), hidden.hide(listOf(original), 5L))
+        assertEquals(setOf(original, alternate), excluded())
+        assertEquals(emptySet<MangaTasteKey>(), hidden.hide(listOf(original), 9L), "Undo never shows one hidden earlier")
+        assertEquals(5L, hidden.entries().single().hiddenAt)
+
+        val entries = hidden.entries()
+        hidden.show(setOf(original))
+        assertEquals(emptySet<MangaTasteKey>(), excluded())
+        hidden.restore(entries)
+        assertEquals(entries, hidden.entries())
+    }
+
+    @Test
+    fun `an address with a separator survives and a damaged row is ignored`() {
+        val preference = exh.util.FakePreferenceStore().getStringSet("hidden", setOf("broken", "x|1|/a", "1|1|"))
+        val hidden = ForYouHiddenManga(preference)
+        val key = MangaTasteKey(7L, "/manga|1?x=a|b")
+        hidden.hide(listOf(key), 3L)
+        assertEquals(listOf(key), hidden.entries().map { it.key })
+    }
+
+    @Test
     fun `exclusion reads retry twice stay hidden and recover from an explicit retry`() = runTest {
         var calls = 0
         var canRead = false

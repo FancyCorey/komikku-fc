@@ -9,6 +9,7 @@ internal enum class ForYouSettledPresentation {
 internal fun forYouSettledPresentation(
     isSettled: Boolean,
     hasResults: Boolean,
+    /** Failed rows and sources that are resting after repeated failures. */
     failedSourceCount: Int,
 ): ForYouSettledPresentation = when {
     !isSettled || hasResults -> ForYouSettledPresentation.Feed

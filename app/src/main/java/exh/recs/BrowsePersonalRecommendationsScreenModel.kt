@@ -259,7 +259,8 @@ internal class ForYouSearchSettings(preferences: SourcePreferences, constrained:
     val enrichment = preferences.recommendationEnrichmentCap().get()
     val exposureEnabled = preferences.recommendationExposureWindowEnabled().get()
     val exposureDays = RecommendationExposurePolicy.validateWindowDays(preferences.recommendationExposureWindowDays().get())
-    private val savingMode = ForYouDataSaving.resolve(preferences.recommendationDataSaving().get())
+    val restSkipped = exposureEnabled && preferences.recommendationRestSkippedManga().get()
+    val savingMode = ForYouDataSaving.resolve(preferences.recommendationDataSaving().get())
     val saving = ForYouDataSavingPolicy.isActive(savingMode, constrained)
 }
 
@@ -267,7 +268,12 @@ private suspend fun searchSettings(): ForYouSearchSettings =
     checkNotNull(currentCoroutineContext()[ForYouSearchSettings])
 
 // Include identities as well as aggregate weights. Two ratings can trade places without changing any tag.
-internal fun ForYouSearchSettings.forYouCacheInputs(tastes: List<MangaTaste>, visibility: RatedMangaVisibility): String {
+// Without the connection, only the reader's own data-saving choice counts.
+internal fun ForYouSearchSettings.forYouCacheInputs(
+    tastes: List<MangaTaste>,
+    visibility: RatedMangaVisibility,
+    includeConnection: Boolean = true,
+): String {
     val digest = MessageDigest.getInstance("SHA-256")
     fun add(value: Any) {
         digest.update(value.toString().toByteArray())
@@ -281,7 +287,7 @@ internal fun ForYouSearchSettings.forYouCacheInputs(tastes: List<MangaTaste>, vi
     add(exploration)
     add(looser)
     add(enrichment)
-    add(saving)
+    add(if (includeConnection) saving else savingMode)
     tastes.sortedWith(compareBy<MangaTaste> { it.source }.thenBy { it.url }).forEach {
         add(it.source)
         add(it.url)
@@ -522,21 +528,25 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     }
 
     private var searchJob: Job? = null
-    // Only an unchanged, completed feed may survive a short visit to another screen.
-    private data class FeedSnapshot(
-        val fingerprint: String,
-        val query: String,
+    /**
+     * The reader's own choices behind the feed: ratings, tags, groups kept apart, settings and installed sources. Coming back
+     * from another screen builds the page again only when one of these changed. Reading, the connection, the automatic source
+     * order and a source that failed are left out on purpose; none of them is a reason to replace what is on the page.
+     */
+    private data class FeedInputs(
+        val choices: String,
+        val focus: RecommendationFocusPolicy.FocusCriteria,
         val sources: List<Long>,
-        val boosted: Set<Long>,
-        val liked: Set<Long>,
+        val sourceTastes: Set<String>,
         val installed: Map<Long, SourceAutoRecheckPolicy.InstalledSourceIdentity>?,
         val separations: ForYouVersionSeparations,
-        val exposureEnabled: Boolean,
-        val exposureDays: Int,
-        val capturedAt: Long,
+        val display: List<Any>,
     )
 
+    private data class FeedSnapshot(val inputs: FeedInputs, val capturedAt: Long)
+
     @Volatile private var recentFeed: FeedSnapshot? = null
+    private var inputsCheck: Job? = null
     private var loadJob: Job? = null
     private val loadLaunchLock = Any()
     private var disposed = false
@@ -629,6 +639,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     private val mutableShowBroaderResults = MutableStateFlow(false)
     internal val showBroaderResults = mutableShowBroaderResults.asStateFlow()
 
+    private val hiddenManga by lazy { ForYouHiddenManga(sourcePreferences.forYouHiddenManga()) }
     private val sourceRetryHistory by lazy { ForYouSourceRetryHistory(sourcePreferences.forYouSourceRetryHistory()) }
 
     /** Outcome returned by [searchSource] — carries result, status, and strategy for the caller. */
@@ -777,35 +788,44 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             if (disposed) return true
             val current = mutableState.value
             val running = current.isLoading && current.resultGeneration > 0
-            val recent = recentFeed?.let { clock() - it.capturedAt in 0L until 600_000L } == true
+            val recent = currentFeedInputs() != null
             if (!running && !recent && !current.isOffline) return false
-            returnCheck?.cancel()
-            returnCheck = screenModelScope.launch(loadDispatcher ?: kotlin.coroutines.EmptyCoroutineContext) {
-                // Never cancel an in-flight source check just because the reader tapped Back.
-                val before = mutableState.first { !it.isLoading || it.resultGeneration != current.resultGeneration }
-                if (before.resultGeneration != current.resultGeneration || before.items.isEmpty()) return@launch
-                try {
-                    val offline = !isOnline()
-                    val eligibility = offlineEligibility(before, activeFocusCriteria.value, rescore = offline)
-                    currentCoroutineContext().ensureActive()
-                    mutableState.update { latest ->
-                        if (latest.resultGeneration != before.resultGeneration) return@update latest
-                        eligibility.filterReturn(latest, offline)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Never keep unverifiable cards after a failed local read.
-                    mutableState.update { latest ->
-                        if (latest.resultGeneration != before.resultGeneration) {
-                            latest
-                        } else {
-                            latest.forYouDisplayState(null).settled().copy(loadFailed = true)
-                        }
+            recheckShownCards(current)
+            return true
+        }
+    }
+
+    /** What the feed on the page was built from, or null once it is a day old. */
+    private fun currentFeedInputs(): FeedInputs? =
+        recentFeed?.takeIf { clock() - it.capturedAt in 0L until CACHE_TTL_MS }?.inputs
+
+    /** Takes out cards that stopped being eligible, without loading anything or moving the others. Call with [loadLaunchLock]. */
+    private fun recheckShownCards(current: State) {
+        returnCheck?.cancel()
+        returnCheck = screenModelScope.launch(loadDispatcher ?: kotlin.coroutines.EmptyCoroutineContext) {
+            // Never cancel an in-flight source check just because the reader tapped Back.
+            val before = mutableState.first { !it.isLoading || it.resultGeneration != current.resultGeneration }
+            if (before.resultGeneration != current.resultGeneration || before.items.isEmpty()) return@launch
+            try {
+                val offline = !isOnline()
+                val eligibility = offlineEligibility(before, activeFocusCriteria.value, rescore = offline)
+                currentCoroutineContext().ensureActive()
+                mutableState.update { latest ->
+                    if (latest.resultGeneration != before.resultGeneration) return@update latest
+                    eligibility.filterReturn(latest, offline)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Never keep unverifiable cards after a failed local read.
+                mutableState.update { latest ->
+                    if (latest.resultGeneration != before.resultGeneration) {
+                        latest
+                    } else {
+                        latest.forYouDisplayState(null).settled().copy(loadFailed = true)
                     }
                 }
             }
-            return true
         }
     }
 
@@ -815,11 +835,116 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
 
     // KMK -->
     /**
-     * Coming back from a manga, group or settings screen rebuilds the page from the saved results, so changed settings,
-     * ratings and hidden manga apply without searching every source again. Results older than a day are still searched.
+     * Coming back from a group, rating or settings screen. The page stays as it is while nothing it was built from changed.
+     * A changed rating, tag, group or setting builds it again from the saved results where they still match.
      */
     fun reloadAfterNestedVisit() {
-        requestLoad(forceRefresh = false, afterVisit = true)
+        synchronized(loadLaunchLock) {
+            if (disposed) return
+            val before = mutableState.value
+            val shown = currentFeedInputs()
+            if (shown == null || before.isOffline || before.loadFailed || before.profileIsEmpty || !isOnline()) {
+                requestLoad(forceRefresh = false)
+                return
+            }
+            inputsCheck?.cancel()
+            inputsCheck = screenModelScope.launch(loadDispatcher ?: kotlin.coroutines.EmptyCoroutineContext) {
+                val unchanged = try {
+                    readFeedInputs() == shown
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                synchronized(loadLaunchLock) {
+                    // A full load that started meanwhile has already read the current choices.
+                    if (!isActive || disposed || recentFeed?.inputs !== shown) return@launch
+                    if (unchanged) recheckShownCards(mutableState.value) else requestLoad(forceRefresh = false)
+                }
+            }
+        }
+    }
+
+    private suspend fun readFeedInputs(): FeedInputs {
+        val aliasMap = tachiyomi.domain.taste.interactor.buildRecommendationTagAliasMap(getTagAliases.awaitAll())
+        val disabled = effectiveDisabledSourceIds()
+        val order = RecommendationSourceOrdering.parse(sourcePreferences.recommendationSourceOrder().get())
+        val languages = sourcePreferences.recommendationSourceLanguages().get()
+        val applied = ActiveFocusStore.parse(sourcePreferences.activeForYouFocus().get())
+        return feedInputs(
+            settings = ForYouSearchSettings(sourcePreferences, constrained = false),
+            tastes = getMangaTaste.awaitAll(),
+            profile = getTasteProfile.await(),
+            aliasMap = aliasMap,
+            disabled = disabled,
+            order = order,
+            languages = languages,
+            focus = if (mutableShowBroaderResults.value) RecommendationFocusPolicy.FocusCriteria.EMPTY else applied,
+            sources = RecommendationSourceSelector.select(sourceManager.getVisibleSources(), languages, order, disabled),
+            installed = try {
+                readInstalledSourceIdentities()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            },
+            separations = loadVersionSeparations(),
+        )
+    }
+
+    private fun feedInputs(
+        settings: ForYouSearchSettings,
+        tastes: List<MangaTaste>,
+        profile: TasteProfile,
+        aliasMap: Map<String, String>,
+        disabled: Set<Long>,
+        order: List<Long>,
+        languages: Set<String>,
+        focus: RecommendationFocusPolicy.FocusCriteria,
+        sources: List<Source>,
+        installed: Map<Long, SourceAutoRecheckPolicy.InstalledSourceIdentity>?,
+        separations: ForYouVersionSeparations,
+    ): FeedInputs {
+        val notInterested = tastes.filter { it.rating == MangaRating.NOT_INTERESTED.value }
+            .mapTo(HashSet()) { SeenMangaKey(it.source, it.url) }
+        // Auto-arrange moves sources after every load. Only an order the reader made is a choice.
+        val automatic = sourcePreferences.recommendationSourceAutoArrange().get()
+        val choices = profileFingerprint(
+            settings.forYouCacheInputs(tastes, ratedVisibility(), includeConnection = false),
+            emptyList(),
+            profile,
+            aliasMap,
+            disabled,
+            if (automatic) emptyList() else order,
+            languages,
+            sourcePreferences.recommendationHideKnownManga().get(),
+            notInterested.size,
+            minChapterCount(),
+            sourcePreferences.recommendationResultBudget().get(),
+            notInterested,
+            personalized = true,
+        ).substringBefore(':')
+        val ids = sources.map { it.id }
+        return FeedInputs(
+            choices = choices,
+            focus = focus,
+            sources = if (automatic) ids.sorted() else ids,
+            sourceTastes = sourcePreferences.lovedRecommendationSourceKeys().get().mapTo(HashSet()) { "loved:$it" } +
+                sourcePreferences.likedRecommendationSourceKeys().get().map { "liked:$it" },
+            installed = installed?.filterKeys { it in ids },
+            separations = separations,
+            display = listOf(
+                settings.exposureEnabled,
+                settings.exposureDays,
+                settings.restSkipped,
+                automatic,
+                sourcePreferences.recommendationPinnedSourceIds().get(),
+                sourcePreferences.recommendationRecentReadingEnabled().get(),
+                sourcePreferences.recommendationRecentReadingInfluence().get(),
+                sourcePreferences.recommendationRecentReadingWindowDays().get(),
+                sourcePreferences.recommendationRecentReadingMinChapters().get(),
+            ),
+        )
     }
     // KMK <--
 
@@ -988,7 +1113,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         synchronized(loadLaunchLock) {
             val state = mutableState.value
             if (disposed || generation != state.resultGeneration || state.isOffline || state.loadFailed) return
-            val failed = state.failedSourceIds().intersect(sourceIds) - state.activeRetrySourceIds -
+            val failed = state.retryableSourceIds().intersect(sourceIds) - state.activeRetrySourceIds -
                 state.waitingForServer(clock())
             if (state.isLoading) {
                 val requested = failed - state.queuedRetrySourceIds
@@ -999,13 +1124,15 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 val requested = failed
                 if (requested.isEmpty()) return
                 // Sources waiting for an automatic retry join this run now; only the tapped ones count as manual.
-                val waiting = state.queuedRetrySourceIds.intersect(state.failedSourceIds())
+                val waiting = state.queuedRetrySourceIds.intersect(state.retryableSourceIds())
                 requestLoad(forceRefresh = true, retrySourceIds = requested + waiting, manualRetrySourceIds = requested)
             }
         }
     }
 
     private fun State.failedSourceIds() = retryableRecommendationSourceIds(items.mapKeys { (source, _) -> source.id })
+
+    private fun State.retryableSourceIds() = failedSourceIds() + restingSources.map { it.id }
 
     /** Keep active and semaphore-queued sources in their original run until their results are saved. */
     private fun finishSourceRun(
@@ -1016,7 +1143,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         synchronized(loadLaunchLock) {
             val state = mutableState.value
             if (disposed || generation != state.resultGeneration) return
-            val pending = state.queuedRetrySourceIds.intersect(state.failedSourceIds())
+            val pending = state.queuedRetrySourceIds.intersect(state.retryableSourceIds())
             if (pending.isNotEmpty()) {
                 persistRun(emptySet())
                 requestLoad(forceRefresh = true, retrySourceIds = pending)
@@ -1091,7 +1218,10 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             )
             exh.util.PreferenceUndoJournal.record(entry)
             mutableState.update { state ->
-                state.copy(items = state.items.mutate { map -> map.keys.filter { it.id == sourceId }.forEach(map::remove) })
+                state.copy(
+                    items = state.items.mutate { map -> map.keys.filter { it.id == sourceId }.forEach(map::remove) },
+                    resting = state.resting.mutate { map -> map.keys.filter { it.id == sourceId }.forEach(map::remove) },
+                )
             }
             onDone(true)
         }
@@ -1137,7 +1267,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     /** Serializes refresh requests so a superseded load cannot cancel a newer search job. */
     private fun requestLoad(
         forceRefresh: Boolean,
-        afterVisit: Boolean = false,
         retrySourceIds: Set<Long>? = null,
         // Failed retries of these sources count toward hiding them; automatic retries never do.
         manualRetrySourceIds: Set<Long>? = retrySourceIds,
@@ -1152,12 +1281,10 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             val showBroader = mutableShowBroaderResults.value
             val previous = mutableState.value
             val previousGeneration = previous.resultGeneration
-            val reusable = recentFeed?.takeIf {
-                afterVisit && !forceRefresh &&
-                    !previous.isLoading && !previous.isOffline && !previous.loadFailed &&
-                    previous.queuedRetrySourceIds.isEmpty() && previous.items.isNotEmpty()
+            if (retrySourceIds == null) {
+                recentFeed = null
+                inputsCheck?.cancel()
             }
-            if (retrySourceIds == null) recentFeed = null
             naturalObservation.supersession(previousGeneration, previousGeneration + 1)
             ForYouRefreshTelemetry.superseded(previousGeneration)
             loadJob?.cancel()
@@ -1201,7 +1328,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                         refreshGeneration = refreshGeneration,
                         appliedFocus = appliedFocus,
                         showBroader = showBroader,
-                        reusable = reusable,
                         allowUnvalidatedConnection = allowUnvalidatedConnection,
                         interruptedLoad = previousGeneration > 0 && previous.isLoading,
                     )
@@ -1215,6 +1341,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     }
 
     private fun failLoad(refreshGeneration: Long) {
+        synchronized(loadLaunchLock) { if (activeRefreshGeneration.get() == refreshGeneration) recentFeed = null }
         mutableState.update { state ->
             if (state.resultGeneration != refreshGeneration) return@update state
             val verified = if (state.checkingEligibility) {
@@ -1483,22 +1610,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         }
     }
 
-    private suspend fun retainedCardsStillEligible(state: State): Boolean {
-        val retained = (state.items.values + listOfNotNull(state.combinedResult, state.combinedDetailResult))
-            .filterIsInstance<PersonalRecommendationResult.Success>()
-            .flatMap { it.result }
-            .map { it.manga }
-            .distinctBy { it.id }
-        if (retained.isEmpty()) return true
-        val currentById = retained.map { it.id }.chunked(500)
-            .flatMap { getMangaInteractor.await(it) }
-            .associateBy { it.id }
-        return retained.all { manga ->
-            val current = currentById[manga.id]
-            current != null && !current.favorite && current.source == manga.source && current.url == manga.url
-        }
-    }
-
     private suspend fun offlineEligibility(
         state: State,
         focus: RecommendationFocusPolicy.FocusCriteria,
@@ -1642,7 +1753,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         refreshGeneration: Long,
         appliedFocus: RecommendationFocusPolicy.FocusCriteria,
         showBroader: Boolean,
-        reusable: FeedSnapshot?,
         allowUnvalidatedConnection: Boolean,
         interruptedLoad: Boolean,
     ) {
@@ -1787,7 +1897,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val sourceCheck = installed?.let { loadAutomaticSourceCheck(it) } ?: AutomaticSourceCheck()
         currentCoroutineContext().ensureActive()
         val eligibleSources = exh.recs.evaluation.SourceAutoRecheckPolicy.withoutSkipped(
-            orderedEnabledSources.filterNot { it.id in retryHistory.hidden },
+            orderedEnabledSources.filterNot { it.id in retryHistory.hidden && it.id !in manualRetrySourceIds.orEmpty() },
             sourceCheck.skipped - retryOnly.orEmpty() - retryHistory.updated,
             Source::id,
         )
@@ -1825,6 +1935,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             .filter { it.rating == tachiyomi.domain.taste.model.MangaRating.NOT_INTERESTED.value }
             .map { SeenMangaKey(it.source, it.url) }
             .toSet()
+        val leftOutKeys = seenKeys + hiddenManga.entries().map { SeenMangaKey(it.source, it.url) }
         val seenMangaCount = seenKeys.size
         // KMK --> v0.7.43: Not Interested (internal storage still "seen") becomes a mild negative
         // signal — similar candidates are slightly deprioritized, much weaker than Dislike. Query
@@ -1872,44 +1983,40 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             personalized = focusDiscovery == null && fixtureMode == ForYouDebugFixtureMode.OFF,
         )
         val queryKey = focusDiscovery?.queryKey ?: topTags.sorted().joinToString(",")
-        // These inputs are recomputed locally before showing any retained cards. History and
-        // chapter filters need fresh per-title lookups, so use the regular checked cache for them.
-        val eligibleIds = eligibleSources.map { it.id }
-        val snapshot = FeedSnapshot(
-            fingerprint,
-            queryKey,
-            eligibleIds,
-            boostedSourceIds,
-            likedSourceIds,
-            installed?.let { identities ->
-                eligibleIds.mapNotNull { id -> identities[id]?.let { id to it } }.toMap()
-            },
-            versionSeparations,
-            settings.exposureEnabled,
-            settings.exposureDays,
-            clock(),
-        )
+        val loadedAt = clock()
+        if (retryOnly == null && fixtureMode == ForYouDebugFixtureMode.OFF) {
+            val inputs = feedInputs(
+                settings,
+                allTastes,
+                profile,
+                aliasMap,
+                effectiveDisabledIds,
+                storedOrder,
+                recommendationLanguages,
+                focus,
+                orderedEnabledSources,
+                installed,
+                versionSeparations,
+            )
+            synchronized(loadLaunchLock) {
+                if (activeRefreshGeneration.get() != refreshGeneration || disposed) return
+                recentFeed = FeedSnapshot(inputs, loadedAt)
+            }
+        }
         val useWindows = automaticRetryLimit > 0 && fixtureMode == ForYouDebugFixtureMode.OFF
+        val enabledIds = orderedEnabledSources.map { it.id }
         val retrySnapshot = if (useWindows) {
-            retryWindows.snapshot(snapshot.sources, installed.orEmpty(), snapshot.capturedAt)
+            retryWindows.snapshot(enabledIds, installed.orEmpty(), loadedAt)
         } else {
             ForYouRetryWindow.Snapshot()
         }
         val windows = retrySnapshot.active
-        val due = retrySnapshot.expired
-        if (reusable != null && !hideKnownManga && minChapterCount == 0 && due.isEmpty() &&
-            mutableState.value.failedSourceIds().all { windows[it]?.held(automaticRetryLimit) == true } &&
-            snapshot.capturedAt - reusable.capturedAt in 0L until 600_000L &&
-            reusable == snapshot.copy(capturedAt = reusable.capturedAt) &&
-            retainedCardsStillEligible(mutableState.value)
-        ) {
-            synchronized(loadLaunchLock) {
-                if (activeRefreshGeneration.get() != refreshGeneration || disposed) return
-                mutableState.update { it.settled() }
-                recentFeed = reusable
-            }
-            return
-        }
+        val due = retrySnapshot.expired.keys
+        // A source that kept failing is checked quietly after the page is ready. When that would leave most sources out,
+        // such as the day after a lost connection, they load normally.
+        val dueForCheck = retrySnapshot.expired.filterValues { it.held(automaticRetryLimit) }.keys
+        val healthy = eligibleSources.count { it.id !in dueForCheck && windows[it.id]?.held(automaticRetryLimit) != true }
+        val restUntilChecked = if (dueForCheck.size <= healthy) dueForCheck else emptySet()
         val completedSourceResults = linkedMapOf<Long, Pair<Source, List<PersonalRecommendation>>>()
         val retryCombined: Pair<PersonalRecommendationResult?, PersonalRecommendationResult?>?
         synchronized(accumulatorLock) {
@@ -2000,9 +2107,14 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
 
                 // Give one due source a recovery attempt out of the existing request allowance.
                 val paused = eligibleSources.filter { source ->
-                    val entry = windows[source.id] ?: return@filter false
-                    entry.serverWait || (entry.held(automaticRetryLimit) && source.id !in manualRetrySourceIds.orEmpty())
+                    if (windows[source.id]?.serverWait == true) return@filter true
+                    source.id !in manualRetrySourceIds.orEmpty() &&
+                        (source.id in restUntilChecked || windows[source.id]?.held(automaticRetryLimit) == true)
                 }
+                val hiddenByRetries = orderedEnabledSources.filter { it.id in retryHistory.hidden }
+                val resting = (paused + hiddenByRetries).distinctBy { it.id }.associateWith { source ->
+                    (windows[source.id] ?: retrySnapshot.expired[source.id])?.cause ?: ForYouSourceFailurePolicy.Cause.UNKNOWN
+                }.toPersistentMap()
                 val ready = eligibleSources - paused.toSet()
                 val recovery = if (retryOnly == null) ready.firstOrNull { it.id in sourceCheck.recovery } else null
                 val candidateSources = selectRecommendationCandidates(
@@ -2060,10 +2172,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 mutableState.update { state ->
                     if (state.resultGeneration != refreshGeneration) return@update state
                     val base = if (retryOnly == null) {
-                        val held = paused.associateWith { source ->
-                            state.items[source] as? PersonalRecommendationResult.Error
-                                ?: PersonalRecommendationResult.Error(ForYouRetryWindow.Paused(windows.getValue(source.id).cause))
-                        }
                         state.copy(
                             // Keep references to verified cards only while a refresh can be interrupted.
                             refreshRows = if (forceRefresh && !state.checkingEligibility) {
@@ -2073,8 +2181,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                             } else {
                                 emptyMap()
                             },
-                            items = held.toPersistentMap(),
-                            sourceOrder = paused.toPersistentList(),
+                            items = persistentMapOf(),
+                            sourceOrder = persistentListOf(),
+                            resting = resting,
                             inFlightSourceOrder = orderedEnabledSources.map { it.id },
                             combinedResult = null,
                             combinedDetailResult = null,
@@ -2103,24 +2212,91 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                         if (source.id in scheduledIds && result is PersonalRecommendationResult.Error) source.id to result else null
                     }.toMap()
                 }
+                fun searchContextFor(source: Source) = RecommendationSearchContext(
+                    fallbackQuery,
+                    topTags,
+                    restrictionsJson = Json.encodeToString(
+                        ForYouBrowseRestrictions.fromProfile(
+                            sourceId = source.id,
+                            blockedGroups = profile.blockedGroups,
+                            tastes = hiddenTastesBySource[source.id].orEmpty(),
+                            aliases = aliasMap,
+                            minimumKnownChapterCount = minChapterCount,
+                        ),
+                    ),
+                )
+
+                suspend fun kotlinx.coroutines.CoroutineScope.searchOne(source: Source, isRetry: Boolean): SourceSearchOutcome {
+                    // KMK v0.8.24: a source far slower than the others in this refresh ends as an error row instead
+                    // of holding the refresh open (on the user's tablet one failing source took 116 s while the other
+                    // 13 finished within 6 s). The limit adapts (ForYouSourceDeadlinePolicy), so a slow network is
+                    // not cut off. The search runs as a child of this worker so waiting can stop even when the
+                    // source is stuck in a call that ignores cancellation; its late result is dropped.
+                    // KMK v0.9.0: one detail-page allowance for this source's whole search; the slot is given back
+                    // while its detail pages load
+                    val enrichmentBudget = EnrichmentBudget(
+                        limit = RecommendationEnrichmentCapPolicy.forSource(
+                            settings.enrichment,
+                            isBoosted = source.id in boostedSourceIds,
+                        ),
+                        slot = slots,
+                    )
+                    val running = async {
+                        // KMK v0.8.24: one pool per source search, only when looser matches are on
+                        val looserPool = if (looserMatchesEnabled) LooserCandidatePool() else EmptyCoroutineContext
+                        withContext(enrichmentBudget + looserPool + (focusDiscovery ?: EmptyCoroutineContext)) {
+                            withLooserMatches(matchProfile, aliasMap) {
+                                searchSource(
+                                    source, queryKey, fingerprint, topTags, matchProfile, aliasMap, aliasCandidates,
+                                    tasteByKey, visibility, hideKnownManga, leftOutKeys,
+                                    forceRefresh = forceRefresh || isRetry || source.id in retryHistory.updated || source.id in due,
+                                    source.id in boostedSourceIds,
+                                    lastStrategy = if (focusDiscovery == null) strategyMap[source.id] else null,
+                                    // KMK v0.8.13
+                                    lastRunStatus = if (focusDiscovery == null) lastStatusMap[source.id] else null,
+                                    // KMK --> v0.7.26
+                                    minChapterCount = minChapterCount,
+                                    // KMK <--
+                                    // KMK v0.8.2
+                                    resultBudget = resultBudget,
+                                    latestBudgetState = latestBudgetState,
+                                    // KMK <--
+                                    refreshGeneration = refreshGeneration,
+                                    // A retry or new extension version should reach the provider.
+                                    bypassSourceFailureSuppression = isRetry ||
+                                        source.id in retryHistory.updated || source.id in due,
+                                    dataSaving = dataSaving,
+                                )
+                            }
+                        }
+                    }
+                    // Waiting is measured in check intervals, so it follows the coroutine clock (also in tests).
+                    var waitedMs = 0L
+                    var outcome: SourceSearchOutcome? = null
+                    try {
+                        while (outcome == null) {
+                            outcome = withTimeoutOrNull(ForYouSourceDeadlinePolicy.CHECK_INTERVAL_MS) { running.await() }
+                            if (outcome == null) {
+                                waitedMs += ForYouSourceDeadlinePolicy.CHECK_INTERVAL_MS
+                                val limitMs = sourceDeadline.limitMs()
+                                if (waitedMs >= limitMs) outcome = ForYouSourceDeadline.timedOut(running, source, limitMs)
+                            } else {
+                                sourceDeadline.recordFinished(waitedMs)
+                            }
+                        }
+                    } finally {
+                        // KMK v0.9.0: this worker must hold its slot again before withPermit lets it go
+                        withContext(kotlinx.coroutines.NonCancellable) { enrichmentBudget.reclaim() }
+                    }
+                    return checkNotNull(outcome)
+                }
                 val workers = candidateSources.map { source ->
                     launch {
                         slots.withPermit {
                             if (enoughRows.get()) return@withPermit
 
                             // Register this source in the UI as Loading when its search actually starts
-                            val restrictions = ForYouBrowseRestrictions.fromProfile(
-                                sourceId = source.id,
-                                blockedGroups = profile.blockedGroups,
-                                tastes = hiddenTastesBySource[source.id].orEmpty(),
-                                aliases = aliasMap,
-                                minimumKnownChapterCount = minChapterCount,
-                            )
-                            val initialContext = RecommendationSearchContext(
-                                fallbackQuery,
-                                topTags,
-                                restrictionsJson = Json.encodeToString(restrictions),
-                            )
+                            val initialContext = searchContextFor(source)
                             mutableState.update { state ->
                                 if (state.resultGeneration != refreshGeneration) return@update state
                                 state.copy(
@@ -2139,68 +2315,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                                 stopUnfinishedSources(refreshGeneration, setOf(source.id), priorErrors)
                                 return@withPermit
                             }
-                            // KMK v0.8.24: a source far slower than the others in this refresh ends as an error row instead
-                            // of holding the refresh open (on the user's tablet one failing source took 116 s while the other
-                            // 13 finished within 6 s). The limit adapts (ForYouSourceDeadlinePolicy), so a slow network is
-                            // not cut off. The search runs as a child of this worker so waiting can stop even when the
-                            // source is stuck in a call that ignores cancellation; its late result is dropped.
-                            // KMK v0.9.0: one detail-page allowance for this source's whole search; the slot is given back
-                            // while its detail pages load
-                            val enrichmentBudget = EnrichmentBudget(
-                                limit = RecommendationEnrichmentCapPolicy.forSource(
-                                    settings.enrichment,
-                                    isBoosted = source.id in boostedSourceIds,
-                                ),
-                                slot = slots,
-                            )
-                            val running = this@launch.async {
-                                // KMK v0.8.24: one pool per source search, only when looser matches are on
-                                val looserPool = if (looserMatchesEnabled) LooserCandidatePool() else EmptyCoroutineContext
-                                withContext(enrichmentBudget + looserPool + (focusDiscovery ?: EmptyCoroutineContext)) {
-                                    withLooserMatches(matchProfile, aliasMap) {
-                                        searchSource(
-                                            source, queryKey, fingerprint, topTags, matchProfile, aliasMap, aliasCandidates,
-                                            tasteByKey, visibility, hideKnownManga, seenKeys,
-                                            forceRefresh = forceRefresh || source.id in retryHistory.updated || source.id in due,
-                                            source.id in boostedSourceIds,
-                                            lastStrategy = if (focusDiscovery == null) strategyMap[source.id] else null,
-                                            // KMK v0.8.13
-                                            lastRunStatus = if (focusDiscovery == null) lastStatusMap[source.id] else null,
-                                            // KMK --> v0.7.26
-                                            minChapterCount = minChapterCount,
-                                            // KMK <--
-                                            // KMK v0.8.2
-                                            resultBudget = resultBudget,
-                                            latestBudgetState = latestBudgetState,
-                                            // KMK <--
-                                            refreshGeneration = refreshGeneration,
-                                            // A retry or new extension version should reach the provider.
-                                            bypassSourceFailureSuppression = retryOnly != null ||
-                                                source.id in retryHistory.updated || source.id in due,
-                                            dataSaving = dataSaving,
-                                        )
-                                    }
-                                }
-                            }
-                            // Waiting is measured in check intervals, so it follows the coroutine clock (also in tests).
-                            var waitedMs = 0L
-                            var outcome: SourceSearchOutcome? = null
-                            try {
-                                while (outcome == null) {
-                                    outcome = withTimeoutOrNull(ForYouSourceDeadlinePolicy.CHECK_INTERVAL_MS) { running.await() }
-                                    if (outcome == null) {
-                                        waitedMs += ForYouSourceDeadlinePolicy.CHECK_INTERVAL_MS
-                                        val limitMs = sourceDeadline.limitMs()
-                                        if (waitedMs >= limitMs) outcome = ForYouSourceDeadline.timedOut(running, source, limitMs)
-                                    } else {
-                                        sourceDeadline.recordFinished(waitedMs)
-                                    }
-                                }
-                            } finally {
-                                // KMK v0.9.0: this worker must hold its slot again before withPermit lets it go
-                                withContext(kotlinx.coroutines.NonCancellable) { enrichmentBudget.reclaim() }
-                            }
-                            outcomeChannel.send(outcome)
+                            outcomeChannel.send(searchOne(source, retryOnly != null))
                         }
                     }
                 }
@@ -2251,7 +2366,12 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                                 failedRetry = failedRetry,
                             )
                             if (hide) {
-                                mutableState.update { it.withoutSourceRows(setOf(sourceId)) }
+                                val cause = (outcome.result as? PersonalRecommendationResult.Error)?.throwable
+                                    ?.let(ForYouSourceFailurePolicy::cause) ?: ForYouSourceFailurePolicy.Cause.UNKNOWN
+                                mutableState.update { state ->
+                                    state.withoutSourceRows(setOf(sourceId))
+                                        .copy(resting = state.resting.put(outcome.source, cause))
+                                }
                             }
                             hide
                         }
@@ -2261,6 +2381,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                         }
                     }
                     if (outcome.isUseful) usefulCount++
+                    if (outcome.result is PersonalRecommendationResult.Success) endRest(refreshGeneration, outcome.source)
                     updateItem(
                         refreshGeneration,
                         outcome.source,
@@ -2350,11 +2471,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     visibleCandidates = (mutableState.value.combinedResult as? PersonalRecommendationResult.Success)
                         ?.result?.size ?: 0,
                 )
-                synchronized(loadLaunchLock) {
-                    if (activeRefreshGeneration.get() == refreshGeneration && retryOnly == null && !disposed) {
-                        recentFeed = snapshot
-                    }
-                }
                 finishSourceRun(refreshGeneration, attempts) { automaticRetryIds ->
                     if (focusDiscovery == null) {
                         sourcePreferences.recommendationSourceStrategies().set(
@@ -2378,6 +2494,75 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                             sourcePreferences.recommendationSourceFitStats().set(SourceFitStatsStore.serialize(updated.values))
                         }
                     }
+                }
+
+                // The page is settled. Try a few resting sources without showing anything; only one that works again joins.
+                if (!useWindows || dataSaving) return@launch
+                val held = retryWindows.snapshot(enabledIds, installed.orEmpty(), clock()).active
+                val settled = mutableState.value
+                if (settled.resultGeneration != refreshGeneration || settled.isLoading || settled.queuedRetrySourceIds.isNotEmpty()) {
+                    return@launch
+                }
+                val recovered = mutableMapOf<Long, RecommendationSourceRunStatus>()
+                // Separate from the page: a check that breaks or never answers cannot fail or hold up the finished load.
+                val checks = kotlinx.coroutines.SupervisorJob(coroutineContext[Job])
+                val checkScope = kotlinx.coroutines.CoroutineScope(coroutineContext + checks)
+                for (source in settled.restingSources.filter { it.id !in held }.take(MAX_QUIET_CHECKS)) {
+                    if (!isActive || !isOnline()) break
+                    val outcome = try {
+                        slots.withPermit { checkScope.searchOne(source, true) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        break
+                    }
+                    if (outcome.fromCache || !isOnline()) continue
+                    val error = (outcome.result as? PersonalRecommendationResult.Error)?.throwable
+                    val identity = installed?.get(source.id)
+                    synchronized(loadLaunchLock) {
+                        if (!isActive || disposed || activeRefreshGeneration.get() != refreshGeneration) {
+                            checks.cancel()
+                            return@launch
+                        }
+                        retryWindows.record(source.id, identity, clock(), error)
+                        if (error == null && identity != null) {
+                            sourceRetryHistory.recordResult(source.id, identity, succeeded = true, failedRetry = false)
+                        }
+                    }
+                    if (error != null) continue
+                    recovered[source.id] = outcome.status
+                    endRest(refreshGeneration, source)
+                    if (!outcome.isUseful) continue
+                    mutableState.update { state ->
+                        if (state.resultGeneration != refreshGeneration) return@update state
+                        state.copy(
+                            sourceOrder = reconcileSourceOrder(state.sourceOrder, listOf(source))
+                                .sortedBy { sourcePriority[it.id] ?: Int.MAX_VALUE }.toPersistentList(),
+                            searchContexts = state.searchContexts.mutate { it[source.id] = searchContextFor(source) },
+                        )
+                    }
+                    updateItem(
+                        refreshGeneration,
+                        source,
+                        outcome.result,
+                        outcome.status,
+                        completedSourceResults,
+                        sourcePriority,
+                        observation = outcome.observation,
+                    )
+                }
+                checks.complete()
+                if (recovered.isEmpty() || !isActive) return@launch
+                if (focusDiscovery == null) {
+                    val saved = sourcePreferences.recommendationLastSourceRunStatuses()
+                    saved.set(
+                        RecommendationSourceRunStatusStore.serialize(
+                            (RecommendationSourceRunStatusStore.parse(saved.get()) + recovered).values,
+                        ),
+                    )
+                }
+                if (minChapterCount > 0) {
+                    checkShownChapterCounts(refreshGeneration, minChapterCount, ForYouChapterCountCheck.MAX_CHECKS_PER_REFRESH)
                 }
             }
         }
@@ -2500,6 +2685,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     interactions = cacheExposure.interactions,
                     exposureNow = cacheExposure.now,
                     exposureWindowDays = cacheExposure.windowDays,
+                    restSkipped = cacheExposure.restSkipped,
                     allowNeutralLatest = latestSlots > 0,
                     allowNeutralExploration = explorationSlots > 0,
                     latestSlots = latestSlots,
@@ -3808,6 +3994,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             exposureContext.interactions,
             exposureContext.now,
             exposureContext.windowDays,
+            restSkipped = exposureContext.restSkipped,
             allowNeutralLatest = latestSlots > 0,
             allowNeutralExploration = explorationSlots > 0,
             latestSlots = latestSlots,
@@ -3954,6 +4141,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val interactions: RecommendationDisplayReranker.InteractionSignals,
         val now: Long,
         val windowDays: Int,
+        val restSkipped: Boolean = false,
     ) {
         companion object {
             val NONE = ExposureRerankContext(
@@ -4025,6 +4213,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             RecommendationDisplayReranker.InteractionSignals(libraryKeys, ratedKeys, trackedState),
             currentRefreshTimestamp,
             settings.exposureDays,
+            settings.restSkipped,
         )
     }
 
@@ -4961,6 +5150,12 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         return BulkTasteOutcome(manga.size, succeeded, manga.size - succeeded)
     }
 
+    /** Leaves these manga out of For You. No rating, no effect on tags. Returns the ones that were not hidden before, for Undo. */
+    internal fun hideSelected(manga: List<Manga>): Set<MangaTasteKey> =
+        hiddenManga.hide(manga.map { MangaTasteKey(it.source, it.url) }, clock())
+
+    internal fun showHiddenAgain(keys: Set<MangaTasteKey>) = hiddenManga.show(keys)
+
     suspend fun markSelectedNotInterested(manga: List<Manga>): BulkTasteOutcome {
         val rating = tachiyomi.domain.taste.model.MangaRating.NOT_INTERESTED
         val recordWrite = exh.util.EvaluationModeJournalRecorder.recordRatingWrites(rating, manga.size)
@@ -5164,6 +5359,13 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         if (!result.isEmpty || outcome.status.status != RecommendationSourceStatus.FilteredOut) return outcome
         val looser = ForYouLooserMatchPolicy.pick(pool.snapshot(), profile, aliasMap)
         return if (looser.isEmpty()) outcome else outcome.copy(result = PersonalRecommendationResult.Success(looser))
+    }
+
+    /** A resting source answered again. */
+    private fun endRest(refreshGeneration: Long, source: Source) {
+        mutableState.update { state ->
+            if (state.resultGeneration != refreshGeneration) state else state.copy(resting = state.resting.remove(source))
+        }
     }
 
     /**
@@ -5420,6 +5622,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         // KMK <--
         // KMK v0.8.24: results of "Check source" on failing rows, by source id
         val sourceChecks: PersistentMap<Long, ForYouSourceFailurePolicy.Check> = persistentMapOf(),
+        /** Sources that kept failing. They have no row; see [restingSources]. */
+        val resting: PersistentMap<Source, ForYouSourceFailurePolicy.Cause> = persistentMapOf(),
         val queuedRetrySourceIds: Set<Long> = emptySet(),
         val activeRetrySourceIds: Set<Long> = emptySet(),
         val waitingRetrySourceIds: Set<Long> = emptySet(),
@@ -5456,6 +5660,12 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val likedSources: Set<Long> = emptySet(),
         val checkingEligibility: Boolean = false,
     ) {
+        /** Resting sources without a row. One that is being retried by hand shows as a row instead. */
+        internal val restingSources: List<Source>
+            get() = resting.keys.filter { it !in items }.sortedBy { source ->
+                inFlightSourceOrder.orEmpty().indexOf(source.id).takeIf { it >= 0 } ?: Int.MAX_VALUE
+            }
+
         internal fun waitingForServer(now: Long): Set<Long> = serverWaitDeadlines.filterValues { it > now }.keys
 
         internal fun restoreInterruptedRows(): State {
@@ -5566,6 +5776,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
 
         private const val MAX_VISIBLE_SOURCE_ROWS = 20
         private const val MAX_SOURCE_ATTEMPTS = 40
+
+        /** Resting sources tried after one load, one at a time. */
+        private const val MAX_QUIET_CHECKS = 4
 
         /** KMK v0.8.25: how long the same loved title stays the one the exploration search asks about. */
         private const val EXPLORATION_ROTATION_MS = 10L * 60 * 1000

@@ -360,7 +360,7 @@ class SourcePreferences(
     /**
      * How many days a locally-recorded For You exposure keeps influencing display order. Supported:
      * 1-100. Default 14. Exposure history is local-only, is never included in backup/sync/export,
-     * never creates an Action History entry, and can only ever reorder -- never hide -- a candidate.
+     * and never creates an Action History entry. It reorders candidates; [recommendationRestSkippedManga] can also rest one.
      */
     fun recommendationExposureWindowDays() =
         preferenceStore.getInt("recommendation_exposure_window_days", exh.recs.RecommendationExposurePolicy.DEFAULT_WINDOW_DAYS)
@@ -368,6 +368,12 @@ class SourcePreferences(
     /** Separate repeat-title cooldown switch; the previous contract had no disabled state. */
     fun recommendationExposureWindowEnabled() =
         preferenceStore.getBoolean("recommendation_exposure_window_enabled", true)
+
+    /** Leaves out a manga For You kept showing while the reader passed it, until the exposure window ends. */
+    fun recommendationRestSkippedManga() = preferenceStore.getBoolean("recommendation_rest_skipped_manga", true)
+
+    /** Manga hidden from For You without a rating; see [exh.recs.ForYouHiddenManga]. */
+    fun forYouHiddenManga() = preferenceStore.getStringSet("for_you_hidden_manga", emptySet())
     // KMK <--
 
     // KMK --> EC-04 2026-09-01: configurable discovery-effort policy. Raw stored value is never

@@ -45,7 +45,7 @@ class BrowsePersonalRecommendationsRefreshOwnershipTest {
         val source = source()
         val retry = source.substring(source.indexOf("fun retryFailedSources(sourceIds:"))
         val lock = retry.indexOf("synchronized(loadLaunchLock)")
-        val snapshot = retry.indexOf("state.failedSourceIds().intersect(sourceIds)")
+        val snapshot = retry.indexOf("state.retryableSourceIds().intersect(sourceIds)")
         val request = retry.indexOf("requestLoad(")
 
         assertTrue(lock >= 0 && snapshot > lock && request > snapshot)

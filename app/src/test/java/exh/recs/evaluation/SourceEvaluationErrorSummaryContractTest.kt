@@ -121,8 +121,9 @@ class SourceEvaluationErrorSummaryContractTest {
         assertTrue(tab.contains("if (navigator.lastItem != HomeScreen) screenModel.nestedVisit.leftHome()"))
         assertTrue(tab.contains("screenModel.reloadAfterNestedVisit()"))
         val model = File("src/main/java/exh/recs/BrowsePersonalRecommendationsScreenModel.kt").readText()
-        val reload = model.substringAfter("fun reloadAfterNestedVisit() {").trimStart()
-        assertTrue(reload.startsWith("requestLoad(forceRefresh = false, afterVisit = true)"))
+        val reload = model.substringAfter("fun reloadAfterNestedVisit() {").substringBefore("private suspend fun readFeedInputs()")
+        assertTrue("readFeedInputs() == shown" in reload, "a return compares the reader's choices first")
+        assertTrue("if (unchanged) recheckShownCards(mutableState.value) else requestLoad(forceRefresh = false)" in reload)
     }
 
     @Test

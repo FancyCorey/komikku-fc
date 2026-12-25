@@ -140,6 +140,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -300,6 +301,8 @@ class ReaderViewModel @JvmOverloads constructor(
             sourcePreferences = sourcePreferencesForRatingPrompt,
             networkToLocalManga = Injekt.get<NetworkToLocalManga>(),
             syncChaptersWithSource = Injekt.get<SyncChaptersWithSource>(),
+            downloadManager = downloadManager,
+            getChaptersByMangaId = getChaptersByMangaId,
             dispatcher = Dispatchers.IO,
             scope = viewModelScope,
         ),
@@ -1744,6 +1747,11 @@ class ReaderViewModel @JvmOverloads constructor(
                 content = content,
                 selectedToken = selectedAlternateSourceToken,
                 searchedInstalledSources = discovery.searchedInstalledSources,
+                missingSources = AlternateSourceReaderPresentationPolicy.missingSourceNames(
+                    discovery.missing,
+                    sourcePreferencesForRatingPrompt.evaluationMode().get(),
+                    EvaluationModeFormatter::sourceLabel,
+                ),
                 currentSourceLabel = originManga?.let { origin ->
                     if (sourcePreferencesForRatingPrompt.evaluationMode().get()) {
                         EvaluationModeFormatter.sourceLabel(origin.source)
@@ -1752,12 +1760,28 @@ class ReaderViewModel @JvmOverloads constructor(
                     }
                 },
             )
+            reopenWhenInstalled(request, discovery.missing.mapTo(mutableSetOf()) { it.record.source })
             // KMK v0.8.25: at the end of a series the rows appear at once and each version's latest chapter fills in when it
             // is known. Mid-series nothing extra is asked of the sources.
             if (followingChapterId == null) {
                 val generation = alternateSourceCandidateGeneration
                 viewModelScope.launch { showLatestChapterOnRows(request, generation) }
             }
+        }
+    }
+
+    private var missingSourceJob: Job? = null
+
+    /** The open chooser picks up an extension installed meanwhile. This watches the installed list and asks no source. */
+    private fun reopenWhenInstalled(request: AlternateSourceReaderCandidateRequest, missing: Set<Long>) {
+        missingSourceJob?.cancel()
+        if (missing.isEmpty()) return
+        val generation = alternateSourceCandidateGeneration
+        missingSourceJob = viewModelScope.launch {
+            sourceManager.sources.first { sources -> sources.any { it.id in missing } }
+            val open = alternateSourcePresentation.value as? AlternateSourceReaderPresentation.ChoosingSource
+            if (open == null || open.continuation || generation != alternateSourceCandidateGeneration) return@launch
+            openAlternateSourceChooser(request.precedingPrimaryChapterId, request.followingPrimaryChapterId)
         }
     }
 
@@ -1946,9 +1970,9 @@ class ReaderViewModel @JvmOverloads constructor(
                     AlternateSourceReaderChapterDiscovery.Empty -> nextChapterGone()
                     else -> mutableAlternateSourcePresentation.value = AlternateSourceReaderPresentation.RecoverableFailure(
                         if (discovery == AlternateSourceReaderChapterDiscovery.SourceUnavailable) {
-                            AlternateSourceReaderRecoveryReason.ROUTE_UNAVAILABLE
+                            AlternateSourceReaderRecoveryReason.SOURCE_NOT_INSTALLED
                         } else {
-                            AlternateSourceReaderRecoveryReason.FAILED
+                            AlternateSourceReaderRecoveryReason.SOURCE_NOT_RESPONDING
                         },
                         canRetry = true,
                         invalidateTokens = false,
@@ -2031,10 +2055,10 @@ class ReaderViewModel @JvmOverloads constructor(
                 }
                 AlternateSourceReaderChapterDiscovery.Empty -> AlternateSourceReaderLoadState.Empty
                 AlternateSourceReaderChapterDiscovery.SourceUnavailable -> AlternateSourceReaderLoadState.Failed(
-                    AlternateSourceReaderRecoveryReason.ROUTE_UNAVAILABLE,
+                    AlternateSourceReaderRecoveryReason.SOURCE_NOT_INSTALLED,
                 )
                 AlternateSourceReaderChapterDiscovery.Failed -> AlternateSourceReaderLoadState.Failed(
-                    AlternateSourceReaderRecoveryReason.FAILED,
+                    AlternateSourceReaderRecoveryReason.SOURCE_NOT_RESPONDING,
                 )
             }
             retainedAlternateSourceSelection = recommendedToken?.let(alternateSourceChapterTokens::get)
@@ -2662,6 +2686,7 @@ class ReaderViewModel @JvmOverloads constructor(
         sourceLabel = sourceLabel,
         evaluationSourceLabel = EvaluationModeFormatter.sourceLabel(manga.source),
         evaluationModeEnabled = sourcePreferencesForRatingPrompt.evaluationMode().get(),
+        availability = availability,
     )
 
     private fun AlternateSourceChapterSelection.bridgeKey() = AlternateSourceBridgeKey(
@@ -2808,7 +2833,7 @@ class ReaderViewModel @JvmOverloads constructor(
         val visible = chooser.content as? AlternateSourceReaderLoadState.Content ?: return
         val candidates = visible.items.mapNotNull { alternateSourceMangaTokens[it.token]?.candidate }
         mutableAlternateSourcePresentation.value = chooser.copy(checkingLater = true)
-        val report = aheadChecker.checkVisible(number, candidates, visible.hasPartialFailure)
+        val report = aheadChecker.checkVisible(number, candidates, visible.hasPartialFailure || chooser.missingSources.isNotEmpty())
         if (generation != alternateSourceCandidateGeneration) return
         val current = alternateSourcePresentation.value as? AlternateSourceReaderPresentation.ChoosingSource ?: return
         val content = current.content as? AlternateSourceReaderLoadState.Content ?: return

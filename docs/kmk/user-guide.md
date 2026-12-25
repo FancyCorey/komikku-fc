@@ -44,7 +44,7 @@ What affects the results:
 - **Your filters:** language, blocked genres and tags, source choices, and exclusions apply before a manga is shown.
 - **Minimum chapters:** For You starts by checking the first eight cards in each row for unknown counts. With data saving on, it checks up to 20 titles and skips extra checks as you scroll. Titles below your minimum are removed as their counts come in.
 - **Variety:** personalized matches remain the majority when enough are available. A smaller selection from each source's recent catalogue can add variety, but must pass the same filters.
-- **Repeat display:** untouched cards you have seen repeatedly can move lower, not disappear. Library manga and rated or tracked manga are not lowered by this rule.
+- **Repeat display:** untouched cards you have seen repeatedly can move lower. In the Fix 1 preview, cards you pass four times rest for a while. Library manga and rated or tracked manga are not affected by this rule.
 
 See [Recommendation settings](feature-guides/recommendation-settings.md) to change these choices and how long repeat display is remembered.
 

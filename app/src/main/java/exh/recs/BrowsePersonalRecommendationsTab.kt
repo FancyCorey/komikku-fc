@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -40,6 +39,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.HideSource
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -156,6 +156,7 @@ import uy.kohesive.injekt.api.get
 import java.util.Locale
 import androidx.compose.ui.res.pluralStringResource as androidPluralStringResource
 import androidx.compose.ui.res.stringResource as androidStringResource
+import tachiyomi.core.common.i18n.pluralStringResource as contextPluralStringResource
 import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
 @Composable
@@ -726,6 +727,14 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 navigator.push(RatedMangaScreen(MangaRating.NOT_INTERESTED.value))
                             },
                         )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(KMR.strings.rec_hidden_manga)) },
+                            leadingIcon = { Icon(Icons.Outlined.HideSource, contentDescription = null) },
+                            onClick = {
+                                showRatedMenu = false
+                                navigator.push(exh.recs.settings.HiddenMangaScreen())
+                            },
+                        )
                     }
                 }
             },
@@ -992,6 +1001,24 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                     showBulkActionFeedback(context, BulkTasteActionType.NOT_INTERESTED, outcome)
                                 }
                             },
+                            onHideSelected = {
+                                val targets = selectedManga.values.toList()
+                                selectedManga = ForYouSelectionPolicy.clear()
+                                val hidden = screenModel.hideSelected(targets)
+                                if (hidden.isNotEmpty()) {
+                                    scope.launch {
+                                        // A second Hide replaces the first message at once.
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        val choice = snackbarHostState.showSnackbar(
+                                            message = context.contextPluralStringResource(KMR.plurals.rec_hidden_from_for_you, hidden.size, hidden.size),
+                                            actionLabel = context.contextStringResource(MR.strings.action_undo),
+                                            withDismissAction = true,
+                                            duration = SnackbarDuration.Long,
+                                        )
+                                        if (choice == SnackbarResult.ActionPerformed) screenModel.showHiddenAgain(hidden)
+                                    }
+                                }
+                            },
                             onClearRatingSelected = {
                                 ratingsToClear = selectedManga.values.toList().takeIf { it.isNotEmpty() }
                             },
@@ -1148,12 +1175,6 @@ private fun ForYouLoading(modifier: Modifier) {
     }
 }
 
-/**
- * Two screens of finished rows are kept on each side, so a scroll moves them instead of building every cover on the way.
- * Both sides are equal because they swap when the reader turns around: a smaller side would drop rows just passed.
- */
-private val ForYouFeedCacheWindow = LazyLayoutCacheWindow(aheadFraction = 2f, behindFraction = 2f)
-
 /** Tells the cards in one feed row whether that row is on screen. */
 @Composable
 private fun ForYouCardRowOnScreen(key: Any, itemsOnScreen: StateFlow<Set<Any>>, content: @Composable () -> Unit) {
@@ -1202,6 +1223,7 @@ internal fun PersonalRecommendationsContent(
     onCloseSelection: () -> Unit = {},
     onRateSelected: (MangaRating) -> Unit = {},
     onNotInterestedSelected: () -> Unit = {},
+    onHideSelected: () -> Unit = {},
     // KMK v0.8.17-fix1: Clear Rating for the current selection
     onClearRatingSelected: () -> Unit = {},
     onFindBestVersionSelected: () -> Unit = {},
@@ -1398,8 +1420,26 @@ internal fun PersonalRecommendationsContent(
             val settledPresentation = forYouSettledPresentation(
                 isSettled = rowsReady && !state.loadFailed && !state.isOffline && !state.isLoading && state.progress == state.total,
                 hasResults = hasCombinedOriginal || hasSourceResults,
-                failedSourceCount = failedSourceIds.size,
+                failedSourceCount = failedSourceIds.size + state.restingSources.size,
             )
+            val restingAtTop = settledPresentation == ForYouSettledPresentation.SourceFailures
+            val restingCard: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+                val resting = state.restingSources
+                // While the page loads, the rows above are still arriving; the summary waits for them.
+                if (!state.loadFailed && !state.isOffline && !state.isLoading && resting.isNotEmpty()) {
+                    item(key = "resting_sources", contentType = "resting") {
+                        val ids = resting.mapTo(mutableSetOf()) { it.id }
+                        val retryable = ids - state.queuedRetrySourceIds - state.activeRetrySourceIds - serverWaitIds
+                        ForYouRestingSources(
+                            names = resting.map { if (evaluationModeEnabled) EvaluationModeFormatter.sourceLabel(it.id) else it.name },
+                            siteCheckCount = resting.count { state.resting[it] == ForYouSourceFailurePolicy.Cause.SITE_CHECK },
+                            nothingElse = restingAtTop,
+                            retryEnabled = retryable.isNotEmpty(),
+                            onRetry = { onRetryFailedSources(retryable, displayedGeneration) },
+                        )
+                    }
+                }
+            }
 
             if (settledPresentation == ForYouSettledPresentation.NoMatches) {
                 // A no-results illustration is shown only after every source has finished.
@@ -1511,7 +1551,7 @@ internal fun PersonalRecommendationsContent(
                             state = feedListState,
                             contentPadding = contentPadding,
                             modifier = Modifier.trackForYouFeedInWindow(visibleRows),
-                            cacheWindow = ForYouFeedCacheWindow,
+                            cacheWindow = FeedCacheWindow,
                         ) {
                             if (state.loadFailed || state.isOffline) {
                                 item(key = "refresh_failure") {
@@ -1577,6 +1617,7 @@ internal fun PersonalRecommendationsContent(
                                     }
                                 }
                             }
+                            if (restingAtTop) restingCard()
                             // KMK v0.8.21-fix5: R4/AUG-14 completion -- a visible, explicit banner
                             // while "Show Broader Results" is active, so the transient, filter-
                             // bypassing view is never mistaken for the real filtered state.
@@ -1757,6 +1798,7 @@ internal fun PersonalRecommendationsContent(
                                     }
                                 }
                             }
+                            if (!restingAtTop) restingCard()
                         }
                         // KMK --> v0.7.29
                     }
@@ -1768,6 +1810,7 @@ internal fun PersonalRecommendationsContent(
                             selectedCount = selectionList.size,
                             onRate = onRateSelected,
                             onNotInterested = onNotInterestedSelected,
+                            onHide = onHideSelected,
                             onClearRating = onClearRatingSelected,
                             onFindBestVersion = onFindBestVersionSelected,
                             onOpen = onOpenSelected,
@@ -1777,6 +1820,70 @@ internal fun PersonalRecommendationsContent(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Sources that kept failing, in one place instead of an error row each. For You checks them quietly on later visits. */
+@Composable
+internal fun ForYouRestingSources(
+    names: List<String>,
+    siteCheckCount: Int,
+    nothingElse: Boolean,
+    retryEnabled: Boolean,
+    onRetry: () -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.material3.OutlinedCard(
+        onClick = { expanded = !expanded },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    pluralStringResource(
+                        if (nothingElse) KMR.plurals.for_you_resting_sources_only else KMR.plurals.for_you_resting_sources,
+                        names.size,
+                        names.size,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    names.joinToString(", "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (expanded) Int.MAX_VALUE else 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                if (expanded || nothingElse) {
+                    Text(
+                        stringResource(KMR.strings.for_you_resting_sources_explanation),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                if (siteCheckCount > 0) {
+                    Text(
+                        pluralStringResource(KMR.plurals.for_you_resting_sources_site_check, siteCheckCount, siteCheckCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            val retryLabel = stringResource(KMR.strings.for_you_resting_sources_retry)
+            TextButton(
+                onClick = onRetry,
+                enabled = retryEnabled,
+                modifier = Modifier.semantics { contentDescription = retryLabel },
+            ) {
+                Text(stringResource(MR.strings.action_retry))
             }
         }
     }
@@ -1795,6 +1902,7 @@ internal fun ForYouSelectionBottomBar(
     isSingleSelection: Boolean,
     // KMK v0.9.0: one manga only, always in More
     onWhyThis: () -> Unit = {},
+    onHide: () -> Unit = {},
 ) {
     // Keep every selection action directly visible when width permits. Compact layouts move the
     // less-common actions into "More" so the primary actions remain usable without crowding.
@@ -1834,6 +1942,13 @@ internal fun ForYouSelectionBottomBar(
                         }
                     }
                 }
+                // Passing on a manga is the quickest choice, so it stays in sight at every width.
+                ForYouActionButton(
+                    icon = Icons.Outlined.HideSource,
+                    label = stringResource(KMR.strings.rec_hide_from_for_you),
+                    onClick = onHide,
+                    enabled = selectedCount > 0,
+                )
                 if (!overflow.notInterested) {
                     ForYouActionButton(
                         icon = Icons.Outlined.VisibilityOff,

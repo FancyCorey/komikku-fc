@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -59,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -67,6 +67,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.browse.components.MangaItem
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.SafArtifactCleanupDialog
@@ -75,6 +76,7 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.BulkTasteActionType
+import exh.recs.CoverGridCacheWindow
 import exh.recs.RecommendsScreen
 import exh.recs.bulkTasteActionMessage
 import exh.recs.bulkTasteActionRatingType
@@ -104,6 +106,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import tachiyomi.core.common.i18n.stringResource as contextStringResource
+import tachiyomi.presentation.core.util.collectAsState as collectAsPreferenceState
 
 /**
  * Full-featured rated manga collection screen for LIKE and DISLIKE rating tiers.
@@ -630,14 +633,19 @@ internal fun RatedMangaCollectionContent(
                     // changes s.displayItems itself (sort/grouping/selection/bulk actions/export/group
                     // management all keep operating on the full underlying state regardless of the
                     // active query).
-                    val items = RatedMangaSearchFilter.filter(
-                        items = s.displayItems,
-                        query = searchQuery.orEmpty(),
-                        sourceNameOf = { sourceId -> sourceNameById[sourceId] },
-                    )
+                    val items = remember(s.displayItems, searchQuery, sourceNameById) {
+                        RatedMangaSearchFilter.filter(
+                            items = s.displayItems,
+                            query = searchQuery.orEmpty(),
+                            sourceNameOf = { sourceId -> sourceNameById[sourceId] },
+                        )
+                    }
+                    // The grid shares one observer instead of subscribing for each cover.
+                    val panoramaCover by remember { Injekt.get<UiPreferences>() }.usePanoramaCoverFlow.collectAsPreferenceState()
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(96.dp + MaterialTheme.padding.small),
                         contentPadding = contentPadding,
+                        cacheWindow = CoverGridCacheWindow,
                     ) {
                         incompleteSharing?.let { pending ->
                             item(key = "incomplete-sharing", span = { GridItemSpan(maxLineSpan) }) {
@@ -691,124 +699,114 @@ internal fun RatedMangaCollectionContent(
                                 )
                             }
                         }
-                        items(items, key = { "${it.taste.source}|${it.taste.url}" }) { item ->
+                        items(items, key = { "${it.taste.source}|${it.taste.url}" }, contentType = { "cover" }) { item ->
                             var showItemMenu by rememberSaveable(item.key) { mutableStateOf(false) }
-                            // KMK HR-2026-08-26-SMALL-PHONE-RATED-COLLECTION-LAYOUT: the versionCount
-                            // badge (TopEnd) and the per-item overflow menu trigger (TopStart) are both
-                            // absolutely positioned over the same grid cell. On a narrow adaptive-grid
-                            // cell (GridCells.Adaptive(96.dp + padding) below settles near its ~96-120dp
-                            // floor on most phone widths, not just small ones), combined with a long
-                            // localized plural count string or increased system font scale (both
-                            // explicitly required validation per this gate's contract), the version
-                            // badge's natural width can exceed the space left after the corner menu
-                            // button, overlapping or visually obscuring it. BoxWithConstraints exposes
-                            // this cell's real measured width so the badge can be capped relative to it
-                            // -- a structural fix (correct at any width/locale/font-scale), not a fixed
-                            // dp guess that would only happen to work for today's data.
-                            androidx.compose.foundation.layout.BoxWithConstraints {
-                                val cellWidth = maxWidth
-                                val coverSelection = rememberRatedCover(item)
-                                val displayedCover = coverSelection.current
-                                Box {
-                                    MangaItem(
-                                        // KMK v0.8.19: evaluation mode never changes manga titles -- only
-                                        // source/repo names are obfuscated (see sourceNameById above).
-                                        title = item.manga?.title ?: item.taste.title,
-                                        cover = displayedCover,
-                                        onCoverError = { coverSelection.onError(displayedCover) },
-                                        isFavorite = item.manga?.favorite ?: false,
-                                        isSelected = item.key in s.selectedKeys,
-                                        onClick = {
-                                            // KMK --> v0.8.0: tap toggles selection in selection mode;
-                                            // otherwise opens the manga as before.
-                                            if (s.selectionMode) {
-                                                screenModel.toggleSelection(item.key)
-                                            } else {
-                                                navigator.push(MangaScreen(item.taste.mangaId, true))
-                                            }
-                                            // KMK <--
-                                        },
-                                        onLongClick = {
-                                            // KMK --> v0.8.0: long-press enters selection mode; no longer
-                                            // opens recommendations directly (see plan §UX Contract).
-                                            screenModel.enterSelection(item.key)
-                                            // KMK <--
-                                        },
-                                        // Rated/version cards use their own explicit version-count badge.
-                                        // Do not reuse Browse's in-library bookmark/dimming treatment here:
-                                        // alternate-source history must not permanently alter this surface.
-                                        showLibraryState = false,
-                                    )
-                                    if (item.versionCount > 1) {
-                                        // KMK HR-2026-08-26-SMALL-PHONE-RATED-COLLECTION-LAYOUT: capped
-                                        // relative to the real measured cell width (see BoxWithConstraints
-                                        // above) rather than a fixed dp guess, reserving the corner menu
-                                        // button's own footprint -- see RatedMangaVersionBadgeLayoutPolicy's
-                                        // doc comment for the full reasoning. A long localized plural count
-                                        // or an increased system font scale truncates with an ellipsis
-                                        // instead of visually overlapping/obscuring the overflow trigger.
-                                        // The full untruncated count remains available to screen readers via
-                                        // this Text's own accessible value -- only the visual glyph is capped.
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primaryContainer,
-                                            shape = MaterialTheme.shapes.extraSmall,
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(4.dp)
-                                                .widthIn(max = RatedMangaVersionBadgeLayoutPolicy.maxBadgeWidth(cellWidth)),
-                                        ) {
-                                            Text(
-                                                text = pluralStringResource(
-                                                    KMR.plurals.loved_manga_versions,
-                                                    count = item.versionCount,
-                                                    item.versionCount,
-                                                ),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                maxLines = 1,
-                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                                            )
+                            // KMK HR-2026-08-26-SMALL-PHONE-RATED-COLLECTION-LAYOUT: the versionCount badge (TopEnd) and the
+                            // per-item menu trigger (TopStart) share one narrow cell, so the badge is capped to the cell's real
+                            // width. It reads that width while it is measured: measuring the whole card inside
+                            // BoxWithConstraints built every card a second time and made this list scroll unevenly.
+                            val coverSelection = rememberRatedCover(item)
+                            val displayedCover = coverSelection.current
+                            Box {
+                                MangaItem(
+                                    // KMK v0.8.19: evaluation mode never changes manga titles -- only
+                                    // source/repo names are obfuscated (see sourceNameById above).
+                                    title = item.manga?.title ?: item.taste.title,
+                                    cover = displayedCover,
+                                    onCoverError = { coverSelection.onError(displayedCover) },
+                                    isFavorite = item.manga?.favorite ?: false,
+                                    isSelected = item.key in s.selectedKeys,
+                                    usePanoramaCover = panoramaCover,
+                                    onClick = {
+                                        // KMK --> v0.8.0: tap toggles selection in selection mode;
+                                        // otherwise opens the manga as before.
+                                        if (s.selectionMode) {
+                                            screenModel.toggleSelection(item.key)
+                                        } else {
+                                            navigator.push(MangaScreen(item.taste.mangaId, true))
                                         }
+                                        // KMK <--
+                                    },
+                                    onLongClick = {
+                                        // KMK --> v0.8.0: long-press enters selection mode; no longer
+                                        // opens recommendations directly (see plan §UX Contract).
+                                        screenModel.enterSelection(item.key)
+                                        // KMK <--
+                                    },
+                                    // Rated/version cards use their own explicit version-count badge.
+                                    // Do not reuse Browse's in-library bookmark/dimming treatment here:
+                                    // alternate-source history must not permanently alter this surface.
+                                    showLibraryState = false,
+                                )
+                                if (item.versionCount > 1) {
+                                    // KMK HR-2026-08-26-SMALL-PHONE-RATED-COLLECTION-LAYOUT: capped
+                                    // relative to the real measured cell width (see BoxWithConstraints
+                                    // above) rather than a fixed dp guess, reserving the corner menu
+                                    // button's own footprint -- see RatedMangaVersionBadgeLayoutPolicy's
+                                    // doc comment for the full reasoning. A long localized plural count
+                                    // or an increased system font scale truncates with an ellipsis
+                                    // instead of visually overlapping/obscuring the overflow trigger.
+                                    // The full untruncated count remains available to screen readers via
+                                    // this Text's own accessible value -- only the visual glyph is capped.
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = MaterialTheme.shapes.extraSmall,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(4.dp)
+                                            .ratedVersionBadgeWidth(),
+                                    ) {
+                                        Text(
+                                            text = pluralStringResource(
+                                                KMR.plurals.loved_manga_versions,
+                                                count = item.versionCount,
+                                                item.versionCount,
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                        )
                                     }
-                                    // KMK --> v0.8.0: item action menu trigger, replacing the old Explore
-                                    // overlay (recommendation actions moved into the grouped menu below).
-                                    if (!s.selectionMode && !useSelectionActions) {
-                                        Box(modifier = Modifier.align(Alignment.TopStart)) {
-                                            RatedCardMenuButton(
-                                                description = stringResource(KMR.strings.wording_rated_manga_more, item.manga?.title ?: item.taste.title),
-                                                onClick = { showItemMenu = true },
-                                            )
-                                            RatedMangaItemMenu(
-                                                expanded = showItemMenu,
-                                                onDismiss = { showItemMenu = false },
-                                                item = item,
-                                                navigator = navigator,
-                                                onChangeRating = {
-                                                    screenModel.enterSelection(item.key)
-                                                    changeRatingTarget = true
-                                                },
-                                                onClearRating = {
-                                                    screenModel.enterSelection(item.key)
-                                                    confirmAction = RatedMangaConfirmAction.ClearRatings
-                                                },
-                                                onMarkNotInterested = {
-                                                    screenModel.enterSelection(item.key)
-                                                    confirmAction = RatedMangaConfirmAction.NotInterested
-                                                },
-                                                onManageGroup = { groupId -> navigator.push(LinkGroupManagementScreen(groupId)) },
-                                                onViewLinkedVersions = { groupId -> navigator.push(LinkedVersionListScreen(groupId)) },
-                                                onSelectAllInGroup = { groupId -> screenModel.selectAllInGroup(groupId) },
-                                                onRemoveFromGroup = {
-                                                    screenModel.enterSelection(item.key)
-                                                    confirmAction = RatedMangaConfirmAction.RemoveFromGroup
-                                                },
-                                                onUngroup = { groupId -> confirmAction = RatedMangaConfirmAction.Ungroup(groupId) },
-                                            )
-                                        }
-                                    }
-                                    // KMK <--
                                 }
+                                // KMK --> v0.8.0: item action menu trigger, replacing the old Explore
+                                // overlay (recommendation actions moved into the grouped menu below).
+                                if (!s.selectionMode && !useSelectionActions) {
+                                    Box(modifier = Modifier.align(Alignment.TopStart)) {
+                                        RatedCardMenuButton(
+                                            description = stringResource(KMR.strings.wording_rated_manga_more, item.manga?.title ?: item.taste.title),
+                                            onClick = { showItemMenu = true },
+                                        )
+                                        RatedMangaItemMenu(
+                                            expanded = showItemMenu,
+                                            onDismiss = { showItemMenu = false },
+                                            item = item,
+                                            navigator = navigator,
+                                            onChangeRating = {
+                                                screenModel.enterSelection(item.key)
+                                                changeRatingTarget = true
+                                            },
+                                            onClearRating = {
+                                                screenModel.enterSelection(item.key)
+                                                confirmAction = RatedMangaConfirmAction.ClearRatings
+                                            },
+                                            onMarkNotInterested = {
+                                                screenModel.enterSelection(item.key)
+                                                confirmAction = RatedMangaConfirmAction.NotInterested
+                                            },
+                                            onManageGroup = { groupId -> navigator.push(LinkGroupManagementScreen(groupId)) },
+                                            onViewLinkedVersions = { groupId -> navigator.push(LinkedVersionListScreen(groupId)) },
+                                            onSelectAllInGroup = { groupId -> screenModel.selectAllInGroup(groupId) },
+                                            onRemoveFromGroup = {
+                                                screenModel.enterSelection(item.key)
+                                                confirmAction = RatedMangaConfirmAction.RemoveFromGroup
+                                            },
+                                            onUngroup = { groupId -> confirmAction = RatedMangaConfirmAction.Ungroup(groupId) },
+                                        )
+                                    }
+                                }
+                                // KMK <--
                             }
                         }
                     }
@@ -1550,6 +1548,17 @@ private fun rememberRatedCover(item: LovedDisplayItem): RatedCoverSelection {
         item.coverCandidates.map { it.asMangaCover() }.ifEmpty { listOf(item.manga?.asMangaCover() ?: ratedFallbackCover(item)) }
     }
     return remember(candidates) { RatedCoverSelection(candidates) }
+}
+
+/** Caps the version badge to its cell, leaving room for the menu button, without measuring the cell twice. */
+private fun Modifier.ratedVersionBadgeWidth(): Modifier = layout { measurable, constraints ->
+    val max = if (constraints.hasBoundedWidth) {
+        RatedMangaVersionBadgeLayoutPolicy.maxBadgeWidth(constraints.maxWidth.toDp()).roundToPx().coerceAtMost(constraints.maxWidth)
+    } else {
+        constraints.maxWidth
+    }
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = max))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 private fun ratedFallbackCover(item: LovedDisplayItem): MangaCover = MangaCover(

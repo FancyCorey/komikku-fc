@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAvailability
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderCandidateRow
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderLoadState
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderOpaqueToken
@@ -52,6 +53,8 @@ class AlternateSourceReaderCompareVersionsTest {
             ),
         ),
         onConfirm: (AlternateSourceReaderOpaqueToken?) -> Unit = {},
+        missingSources: List<String> = emptyList(),
+        onOpenExtensions: () -> Unit = {},
     ) {
         val selected = mutableStateOf<AlternateSourceReaderOpaqueToken?>(null)
         composeTestRule.setContent {
@@ -69,11 +72,13 @@ class AlternateSourceReaderCompareVersionsTest {
                         },
                         currentSourceLabel = "Source R",
                         selectedToken = selected.value,
+                        missingSources = missingSources,
                     ),
                     onDismiss = {},
                     onSearchMore = onSearchMore,
                     onSearchInApp = onSearchInApp,
                     onCompareVersions = onCompareVersions,
+                    onOpenExtensions = onOpenExtensions,
                     onSelectSource = { selected.value = it },
                     onConfirmSource = { onConfirm(selected.value) },
                     onSelectChapter = {},
@@ -145,6 +150,54 @@ class AlternateSourceReaderCompareVersionsTest {
         confirm.assertIsDisplayed().performClick()
 
         assertEquals(items.last().token, confirmed)
+    }
+
+    @Test
+    fun `sources without their extension are named once below the choices and open Extensions`() {
+        var opened = 0
+        var confirmed: AlternateSourceReaderOpaqueToken? = null
+        val failing = AlternateSourceReaderCandidateRow(
+            token = AlternateSourceReaderOpaqueToken("failing"),
+            primaryLabel = "Some manga",
+            secondaryLabel = "Source B",
+            availability = AlternateSourceReaderAvailability.NOT_RESPONDING,
+        )
+        setChooser(
+            items = listOf(failing),
+            missingSources = listOf("Source C", "Source D"),
+            onOpenExtensions = { opened++ },
+            onConfirm = { confirmed = it },
+        )
+
+        composeTestRule.onNodeWithText("Unavailable source").assertDoesNotExist()
+        composeTestRule.onNodeWithText("2 saved sources aren’t installed").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Source C, Source D").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Use source").assertIsNotEnabled()
+        composeTestRule.onNodeWithText("Open Extensions").assertIsDisplayed().performClick()
+        assertEquals(1, opened)
+        // A source that only failed lately can still be tried.
+        composeTestRule.onNodeWithText("Didn’t respond last time", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Source B", substring = true).performClick()
+        composeTestRule.onNodeWithText("Use source").performClick()
+        assertEquals(failing.token, confirmed)
+    }
+
+    @Test
+    fun `with every saved source missing the reader is told why and what helps`() {
+        val calls = mutableListOf<String>()
+        setChooser(
+            items = emptyList(),
+            missingSources = listOf("Source C"),
+            onOpenExtensions = { calls += "extensions" },
+            onSearchMore = { calls += "search" },
+        )
+
+        composeTestRule.onNodeWithText("The other sources you saved for this manga aren’t installed.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Source C").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Use source").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Open Extensions").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Search more sources").assertIsDisplayed().performClick()
+        assertEquals(listOf("extensions", "search"), calls)
     }
 
     @Test

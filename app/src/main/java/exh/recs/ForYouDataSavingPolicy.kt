@@ -3,13 +3,14 @@ package exh.recs
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.PowerManager
 
 // KMK -->
 /**
  * v0.8.24 For You data saving: how aggressively a refresh spends network.
  *
- * [AUTO] saves data only when the active connection is metered or the OS reports a slow downstream link; [ALWAYS]
- * and [NEVER] force it. Saving trims the optional work around the per-source page-one search (the extra discovery
+ * [AUTO] saves data when the active connection is metered, the OS reports a slow downstream link, or Battery Saver is on;
+ * [ALWAYS] and [NEVER] force it. Saving trims the optional work around the per-source page-one search (the extra discovery
  * page and the Latest-lane exploration), tries fewer query strategies per source, and stops earlier once enough
  * rows are useful. Filtering, scoring and the cache are unchanged, so results stay correct, only less exploratory.
  */
@@ -70,8 +71,17 @@ internal object ForYouDataSavingPolicy {
     fun isConstrained(metered: Boolean, downstreamKbps: Int): Boolean =
         metered || (downstreamKbps in 1 until SLOW_DOWNSTREAM_KBPS)
 
-    /** Reads the active network once; any failure or missing information is treated as "not constrained". */
-    fun isConstrained(context: Context): Boolean = try {
+    /** Battery Saver asks apps to do less, and the radio is one of the costlier parts of a refresh. */
+    private fun isBatterySaverOn(context: Context): Boolean = try {
+        context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Reads Battery Saver and the active network once; any failure or missing information is treated as "not constrained". */
+    fun isConstrained(context: Context): Boolean = isBatterySaverOn(context) || isNetworkConstrained(context)
+
+    private fun isNetworkConstrained(context: Context): Boolean = try {
         val manager = context.getSystemService(ConnectivityManager::class.java)
         val capabilities = manager?.activeNetwork?.let { manager.getNetworkCapabilities(it) }
         if (capabilities == null) {

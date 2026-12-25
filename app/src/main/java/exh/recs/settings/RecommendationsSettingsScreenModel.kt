@@ -216,6 +216,7 @@ class RecommendationsSettingsScreenModel(
     // Exposure window
     private val exposureWindowDaysPref = sourcePreferences.recommendationExposureWindowDays()
     private val exposureWindowEnabledPref = sourcePreferences.recommendationExposureWindowEnabled()
+    private val restSkippedPref = sourcePreferences.recommendationRestSkippedManga()
     private val lastSourceStatusesPref = sourcePreferences.recommendationLastSourceRunStatuses()
     // KMK --> v0.7.19
     private val sourceFitStatsPref = sourcePreferences.recommendationSourceFitStats()
@@ -299,6 +300,7 @@ class RecommendationsSettingsScreenModel(
                 explorationEnabled = explorationEnabledPref.get(),
                 exposureWindowDays = exh.recs.RecommendationExposurePolicy.validateWindowDays(exposureWindowDaysPref.get()),
                 exposureWindowEnabled = exposureWindowEnabledPref.get(),
+                restSkippedManga = restSkippedPref.get(),
                 // KMK <--
                 recommendationLanguages = languages.toImmutableSet(),
                 availableLanguages = availableLangs.toImmutableList(),
@@ -798,6 +800,11 @@ class RecommendationsSettingsScreenModel(
     fun setExposureWindowEnabled(enabled: Boolean) {
         exposureWindowEnabledPref.set(enabled)
         mutableState.update { it.copy(exposureWindowEnabled = enabled) }
+    }
+
+    fun setRestSkippedManga(enabled: Boolean) {
+        restSkippedPref.set(enabled)
+        mutableState.update { it.copy(restSkippedManga = enabled) }
     }
 
     /**
@@ -1890,6 +1897,7 @@ class RecommendationsSettingsScreenModel(
         val explorationEnabled: Boolean = true,
         val exposureWindowDays: Int = exh.recs.RecommendationExposurePolicy.DEFAULT_WINDOW_DAYS,
         val exposureWindowEnabled: Boolean = true,
+        val restSkippedManga: Boolean = true,
         // Clear-exposure-history action state.
         val isClearingExposureHistory: Boolean = false,
         val exposureHistoryClearFailed: Boolean = false,

@@ -1,12 +1,15 @@
 package eu.kanade.tachiyomi.ui.reader.bridge
 
 import eu.kanade.domain.chapter.interactor.SyncChaptersWithSource
+import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceRuntime
 import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
 import eu.kanade.tachiyomi.source.SourceRuntimeOperation
+import eu.kanade.tachiyomi.source.model.SChapter
 import exh.recs.matching.SameMangaCandidateEvidenceAttacher
 import exh.recs.matching.SameMangaCandidateSearcher
 import exh.recs.matching.SameMangaMatchSettings
@@ -15,12 +18,15 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.chapter.interactor.GetChapter
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.GetMangaByUrlAndSourceId
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.GetAlternateSourceBridge
 import tachiyomi.domain.taste.interactor.GetCrossSourceIdentityDecisions
@@ -46,11 +52,30 @@ enum class AlternateSourceReaderCandidateOrigin {
     LIVE_SEARCH,
 }
 
+/** Whether an edition can be opened, known without asking its source. The order is the order in the chooser. */
+enum class AlternateSourceReaderAvailability {
+    READY,
+
+    /** The extension is missing, but chapters downloaded earlier can still be read. */
+    DOWNLOADED_ONLY,
+
+    /** Installed, but it failed just now or several times in a row. It may work again, so it stays a choice. */
+    NOT_RESPONDING,
+}
+
 data class AlternateSourceReaderMangaCandidate internal constructor(
     val manga: Manga,
     val sourceLabel: String?,
     val origin: AlternateSourceReaderCandidateOrigin,
     val requiresPairConfirmation: Boolean,
+    val availability: AlternateSourceReaderAvailability = AlternateSourceReaderAvailability.READY,
+)
+
+/** A saved edition that cannot be opened because its extension is missing. It stays saved; it is just not a choice. */
+data class AlternateSourceReaderMissingEdition(
+    val record: CrossSourceRecordKey,
+    val sourceLabel: String?,
+    val confirmed: Boolean,
 )
 
 data class AlternateSourceReaderCandidateDiscovery(
@@ -59,6 +84,8 @@ data class AlternateSourceReaderCandidateDiscovery(
     val unresolvedConfirmedCount: Int = 0,
     // KMK: Share discovery coverage between the reader and the checker.
     val searchedInstalledSources: Boolean = false,
+    /** Saved editions left out of [candidates] because their extension is not installed. */
+    val missing: List<AlternateSourceReaderMissingEdition> = emptyList(),
 ) {
     val incomplete: Boolean get() = failedSourceCount > 0 || unresolvedConfirmedCount > 0
 
@@ -96,6 +123,9 @@ internal interface AlternateSourceReaderCandidateReads {
     suspend fun manga(record: CrossSourceRecordKey): Manga?
     suspend fun isConfirmed(origin: CrossSourceRecordKey, candidate: CrossSourceRecordKey): Boolean
     fun sourceLabel(sourceId: Long): String?
+    fun isInstalled(sourceId: Long): Boolean = sourceLabel(sourceId) != null
+    fun isNotResponding(sourceId: Long): Boolean = false
+    suspend fun hasDownloads(manga: Manga): Boolean = false
     suspend fun liveSearch(origin: Manga): List<AlternateSourceReaderLiveCandidateRead>
     suspend fun retryLiveSearch(origin: Manga): List<AlternateSourceReaderLiveCandidateRead> = liveSearch(origin)
     fun cancelLiveSearch() {}
@@ -139,6 +169,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
             sourceLabel = reads.sourceLabel(manga.source),
             origin = AlternateSourceReaderCandidateOrigin.LIVE_SEARCH,
             requiresPairConfirmation = !reads.isConfirmed(origin, record),
+            availability = availability(manga) ?: return null,
         )
     }
 
@@ -153,6 +184,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
         val originKey = CrossSourceRecordKey(context.origin.source, context.origin.url)
         val candidates = LinkedHashMap<CrossSourceRecordKey, AlternateSourceReaderMangaCandidate>()
         val confirmedRecords = mutableSetOf<CrossSourceRecordKey>()
+        val missing = LinkedHashMap<CrossSourceRecordKey, AlternateSourceReaderMissingEdition>()
 
         val projectedMappings = AlternateSourceBridgePolicy.projectConflicts(reads.mappings())
             .groupBy { it.key.bridge }
@@ -180,6 +212,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
                 if (record != originKey) confirmedRecords.add(record)
                 addCandidate(
                     candidates = candidates,
+                    missing = missing,
                     origin = originKey,
                     record = record,
                     candidateOrigin = AlternateSourceReaderCandidateOrigin.CURRENT_BRIDGE,
@@ -200,6 +233,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
                     if (confirmed) confirmedRecords.add(record)
                     addCandidate(
                         candidates = candidates,
+                        missing = missing,
                         origin = originKey,
                         record = record,
                         candidateOrigin = if (confirmed) {
@@ -216,6 +250,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
             if (record != originKey) confirmedRecords.add(record)
             addCandidate(
                 candidates = candidates,
+                missing = missing,
                 origin = originKey,
                 record = record,
                 candidateOrigin = AlternateSourceReaderCandidateOrigin.CONFIRMED_PAIR,
@@ -224,7 +259,8 @@ class AlternateSourceReaderCandidateGateway internal constructor(
         }
 
         var failedSources = 0
-        val searchInstalled = includeLiveSearch || (searchIfEmpty && candidates.isEmpty())
+        // Saved editions with a missing extension still count as known, so they do not start a search nobody asked for.
+        val searchInstalled = includeLiveSearch || (searchIfEmpty && candidates.isEmpty() && missing.isEmpty())
         if (searchInstalled) {
             val liveResults = if (explicitRetry) reads.retryLiveSearch(context.origin) else reads.liveSearch(context.origin)
             liveResults.forEach { result ->
@@ -236,6 +272,7 @@ class AlternateSourceReaderCandidateGateway internal constructor(
                             val confirmed = reads.isConfirmed(originKey, record)
                             addCandidate(
                                 candidates = candidates,
+                                missing = missing,
                                 origin = originKey,
                                 record = record,
                                 candidateOrigin = AlternateSourceReaderCandidateOrigin.LIVE_SEARCH,
@@ -251,7 +288,8 @@ class AlternateSourceReaderCandidateGateway internal constructor(
 
         return AlternateSourceReaderCandidateDiscovery(
             candidates = candidates.values.sortedWith(
-                compareBy<AlternateSourceReaderMangaCandidate> { it.origin.ordinal }
+                compareBy<AlternateSourceReaderMangaCandidate> { it.availability }
+                    .thenBy { it.origin.ordinal }
                     .thenByDescending { it.manga.favorite }
                     .thenBy(String.CASE_INSENSITIVE_ORDER) { it.manga.title }
                     .thenBy { it.manga.source }
@@ -259,7 +297,8 @@ class AlternateSourceReaderCandidateGateway internal constructor(
             ),
             failedSourceCount = failedSources,
             searchedInstalledSources = searchInstalled,
-            unresolvedConfirmedCount = confirmedRecords.count { it !in candidates },
+            unresolvedConfirmedCount = confirmedRecords.count { it !in candidates && it !in missing },
+            missing = missing.values.toList(),
         )
     }
 
@@ -280,22 +319,46 @@ class AlternateSourceReaderCandidateGateway internal constructor(
 
     fun cancelLiveSearch() = reads.cancelLiveSearch()
 
+    /** Null when the edition cannot be opened at all. Reads only what is on the device. */
+    private suspend fun availability(manga: Manga): AlternateSourceReaderAvailability? = when {
+        reads.isInstalled(manga.source) ->
+            if (reads.isNotResponding(manga.source)) {
+                AlternateSourceReaderAvailability.NOT_RESPONDING
+            } else {
+                AlternateSourceReaderAvailability.READY
+            }
+        reads.hasDownloads(manga) -> AlternateSourceReaderAvailability.DOWNLOADED_ONLY
+        else -> null
+    }
+
     private suspend fun addCandidate(
         candidates: LinkedHashMap<CrossSourceRecordKey, AlternateSourceReaderMangaCandidate>,
+        missing: LinkedHashMap<CrossSourceRecordKey, AlternateSourceReaderMissingEdition>,
         origin: CrossSourceRecordKey,
         record: CrossSourceRecordKey,
         candidateOrigin: AlternateSourceReaderCandidateOrigin,
         requiresPairConfirmation: Boolean,
         resolved: Manga? = null,
     ) {
-        if (record == origin || record in candidates) return
-        val manga = resolved ?: reads.manga(record) ?: return
-        if (manga.source != record.source || manga.url != record.url) return
+        if (record == origin || record in candidates || record in missing) return
+        val manga = (resolved ?: reads.manga(record))?.takeIf { it.source == record.source && it.url == record.url }
+        val availability = manga?.let { availability(it) }
+        if (availability == null) {
+            if (!reads.isInstalled(record.source)) {
+                missing[record] = AlternateSourceReaderMissingEdition(
+                    record,
+                    reads.sourceLabel(record.source),
+                    confirmed = !requiresPairConfirmation,
+                )
+            }
+            return
+        }
         candidates[record] = AlternateSourceReaderMangaCandidate(
             manga = manga,
             sourceLabel = reads.sourceLabel(record.source),
             origin = candidateOrigin,
             requiresPairConfirmation = requiresPairConfirmation,
+            availability = availability,
         )
     }
 }
@@ -312,6 +375,8 @@ internal class DefaultAlternateSourceReaderCandidateReads(
     sourcePreferences: SourcePreferences,
     networkToLocalManga: NetworkToLocalManga,
     private val syncChaptersWithSource: SyncChaptersWithSource,
+    private val downloadManager: DownloadManager,
+    private val getChaptersByMangaId: GetChaptersByMangaId,
     private val dispatcher: CoroutineDispatcher,
     scope: CoroutineScope,
 ) : AlternateSourceReaderCandidateReads {
@@ -389,7 +454,33 @@ internal class DefaultAlternateSourceReaderCandidateReads(
     override suspend fun isConfirmed(origin: CrossSourceRecordKey, candidate: CrossSourceRecordKey): Boolean =
         identityResolver.isConfirmed(origin.source, origin.url, candidate.source, candidate.url)
 
-    override fun sourceLabel(sourceId: Long): String? = sourceManager.get(sourceId)?.name
+    // The saved name of a missing extension is what tells the reader which one to install.
+    override fun sourceLabel(sourceId: Long): String? =
+        (sourceManager.get(sourceId) ?: sourceManager.getOrStub(sourceId)).name.takeIf(String::isNotBlank)
+
+    override fun isInstalled(sourceId: Long): Boolean = installedSource(sourceId) != null
+
+    override fun isNotResponding(sourceId: Long): Boolean =
+        SourceRuntimeFailureRegistry.isTemporarilyUnavailable(sourceId) ||
+            SourceRuntimeFailureRegistry.isHeldUntilRefresh(sourceId)
+
+    override suspend fun hasDownloads(manga: Manga): Boolean = withContext(dispatcher) { downloadManager.getDownloadCount(manga) > 0 }
+
+    private fun installedSource(sourceId: Long): Source? = sourceManager.get(sourceId)?.takeUnless { it is StubSource }
+
+    /** Chapters on the device for an edition whose extension is missing. Nothing is requested or saved. */
+    private suspend fun downloadedChapters(manga: Manga): AlternateSourceReaderChapterDiscovery = withContext(dispatcher) {
+        if (downloadManager.getDownloadCount(manga) == 0) {
+            return@withContext AlternateSourceReaderChapterDiscovery.SourceUnavailable
+        }
+        val chapters = getChaptersByMangaId.await(manga.id)
+            .filter {
+                downloadManager.isChapterDownloaded(it.name, it.scanlator, it.url, manga.ogTitle, manga.source, manga.id)
+            }
+            .map { it.toSChapter() }
+        visibleChapters(manga, chapters).takeIf { it is AlternateSourceReaderChapterDiscovery.Available }
+            ?: AlternateSourceReaderChapterDiscovery.SourceUnavailable
+    }
 
     override suspend fun liveSearch(origin: Manga): List<AlternateSourceReaderLiveCandidateRead> = liveSearch.search(origin)
 
@@ -399,20 +490,17 @@ internal class DefaultAlternateSourceReaderCandidateReads(
     override fun cancelLiveSearch() = liveSearch.cancel()
 
     override suspend fun chapters(manga: Manga): AlternateSourceReaderChapterDiscovery {
-        val source: Source = sourceManager.get(manga.source)
-            ?: return AlternateSourceReaderChapterDiscovery.SourceUnavailable
+        val source = installedSource(manga.source) ?: return downloadedChapters(manga)
         return discoverChapters(source, manga)
     }
 
     override suspend fun chaptersWithoutSaving(manga: Manga): AlternateSourceReaderChapterDiscovery {
-        val source: Source = sourceManager.get(manga.source)
-            ?: return AlternateSourceReaderChapterDiscovery.SourceUnavailable
+        val source = installedSource(manga.source) ?: return downloadedChapters(manga)
         return discoverChapters(source, manga, save = false)
     }
 
     override suspend fun retryChapters(manga: Manga): AlternateSourceReaderChapterDiscovery {
-        val source: Source = sourceManager.get(manga.source)
-            ?: return AlternateSourceReaderChapterDiscovery.SourceUnavailable
+        val source = installedSource(manga.source) ?: return downloadedChapters(manga)
         currentCoroutineContext().ensureActive()
         SourceRuntimeFailureRegistry.clear(source.id)
         return discoverChapters(source, manga)
@@ -439,21 +527,23 @@ internal class DefaultAlternateSourceReaderCandidateReads(
                 if (save) syncChaptersWithSource.await(chapters, manga, source, manualFetch = true)
             }
         }.fold(
-            onSuccess = { chapters ->
-                val visible = AlternateSourceReaderChapterPolicy.normalizeAndSort(manga.title, chapters)
-                    .map {
-                        AlternateSourceReaderChapterCandidate(
-                            url = it.url,
-                            name = it.name,
-                            chapterNumber = it.chapter_number,
-                            scanlator = it.scanlator,
-                        )
-                    }
-                    .toList()
-                if (visible.isEmpty()) AlternateSourceReaderChapterDiscovery.Empty else AlternateSourceReaderChapterDiscovery.Available(visible)
-            },
+            onSuccess = { chapters -> visibleChapters(manga, chapters) },
             onFailure = { AlternateSourceReaderChapterDiscovery.Failed },
         )
+    }
+
+    private fun visibleChapters(manga: Manga, chapters: List<SChapter>): AlternateSourceReaderChapterDiscovery {
+        val visible = AlternateSourceReaderChapterPolicy.normalizeAndSort(manga.title, chapters)
+            .map {
+                AlternateSourceReaderChapterCandidate(
+                    url = it.url,
+                    name = it.name,
+                    chapterNumber = it.chapter_number,
+                    scanlator = it.scanlator,
+                )
+            }
+            .toList()
+        return if (visible.isEmpty()) AlternateSourceReaderChapterDiscovery.Empty else AlternateSourceReaderChapterDiscovery.Available(visible)
     }
 
     private companion object {

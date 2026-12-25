@@ -102,6 +102,8 @@ In **Your taste**, find **Source match** above **Languages for recommendations**
 | Explore new releases | Choose how many sources For You searches for newer manga. For You skips these searches while data saving is active. |
 | More like what you loved | Adds a few cards from a search for a title you loved and from tags next to your favorites, using up to three extra searches per refresh. Skipped while saving data. It is on by default. See [More like what you loved](recommendations.md#more-like-what-you-loved). |
 | Lower repeated picks | For You moves a manga lower when it has shown it before and you haven’t opened, saved or rated it. **Keep it lower for** sets how many days that lasts. **Repeat history** lists the manga For You has shown, starting with the ones that may appear lower. Tap **Clear** on a manga, or **Clear all**, to show them normally again. Tap **Undo** to put them back. Your ratings, library and tracking don’t change. |
+| Rest manga you keep passing | Leaves out a manga after For You has shown it four times and you haven’t opened, saved, rated or tracked it. It can return when the **Keep it lower for** time ends. Needs **Lower repeated picks**. |
+| Hidden manga | Lists the manga you [hid from For You](recommendations.md#hide-manga-without-rating-it). Select the ones you want back and tap **Unhide**, or tap **Unhide all**. |
 | Source order | Enable or disable each source for recommendations and arrange their priority. You can reset the order, or apply a suggested order based on source fit when that action is offered. |
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed.png" width="260" alt="For You feed settings with the looser matches switch"></p>
@@ -177,7 +179,7 @@ Open **Speed and data**. **Use less data on recommendations** is first. Below it
 
 | Choice | What it does |
 | --- | --- |
-| Automatic | Uses less data when Android reports a metered or slow connection. A metered connection is one marked as having a data limit or usage charge. This is the default. |
+| Automatic | Uses less data when Android reports a metered or slow connection, or while Battery Saver is on. A metered connection is one marked as having a data limit or usage charge. This is the default. |
 | Always | Reduces optional searching on every connection. |
 | Never | Uses your normal search settings, without these extra reductions. Other search limits still apply. |
 
