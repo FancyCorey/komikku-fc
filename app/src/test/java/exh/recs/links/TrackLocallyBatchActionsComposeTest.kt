@@ -252,13 +252,14 @@ class TrackLocallyBatchActionsComposeTest {
                         onInclude = {},
                         onFindOtherVersions = { calls += "versions" },
                         onSkip = {},
-                    )
-                    BatchRecoveryActions(
-                        tracked,
-                        busy = false,
-                        onFindGroup = { calls += "group" },
-                        onFindOtherVersions = { calls += "versions" },
-                    )
+                    ) {
+                        BatchRecoveryActions(
+                            tracked,
+                            busy = false,
+                            onFindGroup = { calls += "group" },
+                            onFindOtherVersions = { calls += "versions" },
+                        )
+                    }
                 }
             }
         }

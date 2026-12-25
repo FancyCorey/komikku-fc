@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -138,6 +139,8 @@ import exh.util.EvaluationModeFormatter
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -1150,6 +1153,20 @@ private fun ForYouLoading(modifier: Modifier) {
     }
 }
 
+/**
+ * Two screens of finished rows are kept on each side, so a scroll moves them instead of building every cover on the way.
+ * Both sides are equal because they swap when the reader turns around: a smaller side would drop rows just passed.
+ */
+private val ForYouFeedCacheWindow = LazyLayoutCacheWindow(aheadFraction = 2f, behindFraction = 2f)
+
+/** Tells the cards in one feed row whether that row is on screen. */
+@Composable
+private fun ForYouCardRowOnScreen(key: Any, itemsOnScreen: StateFlow<Set<Any>>, content: @Composable () -> Unit) {
+    val onScreen = remember(key, itemsOnScreen) { MutableStateFlow(key in itemsOnScreen.value) }
+    LaunchedEffect(onScreen) { itemsOnScreen.collect { onScreen.value = key in it } }
+    CompositionLocalProvider(LocalForYouRowOnScreen provides onScreen, content = content)
+}
+
 @Composable
 internal fun PersonalRecommendationsContent(
     modifier: Modifier = Modifier,
@@ -1204,9 +1221,15 @@ internal fun PersonalRecommendationsContent(
     val feedListState = androidx.compose.foundation.lazy.rememberLazyListState()
     // KMK: card rows register here so only cards actually on screen count as shown.
     val visibleRows = remember { ForYouVisibleRows() }
+    // KMK: the feed items on screen now, updated once per change instead of once per frame.
+    val itemsOnScreen = remember { MutableStateFlow(emptySet<Any>()) }
+    LaunchedEffect(feedListState) {
+        snapshotFlow { feedListState.layoutInfo.visibleItemsInfo.mapTo(HashSet<Any>()) { it.key } }
+            .collect { itemsOnScreen.value = it }
+    }
     var feedScrolledByUser by rememberSaveable { mutableStateOf(false) }
     val selectionMode = ForYouSelectionPolicy.isSelectionMode(selectedManga)
-    val selectionList = selectedManga.values.toList()
+    val selectionList = remember(selectedManga) { selectedManga.values.toList() }
     // KMK --> v0.8.19: evaluation mode source-name obfuscation
     val evaluationModeEnabled = rememberEvaluationModeEnabled()
     // KMK <--
@@ -1493,6 +1516,7 @@ internal fun PersonalRecommendationsContent(
                             state = feedListState,
                             contentPadding = contentPadding,
                             modifier = Modifier.trackForYouFeedInWindow(visibleRows),
+                            cacheWindow = ForYouFeedCacheWindow,
                         ) {
                             if (state.loadFailed || state.isOffline) {
                                 item(key = "refresh_failure") {
@@ -1582,7 +1606,7 @@ internal fun PersonalRecommendationsContent(
                             }
                             // Top Picks row — appears first, derived from all source results
                             if (hasCombinedOriginal) {
-                                item(key = "top_picks") {
+                                item(key = "top_picks", contentType = "cards") {
                                     val combinedShown = combinedEffective as? PersonalRecommendationResult.Success
                                     val subtitle = combinedShown?.reason?.let {
                                         stringResource(KMR.strings.rec_top_picks_matched, it)
@@ -1602,28 +1626,33 @@ internal fun PersonalRecommendationsContent(
                                             val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
                                             TrackForYouRow(visibleRows, "top_picks", rowState, combinedShown.result)
                                             // KMK <--
-                                            GlobalSearchCardRow(
-                                                titles = combinedShown.result.map { it.manga },
-                                                getManga = getManga,
-                                                onClick = { manga ->
-                                                    if (selectionMode) rememberSelectionCard(manga, combinedShown.result)
-                                                    effectiveOnClick(manga)
-                                                },
-                                                onLongClick = { manga ->
-                                                    rememberSelectionCard(manga, combinedShown.result)
-                                                    onLongClickManga(manga)
-                                                },
-                                                selection = selectionList,
-                                                // KMK
-                                                state = rowState,
-                                            )
+                                            ForYouCardRowOnScreen("top_picks", itemsOnScreen) {
+                                                GlobalSearchCardRow(
+                                                    titles = remember(combinedShown.result) { combinedShown.result.map { it.manga } },
+                                                    getManga = getManga,
+                                                    onClick = { manga ->
+                                                        if (selectionMode) rememberSelectionCard(manga, combinedShown.result)
+                                                        effectiveOnClick(manga)
+                                                    },
+                                                    onLongClick = { manga ->
+                                                        rememberSelectionCard(manga, combinedShown.result)
+                                                        onLongClickManga(manga)
+                                                    },
+                                                    selection = selectionList,
+                                                    // KMK
+                                                    state = rowState,
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                             // Per-source rows in priority order
                             visibleOrderedSources.forEach { source ->
-                                item(key = source.id) {
+                                item(
+                                    key = source.id,
+                                    contentType = if (originalDedupedMap[source] is PersonalRecommendationResult.Success) "cards" else "status",
+                                ) {
                                     val original = originalDedupedMap[source] ?: return@item
                                     val reason = (effectiveMap[source] as? PersonalRecommendationResult.Success)?.reason
                                     GlobalSearchResultItem(
@@ -1681,21 +1710,23 @@ internal fun PersonalRecommendationsContent(
                                                     val rowState = androidx.compose.foundation.lazy.rememberLazyListState()
                                                     TrackForYouRow(visibleRows, source.id, rowState, shown.result)
                                                     // KMK <--
-                                                    GlobalSearchCardRow(
-                                                        titles = shown.result.map { it.manga },
-                                                        getManga = getManga,
-                                                        onClick = { manga ->
-                                                            if (selectionMode) rememberSelectionCard(manga, shown.result)
-                                                            effectiveOnClick(manga)
-                                                        },
-                                                        onLongClick = { manga ->
-                                                            rememberSelectionCard(manga, shown.result)
-                                                            onLongClickManga(manga)
-                                                        },
-                                                        selection = selectionList,
-                                                        // KMK
-                                                        state = rowState,
-                                                    )
+                                                    ForYouCardRowOnScreen(source.id, itemsOnScreen) {
+                                                        GlobalSearchCardRow(
+                                                            titles = remember(shown.result) { shown.result.map { it.manga } },
+                                                            getManga = getManga,
+                                                            onClick = { manga ->
+                                                                if (selectionMode) rememberSelectionCard(manga, shown.result)
+                                                                effectiveOnClick(manga)
+                                                            },
+                                                            onLongClick = { manga ->
+                                                                rememberSelectionCard(manga, shown.result)
+                                                                onLongClickManga(manga)
+                                                            },
+                                                            selection = selectionList,
+                                                            // KMK
+                                                            state = rowState,
+                                                        )
+                                                    }
                                                 }
                                             }
                                             is PersonalRecommendationResult.Error -> {

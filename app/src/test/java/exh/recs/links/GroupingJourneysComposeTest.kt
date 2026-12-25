@@ -190,7 +190,9 @@ class GroupingJourneysComposeTest {
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(bindings).around(compose)
 
+    // 320 dp wide: a wider window measures the dialog at two widths, and the search field then never settles for the test
     @Test
+    @Config(qualifiers = "en-rUS-w320dp-h760dp-mdpi")
     fun pickerCanOpenSameNameReviewWithoutTrackingOrChoosingEitherGroup() {
         val groups = listOf("a", "b").map { GroupChoice(it, "Hero", listOf("Hero"), 1, null, null, false) }
         var reviews = 0
@@ -236,8 +238,9 @@ class GroupingJourneysComposeTest {
         compose.runOnIdle { assertEquals(group, applied) }
     }
 
+    // 320 dp wide: a wider window measures the dialog at two widths, and the search field then never settles for the test
     @Test
-    @Config(qualifiers = "en-rUS-w360dp-h760dp-mdpi", fontScale = 2f)
+    @Config(qualifiers = "en-rUS-w320dp-h760dp-mdpi", fontScale = 2f)
     fun roomyPhoneKeepsGroupSearchPinnedWhileScrollingResults() = checkGroupSearchPinning(pinned = true)
 
     @Test

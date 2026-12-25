@@ -346,6 +346,8 @@ Both switches are on by default in **Settings > Tracking**. When you edit an exi
 
 Automatic linking checks your signed-in trackers when you start local tracking or when For You adds a version to a tracked group. You don’t need to open **See all**. If the match is clear, it can add the manga to your tracker list and sync progress. Ambiguous matches stay manual.
 
+**New in v0.9.6-fix1** · Trackers often list a manga under another language’s title. When a search for the full title finds only one entry, the app can link that entry. If its numbering, creators or type don’t fit, or its name mentions a remake or another edition, the app leaves the choice to you. A redone manga with the same name and creators can still be linked by mistake. To fix that, open the manga’s **Trackers** and pick the right entry.
+
 **From v0.9.3-fix1** · When a version automatically joins a tracked group in For You or when you open a manga, the app waits 12 seconds before checking trackers. Tap **Undo** during that time to cancel the join. To share links, turn on **Link external trackers automatically** in Tracking and **Track a group together** in Groups and ratings.
 
 For each signed-in tracker, the app first checks whether a version already has a link. If it can verify that entry, it fills in missing links for the other eligible versions. If nobody has a link, it checks up to four distinct titles from the group. MyAnimeList also checks the alternative titles on each result. A new MyAnimeList entry can start at the group’s saved chapter even if the new source is behind. An existing entry keeps its online progress. Different names for the same entry count once. If links disagree or the match is unclear, choose the entry yourself in **External tracking**.

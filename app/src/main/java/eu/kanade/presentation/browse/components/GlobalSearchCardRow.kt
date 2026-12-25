@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +34,13 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+
+// KMK: keep the cards just scrolled past, so sliding back does not build them again. Nothing extra is built while idle.
+private val CardRowCacheWindow = LazyLayoutCacheWindow(
+    aheadFraction = 1f,
+    behindFraction = 1f,
+    isNonScrollCachingEnabled = false,
+)
 
 @Composable
 fun GlobalSearchCardRow(
@@ -61,23 +69,24 @@ fun GlobalSearchCardRow(
         // KMK <--
         contentPadding = PaddingValues(MaterialTheme.padding.small),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+        // KMK
+        cacheWindow = CardRowCacheWindow,
     ) {
         items(titles) {
-            key(it.source, it.url, it.id) {
-                val title by getManga(it)
-                MangaItem(
-                    title = title.title,
-                    cover = title.asMangaCover(),
-                    usePanoramaCover = panoramaCover,
-                    isFavorite = title.favorite,
-                    onClick = { onClick(title) },
-                    onLongClick = { onLongClick(title) },
-                    // KMK -->
-                    isSelected = isSelected?.invoke(title) ?: selection.fastAny { selected -> selected.id == title.id },
-                    showLibraryState = showLibraryState,
-                    // KMK <--
-                )
-            }
+            // KMK: only the subscription belongs to one manga. Keying the whole card kept its layout from being reused.
+            val title by key(it.source, it.url, it.id) { getManga(it) }
+            MangaItem(
+                title = title.title,
+                cover = title.asMangaCover(),
+                usePanoramaCover = panoramaCover,
+                isFavorite = title.favorite,
+                onClick = { onClick(title) },
+                onLongClick = { onLongClick(title) },
+                // KMK -->
+                isSelected = isSelected?.invoke(title) ?: selection.fastAny { selected -> selected.id == title.id },
+                showLibraryState = showLibraryState,
+                // KMK <--
+            )
         }
     }
 }
@@ -98,7 +107,7 @@ internal fun MangaItem(
 ) {
     // KMK -->
     val panoramaCover = usePanoramaCover ?: Injekt.get<UiPreferences>().usePanoramaCoverFlow.collectAsState().value
-    val coverRatio = remember { mutableFloatStateOf(1f) }
+    val coverRatio = remember(cover.mangaId, cover.url) { mutableFloatStateOf(1f) }
     // KMK <--
     Box(
         modifier = Modifier.width(

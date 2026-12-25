@@ -225,7 +225,8 @@ fun MangaComfortableGridItem(
     // KMK <--
 ) {
     // KMK -->
-    val coverIsWide = coverRatio.floatValue <= RatioSwitchToPanorama
+    // The cover's shape matters only with panorama covers on. Reading it otherwise drew each card again once its cover loaded.
+    val coverIsWide = usePanoramaCover && coverRatio.floatValue <= RatioSwitchToPanorama
     val bgColor = coverData.dominantCoverColors?.first?.let { Color(it) }.takeIf { libraryColored }
     val onBgColor = coverData.dominantCoverColors?.second.takeIf { libraryColored }
     // KMK <--
@@ -246,7 +247,7 @@ fun MangaComfortableGridItem(
                             tint = onBgColor,
                         )
                     } else {
-                        if (fitToPanoramaCover && usePanoramaCover && coverIsWide) {
+                        if (fitToPanoramaCover && coverIsWide) {
                             MangaCover.Panorama(
                                 modifier = Modifier
                                     // KMK -->
@@ -283,7 +284,7 @@ fun MangaComfortableGridItem(
                                     val image = result.result.image
                                     coverRatio.floatValue = image.height.toFloat() / image.width
                                 },
-                                scale = if (usePanoramaCover && coverIsWide) {
+                                scale = if (coverIsWide) {
                                     ContentScale.Fit
                                 } else {
                                     ContentScale.Crop
@@ -294,7 +295,7 @@ fun MangaComfortableGridItem(
                     }
                 },
                 // KMK -->
-                ratio = if (fitToPanoramaCover && usePanoramaCover && coverIsWide) {
+                ratio = if (fitToPanoramaCover && coverIsWide) {
                     MangaCover.Panorama.ratio
                 } else {
                     MangaCover.Book.ratio

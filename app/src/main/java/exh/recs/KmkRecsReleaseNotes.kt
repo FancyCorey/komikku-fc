@@ -43,6 +43,9 @@ object KmkRecsReleaseNotes {
         - **Manga pages:** Saved chapters can appear while extensions start. The app prepares cover colors in the background. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#what-changes-and-what-stays-familiar)
         - **Best Version:** Chapter comparisons use the full phone width. Zoom in on a panel and drag to the edge of the page. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/versions.md#preview-pages)
         - **Use as main:** Tapped the pin by mistake? Tap **Undo** to bring back your previous main source. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#switch-to-another-source)
+        - **Scrolling For You:** Rows you’ve just passed stay ready, so a feed with many sources scrolls more smoothly. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#where-you-find-it)
+        - **Automatic tracker linking:** When a search for the full title finds one entry, the app can link it even if the tracker uses another name. If it looks like a remake or another edition, you choose. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker)
+        - **Track locally:** **Find group** and **Create a group** now sit beside the group, apart from your external trackers. [Guide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#track-several-manga-from-for-you)
 
         ##### Fixed
 

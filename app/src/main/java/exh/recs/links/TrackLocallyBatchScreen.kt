@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
@@ -1023,21 +1024,22 @@ class TrackLocallyBatchScreen(private val mangaIds: List<Long>) : Screen() {
                             linkedTrackers = trackerLinks[row.manga.id].orEmpty(),
                             hideCovers = hideNames,
                             linkRun = rowRun,
-                        )
-                        BatchRecoveryActions(
-                            row = row,
-                            busy = rowBusy,
-                            onFindGroup = { picking = row.manga.id },
-                            onFindOtherVersions = { findOtherVersions(row.manga.id) },
-                        )
-                        BatchSetupStatus(
-                            row = row,
-                            finishing = state.finishingSetup == row.manga.id,
-                            retryEnabled = !rowBusy && !state.refreshingGroups,
-                            onRetry = { model.retrySetup(index) },
-                            onTrack = { model.setTarget(index, TrackLocallyTarget.OnItsOwn) },
-                            onSkip = { model.setTarget(index, TrackLocallyTarget.Skip) },
-                        )
+                        ) {
+                            BatchRecoveryActions(
+                                row = row,
+                                busy = rowBusy,
+                                onFindGroup = { picking = row.manga.id },
+                                onFindOtherVersions = { findOtherVersions(row.manga.id) },
+                            )
+                            BatchSetupStatus(
+                                row = row,
+                                finishing = state.finishingSetup == row.manga.id,
+                                retryEnabled = !rowBusy && !state.refreshingGroups,
+                                onRetry = { model.retrySetup(index) },
+                                onTrack = { model.setTarget(index, TrackLocallyTarget.OnItsOwn) },
+                                onSkip = { model.setTarget(index, TrackLocallyTarget.Skip) },
+                            )
+                        }
                     }
                 }
             }
@@ -1274,13 +1276,7 @@ internal fun BatchSetupStatus(
         row.result == TrackLocallyResult.ADDED -> stringResource(KMR.strings.track_locally_state_added)
         else -> return
     }
-    Column(
-        Modifier.fillMaxWidth().padding(
-            start = MaterialTheme.padding.medium,
-            end = MaterialTheme.padding.medium,
-            bottom = MaterialTheme.padding.small,
-        ),
-    ) {
+    Column(Modifier.fillMaxWidth()) {
         Text(
             text = status,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -1371,12 +1367,14 @@ internal fun BatchRecoveryActions(
     onFindOtherVersions: () -> Unit,
 ) {
     if (!TrackLocallyBatchPolicy.canFindGroup(row, busy) && !TrackLocallyBatchPolicy.showOtherVersionsInline(row)) return
+    // Small side padding lines the labels up with the destination text above them.
+    val labelPadding = PaddingValues(horizontal = MaterialTheme.padding.extraSmall)
     FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
+        Modifier.fillMaxWidth(),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
         if (TrackLocallyBatchPolicy.canFindGroup(row, busy)) {
-            TextButton(onClick = onFindGroup, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+            TextButton(onClick = onFindGroup, modifier = Modifier.defaultMinSize(minHeight = 48.dp), contentPadding = labelPadding) {
                 Text(androidStringResource(R.string.kmk_bulk_tracking_find_group))
             }
         }
@@ -1385,6 +1383,7 @@ internal fun BatchRecoveryActions(
                 onClick = onFindOtherVersions,
                 enabled = TrackLocallyBatchPolicy.canFindOtherVersions(row, busy),
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                contentPadding = labelPadding,
             ) {
                 // It searches other sources and builds a group from the picks.
                 Text(androidStringResource(R.string.kmk_bulk_tracking_create_group))
@@ -1454,6 +1453,8 @@ internal fun BatchRow(
     linkedTrackers: Set<Long> = emptySet(),
     hideCovers: Boolean = false,
     linkRun: TrackerAutoLinker.Run? = null,
+    // Group choices and setup results, shown with the destination and apart from the external trackers
+    groupActions: @Composable () -> Unit = {},
 ) {
     val recoveryChoice = TrackLocallyBatchPolicy.requiresRecoveryChoice(row)
     val editable = TrackLocallyBatchPolicy.editable(row, running)
@@ -1550,7 +1551,7 @@ internal fun BatchRow(
                     row.result == TrackLocallyResult.NEEDS_STATUS -> androidStringResource(R.string.kmk_bulk_tracking_needs_status)
                     row.result == TrackLocallyResult.NEEDS_GROUP ->
                         if (recoveryChoice) null else stringResource(KMR.strings.track_locally_state_needs_group)
-                    // BatchSetupStatus shows the group result or retry action below this row.
+                    // BatchSetupStatus shows the group result or retry action below.
                     row.result == TrackLocallyResult.SETUP_INCOMPLETE || row.result == TrackLocallyResult.ADDED -> null
                     row.trackedBeforeBatch == true -> androidStringResource(R.string.kmk_bulk_tracking_already_tracked)
                     row.result == TrackLocallyResult.TRACKED -> androidStringResource(R.string.kmk_bulk_tracking_tracked)
@@ -1569,7 +1570,17 @@ internal fun BatchRow(
                     )
                 }
             }
+            groupActions()
         }
+    }
+    val arrow: @Composable () -> Unit = {
+        Icon(
+            Icons.AutoMirrored.Outlined.ArrowForward,
+            contentDescription = null,
+            // Level with the middle of a cover, so it stays put when the group side grows
+            modifier = Modifier.padding(top = MaterialTheme.padding.medium),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     Row(
         Modifier
@@ -1582,12 +1593,15 @@ internal fun BatchRow(
             if (maxWidth < 520.dp || LocalDensity.current.fontScale >= 1.5f) {
                 Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(MaterialTheme.padding.small)) {
                     Row(Modifier.fillMaxWidth(), content = edition)
-                    Row(Modifier.fillMaxWidth(), content = destination)
+                    Row(Modifier.fillMaxWidth()) {
+                        arrow()
+                        destination()
+                    }
                 }
             } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth()) {
                     edition()
-                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    arrow()
                     destination()
                 }
             }

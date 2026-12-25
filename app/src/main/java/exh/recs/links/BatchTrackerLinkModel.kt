@@ -44,6 +44,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
 import java.security.MessageDigest
+import java.text.Normalizer
 import java.util.Locale
 
 // KMK -->
@@ -88,6 +89,7 @@ internal object TrackerMatchPolicy {
         editionTitles: Collection<String> = names,
         complete: List<Boolean> = responses.map { true },
         ownTitle: String = names.firstOrNull().orEmpty(),
+        creators: List<String> = emptyList(),
     ): Verdict {
         if (names.isEmpty() || names.size != responses.size || submitted.size != names.size || complete.size != names.size) {
             return Verdict.NoMatch
@@ -95,11 +97,60 @@ internal object TrackerMatchPolicy {
         val keys = names.map(::normalize)
         if (keys.any { it.isEmpty() }) return Verdict.NoMatch
         val editions = editionTitles.mapTo(mutableSetOf(), ::normalize)
-        if (normalize(ownTitle) == keys[0]) verifiedTitleMatch(keys, responses, submitted, editions, complete)?.let { return it }
+        // A shortened query (MyAnimeList sends 64 characters) didn't search for the whole title
+        val searchedOwnTitle = normalize(ownTitle) == keys[0] && normalize(submitted[0]) == keys[0]
+        if (searchedOwnTitle) verifiedTitleMatch(keys, responses, submitted, editions, complete)?.let { return it }
         // A later page could hold another entry with the same name, or the right one
         if (complete.any { !it }) return Verdict.NeedsChoice
-        return evidenceMatch(keys, responses, submitted, editions)
+        val verdict = evidenceMatch(keys, responses, submitted, editions)
+        if (verdict != Verdict.NoMatch || !searchedOwnTitle) return verdict
+        return onlyTitleResult(keys, responses, ownTitle, creators) ?: verdict
     }
+
+    /**
+     * Services often list a manga under another language's title. When a complete search for the manga's full title
+     * finds a single entry, that entry is the match unless something points to a different one: another name's search
+     * that misses it, or signs of a remake, sequel or novel ([mayBeAnotherEdition]). Then the reader picks.
+     */
+    private fun onlyTitleResult(
+        keys: List<String>,
+        responses: List<List<TrackSearch>>,
+        ownTitle: String,
+        creators: List<String>,
+    ): Verdict? {
+        val entry = responses[0].singleOrNull() ?: return null
+        if (entry.remote_id <= 0 || keys[0].length <= SHORT_TITLE_LENGTH || normalize(entry.title).length <= SHORT_TITLE_LENGTH) return null
+        val contradicted = responses.any { results -> results.isNotEmpty() && results.none { it.remote_id == entry.remote_id } }
+        return if (contradicted || mayBeAnotherEdition(entry, ownTitle, creators)) Verdict.NeedsChoice else Verdict.Match(entry)
+    }
+
+    /** A redone manga usually keeps its name, so compare what still differs: numbers, edition words, type and creators. */
+    private fun mayBeAnotherEdition(entry: TrackSearch, ownTitle: String, creators: List<String>): Boolean {
+        fun numbers(title: String) = NUMBER.findAll(title).map { it.value.trimStart('0') }.toSet()
+        fun editionWords(title: String) = EDITION_WORD.findAll(title).map { it.value.lowercase(Locale.ROOT) }.toSet()
+        val titles = listOf(entry.title) + entry.alternativeTitles
+        if (titles.none { numbers(it) == numbers(ownTitle) }) return true
+        if (editionWords(entry.title) != editionWords(ownTitle)) return true
+        if (entry.publishing_type.contains("novel", ignoreCase = true)) return true
+        // Services order and spell names differently: one shared part is enough. Names in another script prove nothing.
+        val own = nameParts(creators)
+        val listed = nameParts(entry.authors + entry.artists)
+        return own.isNotEmpty() && listed.isNotEmpty() && own.none { it in listed }
+    }
+
+    private fun nameParts(names: List<String>): Set<String> = names.flatMapTo(mutableSetOf()) { name ->
+        val plain = Normalizer.normalize(name, Normalizer.Form.NFD).replace(COMBINING_MARK, "").lowercase(Locale.ROOT)
+        LATIN_NAME_PART.findAll(plain).map { it.value }
+    }
+
+    private val NUMBER = Regex("[0-9]+")
+    private val EDITION_WORD = Regex(
+        "\\b(remake|remade|remaster|remastered|reboot|redraw|redrawn|revised|new edition|sequel|gaiden|side story|spin-?off|" +
+            "anthology|doujinshi|pilot|one-?shot|novel)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+    private val COMBINING_MARK = Regex("\\p{M}+")
+    private val LATIN_NAME_PART = Regex("[a-z]{2,}")
 
     private fun TrackSearch.evidence(keys: List<String>): List<String> =
         (listOf(normalize(title)) + alternativeTitles.map(::normalize)).filter { it in keys }
@@ -117,8 +168,7 @@ internal object TrackerMatchPolicy {
         editions: Set<String>,
         complete: List<Boolean>,
     ): Verdict? {
-        // A shortened query (MyAnimeList sends 64 characters) didn't search for the whole title
-        if (!complete[0] || normalize(submitted[0]) != keys[0]) return null
+        if (!complete[0]) return null
         val own = keys[0]
         val named = responses[0].filter { own in it.evidence(keys) }
         if (named.isEmpty()) return null
@@ -749,7 +799,16 @@ internal object TrackerAutoLinker {
                 }
                 if (!current() || !eligible() || !current()) return Outcome.FAILED
                 if (ownTitle() != ownTitle) return Outcome.FAILED
-                val verdict = TrackerMatchPolicy.decide(names, responses, submitted, editionTitles ?: names, complete, ownTitle.orEmpty())
+                val creators = getManga.value.await(mangaId)?.let { listOfNotNull(it.author, it.artist) }.orEmpty()
+                val verdict = TrackerMatchPolicy.decide(
+                    names,
+                    responses,
+                    submitted,
+                    editionTitles ?: names,
+                    complete,
+                    ownTitle.orEmpty(),
+                    creators,
+                )
                 // A sibling's bind can share its link while these searches are in flight.
                 binding.withLock {
                     when {

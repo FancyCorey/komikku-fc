@@ -366,14 +366,21 @@ class BatchTrackerLinkModelTest {
         val other = result("Different title", 88)
         val responses = listOf(listOf(hit), listOf(hit))
         assertEquals(hit, TrackerMatchPolicy.confidentMatch(names, responses))
-        assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), emptyList())))
+        // The full title's only result settles it unless another name's search misses it
+        assertEquals(hit, TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), emptyList())))
+        assertEquals(hit, TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), listOf(hit, other))))
         assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), listOf(other))))
-        assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit), listOf(hit, other))))
+        assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(emptyList(), listOf(hit))))
+        assertNull(TrackerMatchPolicy.confidentMatch(names, listOf(listOf(hit, other), emptyList())))
         // The complete search for the manga's own title found it: another name's lone, unnamed result can't veto it
         assertEquals(99L, TrackerMatchPolicy.confidentMatch(names, listOf(listOf(result(names.first(), 99)), listOf(other)))?.remote_id)
-        assertNull(TrackerMatchPolicy.confidentMatch(names, responses, listOf("First edition", "FIRST EDITION")))
+        // Without the manga's own title, two spellings of one query are one vote
+        fun byOtherNames(names: List<String>, submitted: List<String> = names) =
+            TrackerMatchPolicy.decide(names, responses, submitted, ownTitle = "!!!")
+        assertEquals(TrackerMatchPolicy.Verdict.Match(hit), byOtherNames(names))
+        assertEquals(TrackerMatchPolicy.Verdict.NoMatch, byOtherNames(names, listOf("First edition", "FIRST EDITION")))
         assertNull(TrackerMatchPolicy.confidentMatch(listOf("Short", "Other translation"), responses))
-        assertNull(TrackerMatchPolicy.confidentMatch(listOf("First edition", "First edition!"), responses))
+        assertEquals(TrackerMatchPolicy.Verdict.NoMatch, byOtherNames(listOf("First edition", "First edition!")))
         hit.remote_id = 0
         assertNull(TrackerMatchPolicy.confidentMatch(names, responses))
     }
@@ -574,8 +581,58 @@ class BatchTrackerLinkModelTest {
         assertEquals(exact, match(exact, result("Other", 11)))
         assertEquals(12L, match(result("Tower Farming", 12))?.remote_id)
         assertNull(match(result("Solo Farming in the Tower", 1), result("Tower Farming", 2)))
-        assertNull(match(result("Tower Farming Returns", 12)))
+        assertNull(match(result("Tower Farming Returns", 12), result("Other", 11)))
         assertNull(match())
+    }
+
+    @Test
+    fun onlyResultForTheFullTitleLinksUnderAnotherNameUnlessItMayBeAnotherEdition() {
+        val title = "Solo Farming in the Tower"
+        fun decide(
+            entry: TrackSearch,
+            own: String = title,
+            creators: List<String> = emptyList(),
+            submitted: String = own,
+            complete: Boolean = true,
+        ) = TrackerMatchPolicy.decide(listOf(own), listOf(listOf(entry)), listOf(submitted), complete = listOf(complete), creators = creators)
+        fun entry(name: String = "Tap-eseo Hollo Nongsa", edit: TrackSearch.() -> Unit = {}) = result(name, 7).apply(edit)
+
+        val match = entry()
+        assertEquals(TrackerMatchPolicy.Verdict.Match(match), decide(match))
+        // Creators agree on one part, whatever the order, the accents or the script
+        val signed = entry { authors = listOf("ŌDA Eiichirō") }
+        assertEquals(TrackerMatchPolicy.Verdict.Match(signed), decide(signed, creators = listOf("Eiichiro Oda, Someone Else")))
+        val hangul = entry { authors = listOf("한글") }
+        assertEquals(TrackerMatchPolicy.Verdict.Match(hangul), decide(hangul, creators = listOf("Eiichiro Oda")))
+        val numbered = entry("Zweite Staffel") { alternativeTitles = listOf("Second Series 2") }
+        assertEquals(TrackerMatchPolicy.Verdict.Match(numbered), decide(numbered, own = "Some Series 02"))
+
+        // Signs of a remake, sequel, novel or another creator leave the pick to the reader
+        val choice = TrackerMatchPolicy.Verdict.NeedsChoice
+        assertEquals(choice, decide(signed, creators = listOf("Naoki Urasawa")))
+        assertEquals(choice, decide(entry("Tower Farming (Remake)")))
+        assertEquals(choice, decide(match, own = "$title Remake"))
+        assertEquals(choice, decide(entry("Tower Farming 2")))
+        assertEquals(choice, decide(match, own = "$title 2"))
+        assertEquals(choice, decide(entry { publishing_type = "light novel" }))
+
+        // A partial or shortened search and short titles prove nothing by themselves
+        assertEquals(choice, decide(match, complete = false))
+        assertEquals(TrackerMatchPolicy.Verdict.NoMatch, decide(match, submitted = "Solo Farming"))
+        assertEquals(TrackerMatchPolicy.Verdict.NoMatch, decide(match, own = "Kiss"))
+        assertEquals(TrackerMatchPolicy.Verdict.NoMatch, decide(entry("Kiss")))
+    }
+
+    @Test
+    fun onlyResultUnderAnotherNameIsLinkedByTheBatchAndChecksTheCreator() = runBlocking {
+        val entry = result("Localized Name", 7).apply { authors = listOf("Naoki Urasawa") }
+        coEvery { tracker.search("Solo Farming") } returns listOf(entry)
+        coEvery { titles.await(1L) } returns Manga.create().copy(id = 1L, ogTitle = "Solo Farming", ogAuthor = "Urasawa Naoki")
+        coEvery { titles.await(2L) } returns Manga.create().copy(id = 2L, ogTitle = "Solo Farming", ogAuthor = "Eiichiro Oda")
+        TrackerAutoLinker.linkAll(listOf(1, 2), linker())
+        assertEquals(1, latest.linked)
+        assertEquals(setOf(TrackerAutoLinker.Key(2, 1)), latest.choiceKeys)
+        coVerify(exactly = 1) { add.bind(tracker, any(), any(), recipientIds = any(), expectedRevision = any()) }
     }
 
     @Test
@@ -589,7 +646,7 @@ class BatchTrackerLinkModelTest {
         assertNull(match(other))
         assertNull(match(result("Another Name", 8)))
         assertNull(match(result("Other", 0).apply { alternativeTitles = listOf("Another Name") }))
-        assertNull(TrackerMatchPolicy.confidentMatch(listOf("Another Name Returns"), listOf(listOf(hit))))
+        assertNull(TrackerMatchPolicy.confidentMatch(listOf("Another Name Returns"), listOf(listOf(hit, other))))
     }
 
     @Test
@@ -1129,7 +1186,7 @@ class BatchTrackerLinkModelTest {
         aliases = listOf("Group Alias")
         val truncated = paged(result("Title 1", 7))
         coEvery { tracker.search("Title 1") } coAnswers { truncated() }
-        coEvery { tracker.search("Title 2") } returns listOf(result("Unrelated", 20))
+        coEvery { tracker.search("Title 2") } returns listOf(result("Unrelated", 20), result("Different", 21))
         coEvery { tracker.search("Title 3") } throws java.io.IOException("offline")
         coEvery { tracker.search("Group Alias") } returns emptyList()
         TrackerAutoLinker.linkAll(listOf(1, 2, 3), linker())
@@ -1149,7 +1206,8 @@ class BatchTrackerLinkModelTest {
             TrackerMatchPolicy.Verdict.NeedsChoice,
             TrackerMatchPolicy.decide(listOf("Title 1"), listOf(listOf(result("Title 1", 7))), complete = listOf(false)),
         )
-        assertEquals(TrackerMatchPolicy.Verdict.NoMatch, TrackerMatchPolicy.decide(listOf("Title 1"), listOf(listOf(result("Other", 7)))))
+        val unrelated = listOf(result("Other", 7), result("Different", 8))
+        assertEquals(TrackerMatchPolicy.Verdict.NoMatch, TrackerMatchPolicy.decide(listOf("Title 1"), listOf(unrelated)))
     }
 
     @Test

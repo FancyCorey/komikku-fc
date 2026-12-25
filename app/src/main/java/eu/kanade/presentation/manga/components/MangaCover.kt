@@ -29,8 +29,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
-import coil3.compose.SubcomposeAsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_BIG
@@ -80,6 +80,7 @@ enum class MangaCover(val ratio: Float) {
     ) {
         // KMK -->
         var succeed by remember(data) { mutableStateOf(false) }
+        var failed by remember(data) { mutableStateOf(false) }
         // KMK <--
 
         val modifierColored = modifier
@@ -108,51 +109,51 @@ enum class MangaCover(val ratio: Float) {
         } else {
             data
         }
-        SubcomposeAsyncImage(
-            model = model,
-            // KMK -->
-            // KMK: keep the themed frame still. Coil fades in uncached artwork using the app motion scale.
-            loading = {},
-            error = {
-                Box(
-                    modifier = modifierColored,
-                ) {
-                    Image(
-                        imageVector = ImageVector.vectorResource(R.drawable.cover_error_vector),
-                        contentDescription = contentDescription,
-                        modifier = Modifier
-                            .size(
-                                when (size) {
-                                    Size.Big -> COVER_TEMPLATE_SIZE_BIG
-                                    Size.Medium -> COVER_TEMPLATE_SIZE_MEDIUM
-                                    else -> COVER_TEMPLATE_SIZE_NORMAL
-                                },
-                            )
-                            .align(Alignment.Center),
-                        colorFilter = ColorFilter.tint(
-                            tint?.let { Color(it) } ?: CoverPlaceholderOnBgColor,
-                        ),
-                    )
-                }
-            },
-            onError = {
-                succeed = false
-                onCoverError?.invoke()
-            },
-            onSuccess = { result ->
-                succeed = true
-                if (onCoverLoaded != null) {
-                    when (data) {
-                        is Manga -> onCoverLoaded(data.asMangaCover(), result)
-                        is DomainMangaCover -> onCoverLoaded(data, result)
+        // KMK -->
+        // A plain image instead of a subcomposed one: rows of covers are built while the page scrolls.
+        Box(modifier = modifierColored) {
+            AsyncImage(
+                model = model,
+                contentDescription = contentDescription,
+                modifier = Modifier.matchParentSize(),
+                contentScale = scale,
+                onSuccess = { result ->
+                    failed = false
+                    succeed = true
+                    if (onCoverLoaded != null) {
+                        when (data) {
+                            is Manga -> onCoverLoaded(data.asMangaCover(), result)
+                            is DomainMangaCover -> onCoverLoaded(data, result)
+                        }
                     }
-                }
-            },
-            // KMK <--
-            contentDescription = contentDescription,
-            modifier = modifierColored,
-            contentScale = scale,
-        )
+                },
+                onError = {
+                    succeed = false
+                    failed = true
+                    onCoverError?.invoke()
+                },
+            )
+            if (failed) {
+                Image(
+                    imageVector = ImageVector.vectorResource(R.drawable.cover_error_vector),
+                    // The image above already carries the description.
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(
+                            when (size) {
+                                Size.Big -> COVER_TEMPLATE_SIZE_BIG
+                                Size.Medium -> COVER_TEMPLATE_SIZE_MEDIUM
+                                else -> COVER_TEMPLATE_SIZE_NORMAL
+                            },
+                        )
+                        .align(Alignment.Center),
+                    colorFilter = ColorFilter.tint(
+                        tint?.let { Color(it) } ?: CoverPlaceholderOnBgColor,
+                    ),
+                )
+            }
+        }
+        // KMK <--
     }
 
     companion object {

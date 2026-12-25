@@ -44,8 +44,10 @@ class MyAnimeListSearchTest {
         for (metadata in listOf("", "null", "{}", """{"en":"","synonyms":null}""")) {
             val hits = read(if (metadata.isEmpty()) "" else ""","alternative_titles":$metadata""")
             assertTrue(hits.single().alternativeTitles.isEmpty())
-            assertNull(TrackerMatchPolicy.confidentMatch(listOf(query), listOf(hits)))
-            assertEquals(7L, TrackerMatchPolicy.confidentMatch(listOf("A Knight Abroad"), listOf(hits))?.remote_id)
+            // A second result, so the full title's only result can't settle the match
+            val several = listOf(hits + read("").onEach { it.remote_id = 8L }.onEach { it.title = "Unrelated" })
+            assertNull(TrackerMatchPolicy.confidentMatch(listOf(query), several))
+            assertEquals(7L, TrackerMatchPolicy.confidentMatch(listOf("A Knight Abroad"), several)?.remote_id)
         }
     }
 }
