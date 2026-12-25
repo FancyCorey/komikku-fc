@@ -14,6 +14,7 @@ import exh.recs.ForYouArrangementSnapshot
 import exh.recs.ForYouResultBudgetPolicy
 import exh.recs.ForYouSourceOrderSnapshot
 import exh.recs.GroupPreviewBudgetPolicy
+import exh.recs.RecentReadingPolicy
 import exh.recs.RecommendationEnrichmentCapPolicy
 import exh.recs.RecommendationLanguageAvailabilityPolicy
 import exh.recs.RecommendationSourceFilter
@@ -32,6 +33,9 @@ import exh.recs.evaluation.SourceAutoRecheckPolicy
 import exh.recs.sourceprefs.RecommendationSourcePreference
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import exh.util.PackageOperationKind
+import exh.util.PreferenceJournalActionType
+import exh.util.PreferenceUndoEntry
+import exh.util.PreferenceUndoJournal
 import exh.util.recordPackageOperationReceipt
 import exh.util.recordUserInitiatedInstall
 import kotlinx.collections.immutable.ImmutableList
@@ -192,6 +196,7 @@ class RecommendationsSettingsScreenModel(
     // KMK <--
     // KMK --> v0.8.24 recent-reading profile
     private val recentReadingEnabledPref = sourcePreferences.recommendationRecentReadingEnabled()
+    private val recentReadingInfluencePref = sourcePreferences.recommendationRecentReadingInfluence()
     private val recentReadingWindowDaysPref = sourcePreferences.recommendationRecentReadingWindowDays()
     private val recentReadingMinChaptersPref = sourcePreferences.recommendationRecentReadingMinChapters()
     // KMK <--
@@ -269,6 +274,7 @@ class RecommendationsSettingsScreenModel(
                 // KMK <--
                 // KMK --> v0.8.24: resolved on read, like every bounded value above
                 recentReadingEnabled = recentReadingEnabledPref.get(),
+                recentReadingInfluence = exh.recs.RecentReadingPolicy.resolveInfluence(recentReadingInfluencePref.get()),
                 recentReadingWindowDays = exh.recs.RecentReadingPolicy.resolveWindowDays(recentReadingWindowDaysPref.get()),
                 recentReadingMinChapters = exh.recs.RecentReadingPolicy.resolveMinChapters(recentReadingMinChaptersPref.get()),
                 // KMK <--
@@ -701,6 +707,16 @@ class RecommendationsSettingsScreenModel(
             enabled,
         ) { recentReadingEnabledPref.set(enabled) }
         mutableState.update { it.copy(recentReadingEnabled = enabled) }
+    }
+
+    fun setRecentReadingInfluence(value: Int) {
+        val selection = sourcePreferences.selectRecentReadingInfluence(value)
+        mutableState.update {
+            it.copy(
+                recentReadingEnabled = selection.enabled,
+                recentReadingInfluence = RecentReadingPolicy.resolveInfluence(selection.level),
+            )
+        }
     }
 
     fun setRecentReadingWindowDays(value: Int) {
@@ -1850,6 +1866,7 @@ class RecommendationsSettingsScreenModel(
         // KMK <--
         // KMK --> v0.8.24 recent-reading profile
         val recentReadingEnabled: Boolean = exh.recs.RecentReadingPolicy.DEFAULT_ENABLED,
+        val recentReadingInfluence: Int = exh.recs.RecentReadingPolicy.BALANCED,
         val recentReadingWindowDays: Int = exh.recs.RecentReadingPolicy.DEFAULT_WINDOW_DAYS,
         val recentReadingMinChapters: Int = exh.recs.RecentReadingPolicy.DEFAULT_MIN_CHAPTERS,
         // KMK <--
@@ -2004,3 +2021,38 @@ class RecommendationsSettingsScreenModel(
 
 internal const val SOURCES_TO_TRY_INSTALL_TIMEOUT_MS = 90_000L
 // KMK <--
+
+internal data class RecentReadingSelection(val enabled: Boolean, val level: Int)
+
+// The switch and remembered level form one user action. Undo checks both before restoring either.
+internal fun SourcePreferences.selectRecentReadingInfluence(value: Int): RecentReadingSelection {
+    val enabled = recommendationRecentReadingEnabled()
+    val level = recommendationRecentReadingInfluence()
+    fun read() = RecentReadingSelection(enabled.get(), level.get())
+    fun write(selection: RecentReadingSelection) {
+        if (!selection.enabled && enabled.get()) enabled.set(false)
+        if (level.get() != selection.level) level.set(selection.level)
+        if (selection.enabled && !enabled.get()) enabled.set(true)
+    }
+
+    val before = read()
+    val after = if (value == RecentReadingPolicy.OFF) {
+        before.copy(enabled = false)
+    } else {
+        RecentReadingSelection(true, RecentReadingPolicy.resolveInfluence(value))
+    }
+    if (before == after) return before
+    val entry = PreferenceUndoEntry(
+        id = PreferenceUndoEntry.newId(),
+        timestamp = System.currentTimeMillis(),
+        actionType = PreferenceJournalActionType.RECENT_READING,
+        identityKey = "recentReadingInfluence",
+        previousValue = before,
+        expectedPostValue = after,
+        readCurrent = { read() },
+        restore = { write(it) },
+    )
+    write(after)
+    PreferenceUndoJournal.record(entry)
+    return after
+}

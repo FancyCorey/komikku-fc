@@ -35,7 +35,9 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -396,6 +398,7 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                         model.changeMainSources(plan) { result ->
                             handle(result) {}
                             if (result.succeeded) {
+                                undoId = result.undoEntryId
                                 undoLabel = R.string.kmk_manage_undo_primary
                                 undoGroup = null
                                 picked = plan.without
@@ -474,43 +477,18 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                 actionModeCounter = if (selectedId == null) picked.size else 0,
                 onCancelActionMode = { picked = emptyList() },
                 actionModeActions = {
-                    // Large text leaves no room for Merge beside the count, so it moves into the menu there
-                    val mergeInMenu = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f &&
-                        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
-                    IconButton(enabled = window != null && selectingAll == null, onClick = {
-                        selectAllFailed = false
-                        selectingAll = window
-                    }) {
-                        Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(MR.strings.action_select_all))
-                    }
-                    IconButton(onClick = { categoryTargets = ArrayList(picked) }) {
-                        Icon(Icons.Outlined.Folder, contentDescription = androidString(R.string.kmk_groups_assign_categories))
-                    }
-                    if (!mergeInMenu) {
-                        TextButton(enabled = picked.size >= 2, onClick = { mergingPicked = true }) {
-                            Text(stringResource(KMR.strings.same_name_groups_bulk_confirm))
-                        }
-                    }
-                    OverflowMenu(stringResource(MR.strings.action_menu_overflow_description)) { close ->
-                        if (mergeInMenu) {
-                            DropdownMenuItem(
-                                enabled = picked.size >= 2,
-                                text = { Text(stringResource(KMR.strings.same_name_groups_bulk_confirm)) },
-                                onClick = {
-                                    close()
-                                    mergingPicked = true
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            enabled = pendingEdits == 0,
-                            text = { Text(androidString(R.string.main_source_change)) },
-                            onClick = {
-                                close()
-                                changingMain = true
-                            },
-                        )
-                    }
+                    GroupSelectionActions(
+                        canSelectAll = window != null && selectingAll == null,
+                        canMerge = picked.size >= 2,
+                        canChangeMain = pendingEdits == 0,
+                        onSelectAll = {
+                            selectAllFailed = false
+                            selectingAll = window
+                        },
+                        onCategories = { categoryTargets = ArrayList(picked) },
+                        onMerge = { mergingPicked = true },
+                        onChangeMain = { changingMain = true },
+                    )
                 },
                 actions = {
                     if (focusedGroupId == null && selectedId == null && catalogue != null) ListActions()
@@ -592,19 +570,40 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
                             Unit
                         }
                         val recovery = undoResult?.takeIf { it.membershipRestored && it != GroupUndoNotice.RESTORED }
-                        if (recovery != null) {
-                            GroupUndoRecoveryNotice(recovery, onRetry = runUndo, enabled = pendingEdits == 0)
-                        } else if (undoId != null) {
-                            mainSourceNotice?.let {
-                                Text(mainSourceNoticeText(it), Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                        val undoButton: @Composable (Boolean) -> Unit = { enabled ->
+                            TextButton(
+                                onClick = runUndo,
+                                enabled = enabled,
+                                colors = if (mainSourceNotice != null) groupNoticeActionColors() else ButtonDefaults.textButtonColors(),
+                                modifier = Modifier.focusRequester(undoFocus),
+                            ) {
+                                Text(androidString(undoLabel))
                             }
-                            TextButton(onClick = runUndo, modifier = Modifier.focusRequester(undoFocus)) { Text(androidString(undoLabel)) }
-                            LaunchedEffect(undoId, focusUndo) {
-                                if (focusUndo) {
+                            LaunchedEffect(undoId, focusUndo, enabled) {
+                                if (focusUndo && enabled) {
                                     undoFocus.requestFocus()
                                     focusUndo = false
                                 }
                             }
+                        }
+                        GroupResultNotice(
+                            result = mainSourceNotice?.takeIf { recovery == null },
+                            enabled = pendingEdits == 0,
+                            onDismiss = {
+                                mainSourceNotice = null
+                                undoId = null
+                                focusUndo = false
+                            },
+                            message = { notice, _ ->
+                                Text(mainSourceNoticeText(notice), style = MaterialTheme.typography.bodyMedium)
+                            },
+                        ) { _, enabled ->
+                            if (undoId != null && mainSourceNotice != null && recovery == null) undoButton(enabled)
+                        }
+                        if (recovery != null) {
+                            GroupUndoRecoveryNotice(recovery, onRetry = runUndo, enabled = pendingEdits == 0)
+                        } else if (undoId != null && mainSourceNotice == null) {
+                            undoButton(pendingEdits == 0)
                         }
                         undoResult?.takeIf { recovery == null }?.let { result ->
                             val message = when (result) {
@@ -1369,17 +1368,72 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
             }
         }
     }
+}
 
-    @Composable
-    private fun OverflowMenu(description: String, items: @Composable (close: () -> Unit) -> Unit) {
-        var open by remember { mutableStateOf(false) }
-        Box {
-            IconButton(onClick = { open = true }) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = description)
+// KMK 0.9.6-fix1
+@Composable
+private fun GroupSelectionActions(
+    canSelectAll: Boolean,
+    canMerge: Boolean,
+    canChangeMain: Boolean,
+    onSelectAll: () -> Unit,
+    onCategories: () -> Unit,
+    onMerge: () -> Unit,
+    onChangeMain: () -> Unit,
+) {
+    val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    val compact = width < 360 || (fontScale > 1.3f && width < 600)
+    val categories = androidString(R.string.kmk_groups_assign_categories)
+    val merge = stringResource(KMR.strings.same_name_groups_bulk_confirm)
+    val changeMain = androidString(R.string.main_source_change)
+    IconButton(enabled = canSelectAll, onClick = onSelectAll) {
+        Icon(Icons.Outlined.SelectAll, contentDescription = stringResource(MR.strings.action_select_all))
+    }
+    if (width >= 600 && fontScale <= 1.3f) {
+        TextButton(enabled = canChangeMain, onClick = onChangeMain) { Text(changeMain) }
+    } else {
+        IconButton(enabled = canChangeMain, onClick = onChangeMain) {
+            Icon(Icons.Outlined.SwapHoriz, contentDescription = changeMain)
+        }
+    }
+    if (width >= 360) {
+        IconButton(onClick = onCategories) { Icon(Icons.Outlined.Folder, contentDescription = categories) }
+    }
+    if (compact) {
+        OverflowMenu(stringResource(MR.strings.action_menu_overflow_description)) { close ->
+            if (width < 360) {
+                DropdownMenuItem(
+                    text = { Text(categories) },
+                    onClick = {
+                        close()
+                        onCategories()
+                    },
+                )
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                items { open = false }
-            }
+            DropdownMenuItem(
+                enabled = canMerge,
+                text = { Text(merge) },
+                onClick = {
+                    close()
+                    onMerge()
+                },
+            )
+        }
+    } else {
+        TextButton(enabled = canMerge, onClick = onMerge) { Text(merge) }
+    }
+}
+
+@Composable
+private fun OverflowMenu(description: String, items: @Composable (close: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = description)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            items { open = false }
         }
     }
 }

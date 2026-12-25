@@ -2,6 +2,7 @@ package tachiyomi.macrobenchmark
 
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import org.junit.Rule
 import org.junit.Test
 
@@ -17,17 +18,20 @@ class BaselineProfileGenerator {
             pressHome()
             startActivityAndWait()
 
-            device.findObject(By.text("Updates")).click()
+            // KMK: a cold install may still be showing its update notice.
+            dismissFirstRunUiIfPresent()
+            fun visit(label: String) {
+                val tab = device.wait(Until.findObject(By.text(label)), 10_000)
+                    ?: error("$label did not appear")
+                tab.click()
+                device.waitForIdle()
+            }
 
-            device.findObject(By.text("History")).click()
-
-            // TODO: automate storage permissions and possibly open manga details screen too?
-            // device.findObject(By.text("Browse")).click()
-            // device.findObject(By.text("Extensions")).click()
-            // device.swipe(150, 150, 50, 150, 1)
-
-            device.findObject(By.text("More")).click()
-            device.findObject(By.text("Settings")).click()
+            visit("Updates")
+            visit("History")
+            openAndScrollForYou()
+            visit("More")
+            visit("Settings")
         },
     )
 }

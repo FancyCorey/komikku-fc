@@ -370,7 +370,8 @@ open class ReaderActivity : BaseActivity() {
                         displayRefreshHost.flash()
                     }
                     is ReaderViewModel.Event.SetOrientation -> {
-                        setOrientation(event.orientation)
+                        // KMK: a queued change can outlive the manga that requested it.
+                        viewModel.currentOrientationFor(event)?.let(::setOrientation)
                     }
                     is ReaderViewModel.Event.SavedImage -> {
                         onSaveImageResult(event.result)

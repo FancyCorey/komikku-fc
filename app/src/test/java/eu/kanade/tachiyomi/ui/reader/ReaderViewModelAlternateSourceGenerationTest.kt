@@ -421,6 +421,70 @@ class ReaderViewModelAlternateSourceGenerationTest {
     }
 
     @Test
+    fun viewerChangesKeepLivePageAndDoNotBlockEachOtherWhileEventsArePaused() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val flags = mockk<SetMangaViewerFlags>(relaxed = true)
+        val writes = CopyOnWriteArrayList<String>()
+        coEvery { flags.awaitSetReadingMode(any(), any()) } coAnswers {
+            writes.add("mode")
+            Unit
+        }
+        coEvery { flags.awaitSetOrientation(any(), any()) } coAnswers {
+            writes.add("orientation")
+            Unit
+        }
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(incognito = true, pageCount = 3, flags = flags)
+            val model = requireNotNull(fixture).viewModel
+            assertTrue(model.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            val chapter = requireNotNull(model.state.value.viewerChapters).currChapter
+            chapter.requestedPage = 2
+            model.setMangaReadingMode(eu.kanade.tachiyomi.ui.reader.setting.ReadingMode.DEFAULT)
+            model.setMangaOrientationType(eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation.DEFAULT)
+            model.setMangaReadingMode(eu.kanade.tachiyomi.ui.reader.setting.ReadingMode.DEFAULT)
+            awaitReal(5_000) { while (writes.size < 3) delay(10) }
+            assertEquals(listOf("mode", "orientation", "mode"), writes)
+            assertEquals(2, chapter.requestedPage)
+        } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun leavingReaderFinishesAcceptedModeWrite() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val saved = CompletableDeferred<Unit>()
+        val flags = mockk<SetMangaViewerFlags>(relaxed = true)
+        coEvery { flags.awaitSetReadingMode(any(), any()) } coAnswers {
+            started.complete(Unit)
+            release.await()
+            saved.complete(Unit)
+            Unit
+        }
+        var fixture: Fixture? = null
+        try {
+            fixture = fixture(flags = flags)
+            val model = requireNotNull(fixture).viewModel
+            assertTrue(model.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            model.setMangaReadingMode(eu.kanade.tachiyomi.ui.reader.setting.ReadingMode.DEFAULT)
+            awaitReal(5_000) { started.await() }
+            val jobs = scopeJobs(fixture).toList()
+            store.clear()
+            release.complete(Unit)
+            awaitReal(5_000) {
+                saved.await()
+                jobs.joinAll()
+            }
+        } finally {
+            release.complete(Unit)
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
     fun aDelayedEarlierPageCannotReplaceTheLaterPageOfTheSameChapter() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         val gate = FirstProgressSaveGate()
@@ -2634,6 +2698,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
     }
 
     private fun fixture(
+        flags: SetMangaViewerFlags = mockk(relaxed = true),
         downloadAhead: Int = 0,
         incognito: Boolean = false,
         chapterSorting: Long = Manga.CHAPTER_SORTING_SOURCE,
@@ -2750,7 +2815,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             getNextChapters = getNextChapters,
             upsertHistory = upsertHistory,
             updateChapter = updateChapter,
-            setMangaViewerFlags = mockk<SetMangaViewerFlags>(relaxed = true),
+            setMangaViewerFlags = flags,
             getIncognitoState = incognitoState,
             libraryPreferences = LibraryPreferences(preferenceStore),
             syncPreferences = syncPreferences(preferenceStore),

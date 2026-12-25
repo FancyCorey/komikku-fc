@@ -262,6 +262,13 @@ private fun UpdatesBottomBar(
 }
 
 sealed interface UpdatesUiModel {
+    // KMK: Use the same identity for deduplication and rendering, independent of the day's count.
+    val listKey: String
+        get() = when (this) {
+            is Header -> "updatesHeader-${date.toEpochDay()}"
+            is Item -> item.listKey
+        }
+
     data class Header(val date: LocalDate, val mangaCount: Int) : UpdatesUiModel
     open class Item(open val item: UpdatesItem, open val isExpandable: Boolean = false) : UpdatesUiModel
 

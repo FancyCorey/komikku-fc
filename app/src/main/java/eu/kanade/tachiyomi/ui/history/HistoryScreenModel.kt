@@ -55,6 +55,7 @@ import tachiyomi.domain.manga.model.MangaWithChapterCount
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.time.LocalDate
 
 class HistoryScreenModel(
     private val addTracks: AddTracks = Injekt.get(),
@@ -493,16 +494,19 @@ class HistoryScreenModel(
         val selected
             get() = list.fastFilter { it.chapterId in selection }
 
-        fun getUiModel() = list.map { HistoryUiModel.Item(it) }
-            .insertSeparators { before, after ->
-                val beforeDate = before?.item?.readAt?.time?.toLocalDate()
-                val afterDate = after?.item?.readAt?.time?.toLocalDate()
-                when {
-                    beforeDate != afterDate && afterDate != null -> HistoryUiModel.Header(afterDate)
-                    // Return null to avoid adding a separator between two items.
-                    else -> null
+        fun getUiModel(): List<HistoryUiModel> {
+            // KMK: A day can recur in a non-contiguous list, including preview data.
+            val occurrences = mutableMapOf<LocalDate, Int>()
+            return list.map { HistoryUiModel.Item(it) }
+                .insertSeparators { before, after ->
+                    val beforeDate = before?.item?.readAt?.time?.toLocalDate()
+                    val afterDate = after?.item?.readAt?.time?.toLocalDate()
+                    if (afterDate == null || beforeDate == afterDate) return@insertSeparators null
+                    val occurrence = occurrences[afterDate] ?: 0
+                    occurrences[afterDate] = occurrence + 1
+                    HistoryUiModel.Header(afterDate, occurrence)
                 }
-            }
+        }
     }
     // KMK <--
 

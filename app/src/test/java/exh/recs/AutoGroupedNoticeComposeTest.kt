@@ -152,6 +152,90 @@ class AutoGroupedNoticeComposeTest {
     }
 
     @Test
+    fun expiredJoinsKeepTheirTextButDisableActionsDuringExit() {
+        val joined = mutableStateOf(
+            listOf(BrowsePersonalRecommendationsScreenModel.AutoGrouped("Nano Machine", "e2", "group-2")),
+        )
+        compose.setContent {
+            MaterialTheme {
+                AutoGroupedNotice(
+                    joined = joined.value,
+                    modifier = Modifier,
+                    onUndo = {},
+                    onDismiss = { error("Expiry is not a manual dismissal") },
+                    onOpenGroup = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Undo").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { joined.value = emptyList() }
+            // Give Robolectric a traversal between frames so the state change reaches Compose.
+            repeat(4) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+            }
+            compose.onNodeWithText("Added to Nano Machine").assertIsNotEnabled()
+            compose.onNodeWithText("Undo").assertIsNotEnabled()
+            compose.onNodeWithContentDescription("Close").assertIsNotEnabled()
+            compose.mainClock.advanceTimeBy(200)
+            compose.onNodeWithText("Undo").assertDoesNotExist()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun closingRecoveryLeavesNewerJoinsAvailableForReview() {
+        val joined = mutableStateOf(
+            listOf(
+                BrowsePersonalRecommendationsScreenModel.AutoGrouped("Pending", "e1", recoveryPending = true),
+                BrowsePersonalRecommendationsScreenModel.AutoGrouped("Later", "e2", "group-2", mangaId = 2L),
+            ),
+        )
+        compose.setContent {
+            MaterialTheme {
+                AutoGroupedNotice(
+                    joined = joined.value,
+                    modifier = Modifier,
+                    onUndo = {},
+                    onDismiss = { ids -> joined.value = joined.value.filterNot { it.entryId in ids } },
+                    onOpenGroup = {},
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithText("Added to Later").assertIsDisplayed()
+        compose.onNodeWithText("Undo").assertIsDisplayed()
+        compose.onNodeWithText("See all").assertIsDisplayed()
+    }
+
+    @Test
+    fun pendingRecoveryRetriesWithoutAcknowledgingTheOtherJoins() {
+        val joined = listOf(
+            BrowsePersonalRecommendationsScreenModel.AutoGrouped("Pending", "e1", recoveryPending = true),
+            BrowsePersonalRecommendationsScreenModel.AutoGrouped("Later", "e2", "group-2", mangaId = 2L),
+        )
+        var retries = 0
+        compose.setContent {
+            MaterialTheme {
+                AutoGroupedNotice(
+                    joined = joined,
+                    modifier = Modifier,
+                    onUndo = { retries++ },
+                    onDismiss = { error("Retry must not acknowledge joins") },
+                    onOpenGroup = {},
+                )
+            }
+        }
+        compose.onNodeWithText("See all").assertDoesNotExist()
+        compose.onNodeWithText("Added to Later").assertDoesNotExist()
+        compose.onNodeWithText("Finish restoring groups").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, retries) }
+    }
+
+    @Test
     fun seeAllIsOfferedForAFewJoinsToo() {
         val joined = listOf(BrowsePersonalRecommendationsScreenModel.AutoGrouped("Nano Machine", "e1", "group-1", mangaId = 7L))
         var seeAll: List<Long>? = null

@@ -65,6 +65,22 @@ object RecommendationSettingsSearchIndex {
         val effectiveDedupeKey: String get() = dedupeKey ?: key
     }
 
+    internal fun recentReadingInfluence(title: String, summary: String, category: String): Entry = Entry(
+        key = "taste_filters_recent_reading_influence",
+        title = title,
+        summary = summary,
+        category = category,
+        synonyms = listOf(
+            "recent reading strength",
+            "recent reading level",
+            "reading history influence",
+            "very high",
+            "low",
+        ),
+        destination = RecommendationTasteTagsSettingsScreen(anchor = "recent_reading_influence"),
+        anchor = "recent_reading_influence",
+    )
+
     internal fun manageLinkGroups(title: String, summary: String, category: String): Entry = Entry(
         key = "manage_link_groups",
         title = title,

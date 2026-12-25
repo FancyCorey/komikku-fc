@@ -4,9 +4,9 @@ package exh.recs.group
 /**
  * A single weighted tag contribution from the group recommendation seed.
  *
- * [name] is the normalized tag string (lowercase, trimmed).
- * [weight] is in (0.0, 1.0] where 1.0 means every confirmed linked member contributed this tag.
- * [memberCount] is how many confirmed linked members contributed this tag.
+ * [name] is a normalized search term. Multiple terms may describe the same aspect.
+ * [memberCount] counts editions that supplied that aspect, once per edition.
+ * [weight] is their share of editions with usable genre metadata.
  */
 data class GroupSeedTag(
     val name: String,

@@ -26,6 +26,7 @@ import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.history.components.HistoryDownloadShortcut
+import eu.kanade.presentation.history.components.rememberDownloadShortcut
 import eu.kanade.presentation.updates.UpdateScreen
 import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
 import eu.kanade.presentation.updates.UpdatesFilterDialog
@@ -127,14 +128,10 @@ data object UpdatesTab : Tab {
             if (!state.selectionMode) {
                 val openDownloadQueue = LocalOpenDownloadQueue.current
                 val downloads = remember { Injekt.get<DownloadManager>() }
-                val queue by downloads.queueState.collectAsState()
-                val running by remember(downloads) { downloads.isDownloaderRunning }.collectAsState(initial = false)
-                val active by downloads.leadingActiveDownload.collectAsState()
-                val currentDownload = active?.takeIf { running && it in queue } ?: queue.firstOrNull()
+                val currentDownload = rememberDownloadShortcut(downloads, showQueued = true)
                 if (currentDownload != null) {
                     HistoryDownloadShortcut(
-                        item = currentDownload,
-                        running = running,
+                        shortcut = currentDownload,
                         onOpenQueue = openDownloadQueue,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )

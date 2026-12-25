@@ -286,6 +286,32 @@ class ForYouNestedReturnTest {
     }
 
     @Test
+    fun offlineRestartReusesEquivalentSavingModesOnly() = runTest {
+        online = true
+        preferences.recommendationDataSaving().set("off")
+        model.refresh()
+        advanceUntilIdle()
+        val before = searches
+        assertTrue(before > 0 && cache.isNotEmpty())
+
+        online = false
+        val flow = seed()
+        flow.value = State()
+        preferences.recommendationDataSaving().set("auto")
+        model.refresh()
+        advanceUntilIdle()
+        assertTrue(flow.value.isOffline)
+        assertTrue((flow.value.items[source] as Success).result.isNotEmpty())
+
+        flow.value = State()
+        preferences.recommendationDataSaving().set("on")
+        model.refresh()
+        advanceUntilIdle()
+        assertTrue(flow.value.isOffline && flow.value.items.isEmpty())
+        assertEquals(before, searches)
+    }
+
+    @Test
     fun `empty offline feed restores eligible disk rows without searching and rejects expired entries`() = runTest {
         online = true
         constrained = true
@@ -306,6 +332,174 @@ class ForYouNestedReturnTest {
         now += 25L * 60 * 60 * 1000
         flow.value = State()
         model.refresh()
+        advanceUntilIdle()
+        assertTrue(flow.value.isOffline && flow.value.items.isEmpty())
+        assertEquals(before, searches)
+    }
+
+    @Test
+    fun offlineInfluenceChangesUpdateRetainedScoresAndReasonsWithoutSearching() = runTest {
+        seed()
+        profile = profile.copy(recentTagWeights = mapOf("horror" to 12.0))
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val boosted = model.state.value
+        assertEquals(profile.recentTagWeights, boosted.recentWeights)
+        for (row in listOf(boosted.items[source], boosted.combinedResult, boosted.combinedDetailResult)) {
+            val first = (row as Success).result.first()
+            assertEquals(3L, first.manga.id)
+            assertEquals(listOf("horror"), first.scoreSnapshot?.matchedGroups)
+        }
+
+        profile = profile.copy(recentTagWeights = emptyMap())
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val off = model.state.value
+        val cards = (off.items[source] as Success).result
+        assertEquals(listOf(1L, 2L, 3L), cards.map { it.manga.id })
+        assertEquals(0.0, cards.last().score)
+        assertTrue(cards.last().matchedGroups.isEmpty())
+        assertTrue(cards.last().scoreSnapshot?.matchedGroups?.isEmpty() == true)
+        for (row in listOf(off.combinedResult, off.combinedDetailResult)) {
+            assertEquals(listOf(1L, 2L), (row as Success).result.map { it.manga.id })
+        }
+        profile = profile.copy(recentTagWeights = boosted.recentWeights)
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val undone = model.state.value
+        for (row in listOf(undone.combinedResult, undone.combinedDetailResult)) {
+            assertEquals(listOf(3L, 1L, 2L), (row as Success).result.map { it.manga.id })
+        }
+        assertEquals(0, searches)
+    }
+
+    @Test
+    fun offlineUndoRecreatesEmptyPicksWithoutReadmittingNewlyHiddenCards() = runTest {
+        seed()
+        profile = TasteProfile.EMPTY.copy(
+            learnedTagWeights = mapOf("sports" to 1.0),
+            recentTagWeights = mapOf("action" to 6.0),
+        )
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val active = profile
+        profile = profile.copy(recentTagWeights = emptyMap())
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        assertNull(model.state.value.combinedResult)
+        assertNull(model.state.value.combinedDetailResult)
+        assertEquals(3, (model.state.value.items[source] as Success).result.size)
+
+        coEvery { tastes.awaitAll() } returns listOf(
+            MangaTaste(1L, 71L, "/title/1", "A", MangaRating.NOT_INTERESTED.value, 0L, 0L),
+        )
+        profile = active
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        val undone = model.state.value
+        for (row in listOf(undone.combinedResult, undone.combinedDetailResult)) {
+            assertEquals(listOf(2L), (row as Success).result.map { it.manga.id })
+        }
+        assertEquals(0, searches)
+    }
+
+    @Test
+    fun offlineRestartUsesOnlyCandidateIdsWhenRecentWeightsAndSearchTagsChange() = runTest {
+        online = true
+        constrained = true
+        profile = profile.copy(recentTagWeights = mapOf("action" to 6.0, "horror" to 2.0))
+        model.refresh()
+        advanceUntilIdle()
+        val saved = cache.values.single()
+        assertTrue("horror" in saved.queryKey)
+        val before = searches
+        online = false
+        constrained = false
+        val flow = seed()
+        val original = profile.copy(recentTagWeights = emptyMap())
+        fun restart() {
+            flow.value = State()
+            model.refresh()
+            advanceUntilIdle()
+            assertTrue(flow.value.isOffline)
+            assertFalse(flow.value.loadFailed)
+            assertEquals(before, searches)
+        }
+
+        cache[saved.cacheKey] = saved.copy(resultScores = "999,998", resultReasons = "stale")
+        profile = original
+        restart()
+        for (row in listOf(flow.value.items[source], flow.value.combinedResult, flow.value.combinedDetailResult)) {
+            val cards = (row as Success).result
+            assertTrue(cards.isNotEmpty())
+            for (card in cards) {
+                assertEquals(1.0, card.score)
+                assertEquals(listOf("action"), card.matchedGroups)
+                assertEquals(card.score, requireNotNull(card.scoreSnapshot).score)
+            }
+        }
+
+        profile = original.copy(learnedTagWeights = mapOf("action" to 2.0))
+        restart()
+        assertTrue(flow.value.items.isEmpty())
+        profile = original
+        preferences.recommendationHideKnownManga().set(true)
+        restart()
+        assertTrue(flow.value.items.isEmpty())
+        preferences.recommendationHideKnownManga().set(false)
+        coEvery { tastes.awaitAll() } returns listOf(
+            MangaTaste(99L, 71L, "/other", "Other", MangaRating.DISLIKE.value, 0L, 0L),
+        )
+        restart()
+        assertTrue(flow.value.items.isEmpty())
+        coEvery { tastes.awaitAll() } returns emptyList()
+        cache[saved.cacheKey] = saved.copy(sourceId = 99L)
+        restart()
+        assertTrue(flow.value.items.isEmpty())
+        cache[saved.cacheKey] = saved.copy(expiresAt = now - 1)
+        restart()
+        assertTrue(flow.value.items.isEmpty())
+    }
+
+    @Test
+    fun offlineRestartRechecksKnownIdsAndOnlineStillRequiresTheExactWeights() = runTest {
+        preferences.recommendationHideKnownManga().set(true)
+        online = true
+        model.refresh()
+        advanceUntilIdle()
+        val before = searches
+        assertTrue(before > 0 && cache.isNotEmpty())
+        val flow = seed()
+        flow.value = State()
+        coEvery { known.await(any()) } returns setOf(1L)
+        online = false
+        profile = profile.copy(recentTagWeights = mapOf("action" to 6.0))
+        model.refresh()
+        advanceUntilIdle()
+        val restored = (flow.value.items[source] as Success).result
+        assertEquals(listOf(2L), restored.map { it.manga.id })
+        assertTrue(restored.single().score > 1.0)
+        assertEquals(before, searches)
+
+        online = true
+        flow.value = State()
+        model.reloadAfterNestedVisit()
+        advanceUntilIdle()
+        assertTrue(searches > before)
+    }
+
+    @Test
+    fun offlineFocusDoesNotBorrowPersonalResultsAfterAnInfluenceChange() = runTest {
+        online = true
+        model.refresh()
+        advanceUntilIdle()
+        val before = searches
+        assertTrue(before > 0 && cache.isNotEmpty())
+        val flow = seed()
+        flow.value = State()
+        online = false
+        profile = profile.copy(recentTagWeights = mapOf("action" to 6.0))
+        model.setActiveFocus(RecommendationFocusPolicy.FocusCriteria(include = setOf("action")))
         advanceUntilIdle()
         assertTrue(flow.value.isOffline && flow.value.items.isEmpty())
         assertEquals(before, searches)

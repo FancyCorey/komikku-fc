@@ -24,6 +24,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.R
+import exh.recs.RecentReadingPolicy
 import exh.recs.evaluation.SOURCE_CHECK_STATUS_ANCHOR
 import exh.recs.evaluation.SourceCheckScreen
 import exh.recs.evaluation.sourceMatchItems
@@ -33,6 +34,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import androidx.compose.ui.res.pluralStringResource as androidPluralStringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
 import tachiyomi.core.common.i18n.stringResource as contextStringResource
 
 // KMK v0.8.8 -->
@@ -89,6 +91,7 @@ class RecommendationTasteTagsSettingsScreen(
                 "rated_content",
                 "min_chapter_count",
                 "recent_reading",
+                "recent_reading_influence",
                 "recent_reading_min_chapters",
                 "tag_header",
                 "tag_content",
@@ -181,6 +184,27 @@ class RecommendationTasteTagsSettingsScreen(
                             valueLabel = { pluralStringResource(KMR.plurals.rec_recent_reading_days, count = it, it) },
                             onEnabledChange = screenModel::setRecentReadingEnabled,
                             onValueChange = screenModel::setRecentReadingWindowDays,
+                        )
+                    }
+                    item(key = "recent_reading_influence") {
+                        val labels = mapOf(
+                            RecentReadingPolicy.OFF to stringResource(KMR.strings.rec_min_chapter_count_off),
+                            RecentReadingPolicy.LOW to androidStringResource(R.string.kmk_recent_influence_low),
+                            RecentReadingPolicy.BALANCED to androidStringResource(R.string.kmk_recent_influence_balanced),
+                            RecentReadingPolicy.HIGH to androidStringResource(R.string.kmk_recent_influence_high),
+                            RecentReadingPolicy.VERY_HIGH to androidStringResource(R.string.kmk_recent_influence_very_high),
+                        )
+                        SameMangaListPrefRow(
+                            title = androidStringResource(R.string.kmk_recent_influence),
+                            summary = androidStringResource(R.string.kmk_recent_influence_summary),
+                            current = if (state.recentReadingEnabled) {
+                                state.recentReadingInfluence
+                            } else {
+                                RecentReadingPolicy.OFF
+                            },
+                            options = labels.keys.toList(),
+                            valueLabel = { labels.getValue(it) },
+                            onSelect = screenModel::setRecentReadingInfluence,
                         )
                     }
                     item(key = "recent_reading_min_chapters") {

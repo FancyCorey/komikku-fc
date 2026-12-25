@@ -112,6 +112,30 @@ class GetRecentReadingTagWeightsTest {
     }
 
     @Test
+    fun `influence scales capped fingerprint weights and toggling restores the selected strength`() = runTest {
+        val f = fixture(
+            (1L..5L).map { activity(it) },
+            (1L..5L).map { manga(it, genres = listOf("Action")) },
+        )
+        suspend fun weights() = f.interactor.await(TasteProfile.EMPTY, emptyMap())
+        val influence = f.preferences.recommendationRecentReadingInfluence()
+        val original = weights()
+        assertEquals(mapOf(key("Action") to RecentReadingPolicy.GROUP_CAP), original)
+        for (invalid in listOf(-1, 0, 5)) {
+            influence.set(invalid)
+            assertEquals(original, weights())
+        }
+        for ((level, scale) in listOf(1 to 0.5, 2 to 1.0, 3 to 1.5, 4 to 2.0)) {
+            influence.set(level)
+            assertEquals(original.mapValues { it.value * scale }, weights())
+        }
+        f.preferences.recommendationRecentReadingEnabled().set(false)
+        assertTrue(weights().isEmpty())
+        f.preferences.recommendationRecentReadingEnabled().set(true)
+        assertEquals(original.mapValues { it.value * 2 }, weights())
+    }
+
+    @Test
     fun `recent reading adds positive weights to each tag and honours the configured window`() = runTest {
         val f = fixture(listOf(activity(1)), listOf(manga(1, genres = listOf("Action", "Romance"))))
         f.preferences.recommendationRecentReadingWindowDays().set(3)
@@ -160,9 +184,11 @@ class GetRecentReadingTagWeightsTest {
             blockedGroups = setOf(key("Horror")),
         )
 
-        val weights = f.interactor.await(profile, emptyMap())
-
-        assertEquals(setOf(key("Action")), weights.keys)
+        for (level in RecentReadingPolicy.LOW..RecentReadingPolicy.VERY_HIGH) {
+            f.preferences.recommendationRecentReadingInfluence().set(level)
+            val weights = f.interactor.await(profile, emptyMap())
+            assertEquals(setOf(key("Action")), weights.keys)
+        }
     }
 
     @Test

@@ -259,10 +259,8 @@ internal class ForYouSearchSettings(preferences: SourcePreferences, constrained:
     val enrichment = preferences.recommendationEnrichmentCap().get()
     val exposureEnabled = preferences.recommendationExposureWindowEnabled().get()
     val exposureDays = RecommendationExposurePolicy.validateWindowDays(preferences.recommendationExposureWindowDays().get())
-    val saving = ForYouDataSavingPolicy.isActive(
-        ForYouDataSaving.resolve(preferences.recommendationDataSaving().get()),
-        constrained,
-    )
+    private val savingMode = ForYouDataSaving.resolve(preferences.recommendationDataSaving().get())
+    val saving = ForYouDataSavingPolicy.isActive(savingMode, constrained)
 }
 
 private suspend fun searchSettings(): ForYouSearchSettings =
@@ -787,9 +785,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 val before = mutableState.first { !it.isLoading || it.resultGeneration != current.resultGeneration }
                 if (before.resultGeneration != current.resultGeneration || before.items.isEmpty()) return@launch
                 try {
-                    val eligibility = offlineEligibility(before, activeFocusCriteria.value)
-                    currentCoroutineContext().ensureActive()
                     val offline = !isOnline()
+                    val eligibility = offlineEligibility(before, activeFocusCriteria.value, rescore = offline)
+                    currentCoroutineContext().ensureActive()
                     mutableState.update { latest ->
                         if (latest.resultGeneration != before.resultGeneration) return@update latest
                         eligibility.filterReturn(latest, offline)
@@ -1350,6 +1348,21 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         return disabledSourceIds + dislikedInstalledIds + qualityDislikedInstalledIds
     }
 
+    private fun sourcePriorities(eligibleSources: List<Source>): Pair<Set<Long>, Set<Long>> {
+        // Loved sources are searched like the top-priority ones; liked ones get half the Top Picks bonus
+        val lovedInstalledIds = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.installedSourceIds(
+            exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(sourcePreferences.lovedRecommendationSourceKeys().get()),
+        )
+        val likedInstalledIds = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.installedSourceIds(
+            exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(sourcePreferences.likedRecommendationSourceKeys().get()),
+        )
+        val boostedSourceIds = RecommendationSourceOrdering.boostedSourceIds(eligibleSources) +
+            // KMK
+            eligibleSources.map { it.id }.filter { it in lovedInstalledIds }
+        val likedSourceIds = eligibleSources.map { it.id }.filter { it in likedInstalledIds }.toSet() - boostedSourceIds // KMK
+        return boostedSourceIds to likedSourceIds
+    }
+
     private fun ratedVisibility(): RatedMangaVisibility {
         // Legacy Show all rated still allows Love and Like. Negative choices are always excluded from For You.
         return when (val savedVisibility = sourcePreferences.recommendationRatedMangaVisibility().get()) {
@@ -1367,6 +1380,11 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val emptyProfile: Boolean = false,
         val failed: Boolean = false,
         val restored: Map<Source, PersonalRecommendationResult> = emptyMap(),
+        val localScores: Map<Long, ForYouScoreSnapshot> = emptyMap(),
+        val recentWeights: Map<String, Double>? = null,
+        val separations: ForYouVersionSeparations? = null,
+        val boosted: Set<Long> = emptySet(),
+        val liked: Set<Long> = emptySet(),
     ) {
         private fun PersonalRecommendationResult.filterCards(retained: Set<Long>): PersonalRecommendationResult {
             if (this !is PersonalRecommendationResult.Success) return this
@@ -1379,11 +1397,46 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     (card.lane != RecommendationDiscoveryLane.LATEST_CATALOGUE || (policy.latest && policy.percent > 0)) &&
                     (!card.lane.isExploration || policy.exploration)
             }
-            return if (remaining.size == result.size) this else copy(result = remaining)
+            if (localScores.isEmpty()) return if (remaining.size == result.size) this else copy(result = remaining)
+
+            // Keep eligible source cards even when their last positive recent match disappeared.
+            // Do not fabricate exposure positions or move exploration cards into personalized slots.
+            val updated = remaining.map { card ->
+                val snapshot = localScores[card.manga.id] ?: return@map card
+                card.copy(
+                    score = snapshot.score,
+                    matchedGroups = snapshot.matchedGroups,
+                    scoreSnapshot = snapshot,
+                    sourcePlacement = null,
+                )
+            }
+            fun ranked(card: PersonalRecommendation) = card.manga.id in localScores &&
+                !card.looser && card.lane == RecommendationDiscoveryLane.PERSONALIZED
+            val rankedCards = updated.filter(::ranked).sortedByDescending { it.score }.iterator()
+            return copy(result = updated.map { if (ranked(it)) rankedCards.next() else it })
         }
 
-        private fun PersonalRecommendationResult?.picks(retained: Set<Long>) =
-            (this?.filterCards(retained) as? PersonalRecommendationResult.Success)?.takeUnless { it.isEmpty }
+        private fun State.withEligiblePicks(retained: Set<Long>): State {
+            if (localScores.isEmpty()) {
+                fun keep(row: PersonalRecommendationResult?) =
+                    (row?.filterCards(retained) as? PersonalRecommendationResult.Success)?.takeUnless { it.isEmpty }
+                return copy(combinedResult = keep(combinedResult), combinedDetailResult = keep(combinedDetailResult))
+            }
+
+            // Undo can promote a card that no longer exists in either picks list. Only the
+            // current filtered rows may supply it, never a row captured before suspended reads.
+            val accumulator = CombinedPicksAccumulator(versionSeparations::canMerge)
+            sourceOrder.forEach { source ->
+                val row = items[source] as? PersonalRecommendationResult.Success ?: return@forEach
+                accumulator.add(row.result, source.id)
+            }
+            val detail = accumulator.rankForDisplay(boostedSources, TOP_PICKS_DETAIL_CAP, likedSources)
+            return copy(
+                combinedResult = detail.take(TOP_PICKS_ROW_CAP).takeIf { it.isNotEmpty() }
+                    ?.let { PersonalRecommendationResult.Success(it) },
+                combinedDetailResult = detail.takeIf { it.isNotEmpty() }?.let { PersonalRecommendationResult.Success(it) },
+            )
+        }
 
         // Preserve row order, retry state and the active generation when returning from manga details.
         fun filterReturn(current: State, offline: Boolean): State = current.copy(
@@ -1393,16 +1446,21 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     if (filtered !== row) rows[source] = filtered
                 }
             },
-            combinedResult = current.combinedResult.picks(sources),
-            combinedDetailResult = current.combinedDetailResult.picks(sources),
             profileIsEmpty = emptyProfile,
+            recentWeights = recentWeights ?: current.recentWeights,
             isOffline = offline,
-        )
+        ).withEligiblePicks(sources)
 
         fun apply(current: State): State {
             // A newer edit or refresh must win over disk reads that were still in flight.
             val state = if (current.items.isEmpty() && restored.isNotEmpty() && current.combinedResult == null) {
-                current.copy(items = restored.toPersistentMap(), sourceOrder = restored.keys.toPersistentList())
+                current.copy(
+                    items = restored.toPersistentMap(),
+                    sourceOrder = restored.keys.toPersistentList(),
+                    versionSeparations = separations ?: current.versionSeparations,
+                    boostedSources = boosted,
+                    likedSources = liked,
+                )
             } else {
                 current
             }
@@ -1416,13 +1474,12 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             return latest.settled().copy(
                 sourceOrder = state.sourceOrder.filter { it.id in retained }.toPersistentList(),
                 items = latest.items.mapValues { it.value.filterCards(retained) }.toPersistentMap(),
-                combinedResult = latest.combinedResult.picks(retained),
-                combinedDetailResult = latest.combinedDetailResult.picks(retained),
                 isOffline = true,
                 loadFailed = failed,
                 profileIsEmpty = emptyProfile,
                 focusAliasMap = focusAliases ?: latest.focusAliasMap,
-            )
+                recentWeights = recentWeights ?: latest.recentWeights,
+            ).withEligiblePicks(retained)
         }
     }
 
@@ -1445,6 +1502,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     private suspend fun offlineEligibility(
         state: State,
         focus: RecommendationFocusPolicy.FocusCriteria,
+        rescore: Boolean = true,
     ): OfflineEligibility {
         val cards = (state.items.values + listOfNotNull(state.combinedResult, state.combinedDetailResult))
             .filterIsInstance<PersonalRecommendationResult.Success>()
@@ -1484,10 +1542,11 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             val seen = tastes.filter { it.rating == MangaRating.NOT_INTERESTED.value }
                 .mapTo(HashSet()) { SeenMangaKey(it.source, it.url) }
             val budget = sourcePreferences.recommendationResultBudget().get()
-            // A previous online session may have been metered. Both variants must match today's taste.
+            // A previous online session may have been metered. Match each policy separately.
             fun fingerprintFor(policy: ForYouSearchSettings) = profileFingerprint(
                 policy.forYouCacheInputs(tastes, visibility), tags, profile, aliases, disabled, order, languages,
                 hideKnown, seen.size, minimum, budget, seen,
+                personalized = discovery == null,
             )
             val fingerprint = fingerprintFor(settings)
             val alternate = ForYouSearchSettings(sourcePreferences, constrained = true)
@@ -1495,6 +1554,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             val installed = readInstalledSourceIdentities()
             val hidden = sourceRetryHistory.snapshot(installed).hidden
             val skipped = loadAutomaticSourceCheck(installed).skipped
+            sources.removeAll(hidden)
+            sources.removeAll(skipped)
             val rowLimit = if (isLowRamDevice || settings.saving) {
                 ForYouDataSavingPolicy.SAVING_MAX_VISIBLE_SOURCE_ROWS
             } else {
@@ -1513,6 +1574,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                     false,
                     seen,
                     alternateFingerprint = alternate,
+                    offlinePersonal = discovery == null,
                 ).orEmpty().filter { it.manga.source == source.id }.take(ForYouResultBudgetPolicy.validate(budget))
                 if (row.isNotEmpty()) restored[source] = PersonalRecommendationResult.Success(row)
             }
@@ -1520,7 +1582,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val ids = (if (restored.isEmpty()) cards else restored.values.flatMap { it.result })
             .map { it.manga.id }.distinct()
         if (ids.isEmpty()) return OfflineEligibility()
-        val visible = filterVisibleCandidates(
+        val seen = tastes.filter { it.rating == MangaRating.NOT_INTERESTED.value }
+            .mapTo(HashSet()) { SeenMangaKey(it.source, it.url) }
+        val eligible = filterVisibleCandidates(
             candidates = (
                 if (restored.isEmpty()) {
                     ids.chunked(500).flatMap { getMangaInteractor.await(it) }
@@ -1536,13 +1600,39 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             },
             tasteByKey = tastes.associateBy { MangaTasteKey(it.source, it.url) },
             visibility = ratedVisibility(),
-            seenKeys = tastes.filter { it.rating == MangaRating.NOT_INTERESTED.value }
-                .mapTo(HashSet()) { SeenMangaKey(it.source, it.url) },
+            seenKeys = seen,
             knownIds = if (hideKnown) getKnownMangaIds.await(ids) else emptySet(),
             minChapterCount = minimum,
             chapterCounts = if (minimum > 0) knownChapterCounts(ids) else emptyMap(),
-        ).associate { it.id to MangaTasteKey(it.source, it.url) }
-        return OfflineEligibility(sources, visible, settings, focusAliases, restored = restored)
+        )
+        val visible = eligible.associate { it.id to MangaTasteKey(it.source, it.url) }
+        // Cached rows supply candidate IDs only. Focus keeps its separate matching rules.
+        val recentWeights = profile.recentTagWeights.takeIf { rescore && discovery == null }
+        val localScores = if (
+            recentWeights != null && (restored.isNotEmpty() || recentWeights != state.recentWeights) && eligible.isNotEmpty()
+        ) {
+            val adjusted = buildNotInterestedAdjustedProfile(profile, seen, aliases)
+            eligible.associate { manga ->
+                val scored = PersonalRecommendationScorer.score(manga, adjusted, aliases)
+                manga.id to ForYouWhyThis.snapshot(scored, aliases, adjusted)
+            }
+        } else {
+            emptyMap()
+        }
+        val cold = restored.isNotEmpty() && discovery == null
+        val priorities = if (cold) sourcePriorities(enabled.filter { it.id in sources }) else null
+        return OfflineEligibility(
+            sources,
+            visible,
+            settings,
+            focusAliases,
+            restored = restored,
+            localScores = localScores,
+            recentWeights = recentWeights,
+            separations = if (cold) loadVersionSeparations() else null,
+            boosted = priorities?.first.orEmpty(),
+            liked = priorities?.second.orEmpty(),
+        )
     }
 
     private suspend fun load(
@@ -1630,13 +1720,6 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         // KMK <--
         val groupToAliases = aliasMap.entries.groupBy({ it.value }) { it.key }
         val effectiveDisabledIds = effectiveDisabledSourceIds()
-        // Loved sources are searched like the top-priority ones; liked ones get half the Top Picks bonus
-        val lovedInstalledIds = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.installedSourceIds(
-            exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(sourcePreferences.lovedRecommendationSourceKeys().get()),
-        )
-        val likedInstalledIds = exh.recs.sourceprefs.RecommendationSourcePreferenceStore.installedSourceIds(
-            exh.recs.sourceprefs.RecommendationSourcePreferenceStore.parse(sourcePreferences.likedRecommendationSourceKeys().get()),
-        )
         // KMK <--
 
         val baseFocusAliasMap = buildFocusAliasMap(aliasMap)
@@ -1709,10 +1792,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             Source::id,
         )
         // The user's first eligible sources keep priority. Recovery only changes scheduling.
-        val boostedSourceIds = RecommendationSourceOrdering.boostedSourceIds(eligibleSources) +
-            // KMK
-            eligibleSources.map { it.id }.filter { it in lovedInstalledIds }
-        val likedSourceIds = eligibleSources.map { it.id }.filter { it in likedInstalledIds }.toSet() - boostedSourceIds // KMK
+        val (boostedSourceIds, likedSourceIds) = sourcePriorities(eligibleSources)
         val versionSeparations = loadVersionSeparations()
         currentCoroutineContext().ensureActive()
         mutableState.update {
@@ -1789,6 +1869,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             minChapterCount,
             resultBudget,
             seenKeys,
+            personalized = focusDiscovery == null && fixtureMode == ForYouDebugFixtureMode.OFF,
         )
         val queryKey = focusDiscovery?.queryKey ?: topTags.sorted().joinToString(",")
         // These inputs are recomputed locally before showing any retained cards. History and
@@ -2011,6 +2092,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                         checkingEligibility = false,
                         focusAliasMap = focusAliasMap,
                         focusKnownGroups = focusKnownGroups,
+                        recentWeights = if (retryOnly == null) matchProfile.recentTagWeights else base.recentWeights,
                         focusPreferredGroups = FocusPickerLayout.preferredGroups(scoringProfile, focusAliasMap),
                     )
                 }
@@ -4199,21 +4281,37 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         // KMK <--
         observationGeneration: Long? = null,
         alternateFingerprint: String? = null,
+        offlinePersonal: Boolean = false,
     ): List<PersonalRecommendation>? {
-        val cacheKey = cacheKey(sourceId, queryKey)
-        val entry = getRecommendationCache.await(cacheKey) ?: return null
-
-        val now = clock()
-        if (entry.expiresAt < now) return null
-        if (entry.profileFingerprint != fingerprint && entry.profileFingerprint != alternateFingerprint) return null
+        val cacheKey = cacheKey(sourceId, queryKey, fingerprint)
+        val entry = if (offlinePersonal) {
+            offlineCandidates(sourceId, queryKey, listOfNotNull(fingerprint, alternateFingerprint))
+        } else {
+            getRecommendationCache.await(cacheKey)?.takeIf {
+                (it.profileFingerprint == fingerprint || it.profileFingerprint == alternateFingerprint) &&
+                    (
+                        !PERSONAL_FINGERPRINT.matches(it.profileFingerprint) ||
+                            (it.sourceId == sourceId && it.cacheKey == cacheKey && it.queryKey == queryKey)
+                        )
+            }
+        } ?: return null
+        if (entry.expiresAt <= clock()) return null
 
         val ids = entry.resultMangaIds.split(",").mapNotNull { it.trim().toLongOrNull() }
         // KMK v0.8.24: an empty cached result is a miss, not a hit. Treating it as a hit kept a source whose search
         // once found nothing empty until the cache expired, without trying its searches or Popular fallback again.
         if (ids.isEmpty()) return null
 
-        val scores = entry.resultScores?.split(",").orEmpty().mapNotNull { it.trim().toDoubleOrNull() }
-        val cachedGroups = entry.resultReasons?.split(", ").orEmpty().filter { it.isNotBlank() }
+        val scores = if (offlinePersonal) {
+            emptyList()
+        } else {
+            entry.resultScores?.split(",").orEmpty().mapNotNull { it.trim().toDoubleOrNull() }
+        }
+        val cachedGroups = if (offlinePersonal) {
+            emptyList()
+        } else {
+            entry.resultReasons?.split(", ").orEmpty().filter { it.isNotBlank() }
+        }
 
         val mangaById = getMangaInteractor.await(ids).associateBy { it.id }
         val resolved = ids.mapIndexedNotNull { index, id ->
@@ -4269,7 +4367,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     ): RecommendationCacheEntry {
         val now = clock()
         val entry = RecommendationCacheEntry(
-            cacheKey = cacheKey(sourceId, queryKey),
+            cacheKey = cacheKey(sourceId, queryKey, fingerprint),
             sourceId = sourceId,
             profileFingerprint = fingerprint,
             queryKey = queryKey,
@@ -4284,8 +4382,41 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         return entry
     }
 
-    private fun cacheKey(sourceId: Long, queryKey: String): String =
-        "personal_v3:$sourceId:$queryKey"
+    // Personal cache identity separates the fixed inputs, recent signal and full online fingerprint.
+    // A changed signal can also change the derived search tags, so the offline address cannot use those tags.
+    private fun cacheKey(sourceId: Long, queryKey: String, fingerprint: String): String =
+        if (PERSONAL_FINGERPRINT.matches(fingerprint)) {
+            "personal_v4:$sourceId:${fingerprint.substringBefore(':')}"
+        } else {
+            "personal_v3:$sourceId:$queryKey"
+        }
+
+    private suspend fun offlineCandidates(
+        sourceId: Long,
+        queryKey: String,
+        fingerprints: List<String>,
+    ): RecommendationCacheEntry? {
+        var fallback: RecommendationCacheEntry? = null
+        for (expected in fingerprints) {
+            val key = cacheKey(sourceId, queryKey, expected)
+            val row = getRecommendationCache.await(key) ?: continue
+            if (row.cacheKey != key || row.sourceId != sourceId || row.expiresAt <= clock()) continue
+            if (row.profileFingerprint == expected && row.queryKey == queryKey) return row
+            if (!PERSONAL_FINGERPRINT.matches(row.profileFingerprint) || !PERSONAL_FINGERPRINT.matches(expected)) continue
+            val saved = row.profileFingerprint.split(':')
+            val current = expected.split(':')
+            if (saved[0] != current[0] || saved[1] == current[1] || row.queryKey.startsWith("focus:")) continue
+            if (fallback == null || row.createdAt > fallback.createdAt) fallback = row
+        }
+        if (fallback != null) return fallback
+
+        // Older entries have no separate proof of the fixed inputs. Accept only the original exact match.
+        val legacyKey = "personal_v3:$sourceId:$queryKey"
+        return getRecommendationCache.await(legacyKey)?.takeIf { row ->
+            row.cacheKey == legacyKey && row.sourceId == sourceId && row.queryKey == queryKey &&
+                fingerprints.any { it.substringAfterLast(':') == row.profileFingerprint }
+        }
+    }
 
     private fun profileFingerprint(
         cacheInputs: String,
@@ -4307,6 +4438,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         // treated as complete/reusable for a later, larger setting.
         resultBudget: Int = ForYouResultBudgetPolicy.DEFAULT,
         hiddenKeys: Set<SeenMangaKey> = emptySet(),
+        personalized: Boolean,
         // KMK <--
     ): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -4339,7 +4471,57 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         // A replacement Not interested entry must invalidate the cache even when the number of
         // hidden entries stays the same.
         update("hidden:${RecommendationHiddenTitleFingerprint.digest(hiddenKeys)}")
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        fun finish() = digest.digest().joinToString("") { "%02x".format(it) }
+        val full = finish()
+        if (!personalized) return full
+
+        // Length-frame each input, including collection sizes. The only omitted values are
+        // recent weights and topTags (derived from those weights and the fixed profile).
+        fun field(value: Any?) {
+            val text = value.toString()
+            update("${text.length}:$text")
+        }
+        fun fields(values: Collection<*>) {
+            field(values.size)
+            values.forEach(::field)
+        }
+        fun entries(values: Map<*, *>) {
+            field(values.size)
+            values.forEach { (key, value) ->
+                field(key)
+                field(value)
+            }
+        }
+        field(cacheInputs)
+        // cacheInputs already includes whether data saving is active on this connection.
+        // Repeat history changes FeedSnapshot and reranks cached candidates at read time.
+        // It does not change which titles the source returns.
+        fields(RecommendationSourceFilter.normalizeLanguages(languages).sorted())
+        entries(profile.explicitTagPreferences.toSortedMap())
+        entries(profile.learnedTagWeights.toSortedMap())
+        fields(profile.blockedGroups.sorted())
+        field(profile.lovedTitles.size)
+        profile.lovedTitles.forEach {
+            field(it.title)
+            fields(it.groups.sorted())
+            field(it.recordKey?.source)
+            field(it.recordKey?.url)
+            field(it.mangaId)
+        }
+        entries(profile.sourceAffinity.toSortedMap())
+        entries(profile.sourceReactions.toSortedMap())
+        entries(aliasMap.toSortedMap())
+        fields(disabledSourceIds.sorted())
+        fields(storedOrder)
+        field(hideKnownManga)
+        field(seenMangaCount)
+        field(minChapterCount)
+        field(ForYouResultBudgetPolicy.validate(resultBudget))
+        field(RecommendationHiddenTitleFingerprint.digest(hiddenKeys))
+        val fixed = finish()
+        entries(profile.recentTagWeights.toSortedMap())
+        val recent = finish()
+        return "$fixed:$recent:$full"
     }
 
     // --- Profile helpers ---
@@ -4478,7 +4660,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         request: ForYouNaturalRequestObservation.Request?,
     ) {
         val reasons = cards.flatMap { it.matchedGroups }.distinct().take(MAX_REASON_TAGS).joinToString(", ").ifBlank { null }
-        val cacheKey = cacheKey(sourceId, queryKey)
+        val cacheKey = cacheKey(sourceId, queryKey, fingerprint)
         try {
             val written = saveToCache(sourceId, queryKey, fingerprint, cards.map { it.manga }, cards.map { it.score }, reasons)
             if (request == null) {
@@ -5266,6 +5448,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         val focusKnownGroups: Set<String> = emptySet(),
         // KMK v0.8.24: the user's strongest liked tags, listed first in Focus
         val focusPreferredGroups: Set<String> = emptySet(),
+        // Snapshot for retained offline rows. Unchanged weights preserve exposure and lane ordering.
+        val recentWeights: Map<String, Double> = emptyMap(),
         val versionSeparations: ForYouVersionSeparations = ForYouVersionSeparations(),
         val boostedSources: Set<Long> = emptySet(),
         // KMK
@@ -5378,6 +5562,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
     }
 
     companion object {
+        private val PERSONAL_FINGERPRINT = Regex("[0-9a-f]{64}:[0-9a-f]{64}:[0-9a-f]{64}")
+
         private const val MAX_VISIBLE_SOURCE_ROWS = 20
         private const val MAX_SOURCE_ATTEMPTS = 40
 

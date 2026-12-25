@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kmk_recent_influence">Recent reading influence</string>
+    <string name="kmk_recent_influence_summary">Choose how strongly tags from recent reads shape For You. Balanced is the default.</string>
+    <string name="kmk_recent_influence_low">Low</string>
+    <string name="kmk_recent_influence_balanced">Balanced</string>
+    <string name="kmk_recent_influence_high">High</string>
+    <string name="kmk_recent_influence_very_high">Very high</string>
+</resources>

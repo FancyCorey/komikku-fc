@@ -30,7 +30,7 @@ class RecommendationScorerTest {
     }
 
     @Test
-    fun `title-only fallback is used when candidate has no tags`() {
+    fun `title-only fallback is used when no candidate has tags`() {
         val source = manga("One Piece", listOf("Action", "Adventure", "Pirates"))
         val noTags = manga("One Piece", emptyList())
 

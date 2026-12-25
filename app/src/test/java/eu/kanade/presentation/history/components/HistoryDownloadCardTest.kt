@@ -34,6 +34,7 @@ class HistoryDownloadCardTest {
     fun cardOpensTheQueueAndOnlyShowsProgressForActiveWork() {
         var opened = 0
         val active = mutableStateOf(true)
+        val fraction = mutableStateOf(0.4f)
         compose.setContent {
             MaterialTheme {
                 Box(Modifier.width(272.dp)) {
@@ -41,7 +42,7 @@ class HistoryDownloadCardTest {
                         title = "Example manga",
                         cover = null,
                         statusLabel = if (active.value) "Downloading" else "Paused",
-                        progress = 0.4f.takeIf { active.value },
+                        progress = if (active.value) ({ fraction.value }) else null,
                         onOpenQueue = { opened++ },
                     )
                 }
@@ -52,6 +53,10 @@ class HistoryDownloadCardTest {
         card.assertHeightIsAtLeast(48.dp).performClick()
         compose.onNodeWithText("Downloading", useUnmergedTree = true).assertIsDisplayed()
         progress.assertIsDisplayed()
+        // KMK: The indicator reads the live fraction without rebuilding the card.
+        compose.runOnIdle { fraction.value = 0.8f }
+        val range = progress.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(0.8f, range.current, 0.001f)
         compose.runOnIdle {
             assertEquals(1, opened)
             active.value = false

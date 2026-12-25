@@ -15,10 +15,11 @@ import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.interactor.resolveRecommendationTagGroup
 import tachiyomi.domain.taste.model.CrossSourceMangaLink
+import tachiyomi.domain.taste.model.normalizeTag
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.util.Locale
 
 /**
  * Pure builder that constructs a [GroupRecommendationSeed] from a manga entry.
@@ -44,31 +45,31 @@ class GroupRecommendationSeedBuilder(
     private val identityResolver: CrossSourceIdentityAuthorizationResolver = CrossSourceIdentityAuthorizationResolver(),
 ) {
     companion object {
-        internal fun rankedGroupTags(members: Collection<Manga>): Pair<List<GroupSeedTag>, Int> {
-            val tagFrequency = mutableMapOf<String, Int>()
+        internal fun rankedGroupTags(
+            members: Collection<Manga>,
+            aliases: Map<String, String> = emptyMap(),
+        ): Pair<List<GroupSeedTag>, Int> {
+            // Keep each spelling for providers with different filter labels. Agreement counts
+            // distinct editions per resolved aspect, even when one edition lists both aliases.
+            val aspectByTag = mutableMapOf<String, String>()
+            val frequency = mutableMapOf<String, Int>()
             var metadataMemberCount = 0
             for (manga in members) {
-                val genres = manga.genre
-                    ?.map { it.trim().lowercase(Locale.ROOT) }
-                    ?.filter { it.isNotBlank() }
-                    ?.distinct()
-                    ?: emptyList()
-                if (genres.isNotEmpty()) {
-                    metadataMemberCount++
-                    genres.forEach { tag -> tagFrequency[tag] = (tagFrequency[tag] ?: 0) + 1 }
+                val aspects = mutableSetOf<String>()
+                for (genre in manga.genre.orEmpty()) {
+                    val aspect = resolveRecommendationTagGroup(genre, aliases) ?: continue
+                    aspectByTag[genre.normalizeTag()] = aspect
+                    aspects.add(aspect)
                 }
+                if (aspects.isEmpty()) continue
+                metadataMemberCount++
+                for (aspect in aspects) frequency[aspect] = (frequency[aspect] ?: 0) + 1
             }
 
-            val totalMembers = metadataMemberCount.coerceAtLeast(1)
-            val seedTags = tagFrequency.entries
-                .sortedByDescending { it.value }
-                .map { (tag, count) ->
-                    GroupSeedTag(
-                        name = tag,
-                        weight = count.toDouble() / totalMembers,
-                        memberCount = count,
-                    )
-                }
+            val seedTags = aspectByTag.map { (tag, aspect) ->
+                val count = frequency.getValue(aspect)
+                GroupSeedTag(tag, count.toDouble() / metadataMemberCount, count)
+            }.sortedByDescending { it.memberCount }
 
             return seedTags to metadataMemberCount
         }
@@ -96,6 +97,7 @@ class GroupRecommendationSeedBuilder(
         sourceId: Long,
         url: String,
         primaryTitle: String,
+        aliases: Map<String, String> = emptyMap(),
     ): GroupRecommendationSeed {
         val link: CrossSourceMangaLink? = try {
             getCrossSourceMangaLinks.awaitBySourceUrl(sourceId, url)
@@ -153,7 +155,7 @@ class GroupRecommendationSeedBuilder(
 
         // Step 3: Bounded enrichment for sparse members
         if (sparseKeys.isNotEmpty()) {
-            val initialTagCount = distinctTagCount(mangaByKey)
+            val initialTagCount = distinctTagCount(mangaByKey, aliases)
             val initialMemberCount = mangaByKey.values.count { (it.genre?.size ?: 0) >= 1 }
             val needsEnrichment = initialTagCount < EARLY_STOP_TAG_COUNT ||
                 initialMemberCount < EARLY_STOP_MEMBER_COUNT
@@ -202,7 +204,7 @@ class GroupRecommendationSeedBuilder(
                         enrichCount++
 
                         // Early stop: seed is now rich enough
-                        val updatedTagCount = distinctTagCount(mangaByKey)
+                        val updatedTagCount = distinctTagCount(mangaByKey, aliases)
                         val updatedMemberCount = mangaByKey.values.count { (it.genre?.size ?: 0) >= 1 }
                         if (updatedTagCount >= EARLY_STOP_TAG_COUNT && updatedMemberCount >= EARLY_STOP_MEMBER_COUNT) {
                             break
@@ -213,7 +215,7 @@ class GroupRecommendationSeedBuilder(
         }
 
         // Step 4: Build weighted seed tags from the final member set
-        val (seedTags, metadataMemberCount) = rankedGroupTags(mangaByKey.values)
+        val (seedTags, metadataMemberCount) = rankedGroupTags(mangaByKey.values, aliases)
 
         return GroupRecommendationSeed(
             primaryTitle = primaryTitle,
@@ -228,16 +230,11 @@ class GroupRecommendationSeedBuilder(
         )
     }
 
-    /** Count distinct normalized tags across all manga in [mangaByKey]. */
-    private fun distinctTagCount(mangaByKey: Map<Pair<Long, String>, Manga>): Int {
-        val allTags = mutableSetOf<String>()
-        for ((_, manga) in mangaByKey) {
-            manga.genre
-                ?.map { it.trim().lowercase(Locale.ROOT) }
-                ?.filter { it.isNotBlank() }
-                ?.let { allTags.addAll(it) }
-        }
-        return allTags.size
-    }
+    private fun distinctTagCount(mangaByKey: Map<Pair<Long, String>, Manga>, aliases: Map<String, String>): Int =
+        mangaByKey.values.asSequence()
+            .flatMap { it.genre.orEmpty().asSequence() }
+            .mapNotNull { resolveRecommendationTagGroup(it, aliases) }
+            .distinct()
+            .count()
 }
 // KMK <--

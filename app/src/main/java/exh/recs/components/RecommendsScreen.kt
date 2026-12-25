@@ -1,5 +1,6 @@
 package exh.recs.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -9,9 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -20,12 +23,14 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.components.GlobalSearchCardRow
 import eu.kanade.presentation.browse.components.GlobalSearchErrorResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchResultItem
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.formattedMessage
+import eu.kanade.tachiyomi.R
 import exh.recs.RecommendationItemResult
 import exh.recs.RecommendsScreenModel
 import exh.recs.sources.RecommendationPagingSource
@@ -44,6 +49,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 @Composable
 fun RecommendsScreen(
@@ -59,6 +65,7 @@ fun RecommendsScreen(
     // KMK -->
     extensionSearchEnabled: Boolean = false,
     onExtensionSearchChange: ((Boolean) -> Unit)? = null,
+    onAspectChange: (String?) -> Unit = {},
     // KMK <--
 ) {
     Scaffold(
@@ -78,6 +85,31 @@ fun RecommendsScreen(
                             ),
                     )
                 }
+                if (state.availableAspects.isNotEmpty()) {
+                    LazyRow(
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = state.selectedAspect == null,
+                                onClick = { onAspectChange(null) },
+                                label = { Text(androidStringResource(R.string.kmk_similar_all_results)) },
+                            )
+                        }
+                        state.availableAspects.forEach { (aspect, label) ->
+                            item(key = aspect) {
+                                val selected = state.selectedAspect == aspect
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onAspectChange(if (selected) null else aspect) },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                    }
+                }
             }
         },
     ) { paddingValues ->
@@ -92,7 +124,11 @@ fun RecommendsScreen(
                 actions = persistentListOf(EmptyScreenAction(MR.strings.action_retry, Icons.Outlined.Refresh, onRetry)),
             )
         } else if (state.hasNoResults) {
-            EmptyScreen(SYMR.strings.rec_no_results, Modifier.padding(paddingValues))
+            EmptyScreen(
+                stringRes = SYMR.strings.rec_no_results,
+                modifier = Modifier.padding(paddingValues),
+                actions = persistentListOf(EmptyScreenAction(MR.strings.action_retry, Icons.Outlined.Refresh, onRetry)),
+            )
         } else if (state.filteredItems.isEmpty()) {
             LoadingScreen(modifier = Modifier.padding(paddingValues))
         } else {

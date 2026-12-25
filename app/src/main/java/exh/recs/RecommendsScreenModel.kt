@@ -5,20 +5,18 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.produceState
 import cafe.adriel.voyager.core.model.StateScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
-import eu.kanade.presentation.util.ioCoroutineScope
 import eu.kanade.tachiyomi.source.isRecoverableSourceRuntimeFailure
 import eu.kanade.tachiyomi.source.unwrapSourceRuntimeCause
 import eu.kanade.tachiyomi.util.system.DeviceUtil
-import exh.log.xLogE
 import exh.recs.group.GroupRecommendationSeed
 import exh.recs.group.GroupRecommendationSeedBuilder
-import exh.recs.group.GroupSeedRecommendationScorer
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
 import exh.recs.sources.CrossExtensionGenreSearchSource
 import exh.recs.sources.RECOMMENDS_SOURCE
 import exh.recs.sources.RecommendationPagingSource
 import exh.recs.sources.RecommendationSource
 import exh.recs.sources.StaticResultPagingSource
+import exh.recs.sources.providerKey
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.collections.immutable.mutate
 import kotlinx.collections.immutable.persistentMapOf
@@ -37,6 +35,7 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.data.source.NoResultsException
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.NetworkToLocalManga
 import tachiyomi.domain.manga.model.Manga
@@ -72,15 +71,6 @@ open class RecommendsScreenModel(
         // KMK --> v0.7.44
         /** Mirrors RecommendationPagingSource.MAX_CROSS_EXTENSION_SOURCES (private there). */
         private const val MAX_CROSS_EXTENSION_SOURCES = 20
-
-        /**
-         * Minimum combined RecommendationScorer + GroupSeedRecommendationScorer score for a group
-         * candidate to be considered relevant enough to display, when the seed has real tag
-         * evidence. Deliberately low — this only removes near-zero-signal noise, not borderline
-         * results; sorting still ranks the remaining candidates by score.
-         */
-        private const val GROUP_RELEVANCE_MIN_SCORE = 0.1
-        // KMK <--
 
         private const val TAG = "RecommendsScreenModel"
     }
@@ -151,6 +141,18 @@ open class RecommendsScreenModel(
             var storedSourceOrder: List<Long> = emptyList()
             var dislikedSourceRaw = ""
             var qualityDislikedSourceRaw = ""
+            // Use a single alias snapshot for edition counts, ranking and aspect chips.
+            val aliasMap = if (args is RecommendsScreen.Args.MergedSourceMangas) {
+                emptyMap()
+            } else {
+                try {
+                    getTagAliases.awaitAliasMap()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyMap()
+                }
+            }
             val recommendationSources = when (args) {
                 is RecommendsScreen.Args.SingleSourceManga -> {
                     val manga = resolveSeed { getManga.await(args.mangaId) } ?: return@launch
@@ -160,6 +162,7 @@ open class RecommendsScreenModel(
                     RecommendationPagingSource.createSources(
                         manga,
                         RecommendationSource(args.sourceId),
+                        groupGenreOverride = RecommendationScorer.searchOrder(manga.genre.orEmpty()),
                         // KMK v0.8.24 network review
                         dataSaving = dataSavingActive(),
                     )
@@ -174,7 +177,7 @@ open class RecommendsScreenModel(
                 is RecommendsScreen.Args.CrossSourceGroupSeed -> {
                     val (manga, seed) = resolveSeed {
                         val localManga = getManga.await(args.url, args.sourceId) ?: return@resolveSeed null
-                        localManga to seedBuilder.build(args.sourceId, args.url, args.primaryTitle)
+                        localManga to seedBuilder.build(args.sourceId, args.url, args.primaryTitle, aliasMap)
                     } ?: return@launch
                     groupSeed = seed
                     mutableState.update { it.copy(title = args.primaryTitle, primaryMangaId = manga.id) }
@@ -213,7 +216,7 @@ open class RecommendsScreenModel(
                     RecommendationPagingSource.createSources(
                         manga,
                         RecommendationSource(args.sourceId),
-                        groupGenreOverride = seed.tags.takeIf { it.isNotEmpty() },
+                        groupGenreOverride = RecommendationScorer.searchOrder(seed.tags.ifEmpty { manga.genre.orEmpty() }),
                         groupTitlesOverride = seed.titles.takeIf { it.isNotEmpty() },
                         eligibleCrossExtensionSources = eligibleSources,
                         // KMK v0.8.6: one shared enrichment semaphore for every cross-extension
@@ -237,19 +240,7 @@ open class RecommendsScreenModel(
                     .toPersistentMap(),
             )
 
-            // KMK --> v0.7.43: alias map for group-tag scoring, loaded once for the whole screen
-            val aliasMap = if (groupSeed != null) {
-                try {
-                    getTagAliases.awaitAliasMap()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    emptyMap()
-                }
-            } else {
-                emptyMap()
-            }
-            // KMK <--
+            val profile = sourceManga?.let { RecommendationScorer.Profile(it, groupSeed, aliasMap) }
             // KMK --> v0.7.44 Phase E: group recommendations now go through the same shared
             // RecommendationCandidateVisibilityPolicy as For You (favorite/rated/seen/known/
             // min-chapter), not just seed-member/seen exclusion. Context is batch-loaded once for
@@ -308,6 +299,39 @@ open class RecommendsScreenModel(
                 minChapterCount = minChapterCount,
             )
 
+            // Every provider in the load shares the same search inputs and preview budget.
+            val previewInputs = groupSeed?.let { seed ->
+                val saving = dataSavingActive()
+                val language = RecommendationSourceFilter
+                    .normalizeLanguages(sourcePreferences.recommendationSourceLanguages().get())
+                    .sorted()
+                    .joinToString(",")
+                val budget = GroupPreviewBudgetPolicy.previewCandidateBudget(
+                    sourcePreferences.groupPreviewResultBudget().get(),
+                )
+                withContext(Dispatchers.Default) {
+                    val members = seed.memberKeys.sortedWith(compareBy({ it.first }, { it.second }))
+                    val normalizedSeed = listOf(
+                        seed.seedTags,
+                        seed.titles,
+                        sourceManga?.source,
+                        sourceManga?.url,
+                        sourceManga?.title,
+                        sourceManga?.genre,
+                        aliasMap.toSortedMap(),
+                        members,
+                        saving,
+                    ).toString()
+                    GroupPreviewCache.Inputs(
+                        groupFingerprint = seed.groupId ?: members.joinToString("|"),
+                        language = language,
+                        normalizedSeed = normalizedSeed,
+                        visibilityFingerprint = groupPreviewVisibilityFingerprint,
+                        previewBudget = budget,
+                    )
+                }
+            }
+
             recommendationSources.map { recSource ->
                 async {
                     if (state.value.items[recSource] !is RecommendationItemResult.Loading) {
@@ -322,33 +346,7 @@ open class RecommendsScreenModel(
 
                     // KMK v0.8.6: GROUP_PREVIEW cache lookup, keyed per plan section 10. Never
                     // consulted for single-manga/merged rows. A hit skips the source call entirely.
-                    val cacheKey = if (isGroupPreview) {
-                        val seed = requireNotNull(groupSeed)
-                        val configuredBudget = GroupPreviewBudgetPolicy.previewCandidateBudget(
-                            sourcePreferences.groupPreviewResultBudget().get(),
-                        )
-                        GroupPreviewCache.Key(
-                            groupFingerprint = seed.groupId
-                                ?: seed.memberKeys.sortedWith(compareBy({ it.first }, { it.second })).joinToString("|"),
-                            sourceId = recSource.associatedSourceId ?: RECOMMENDS_SOURCE,
-                            // Normalize before keying. Every *selection* path already normalizes (via
-                            // RecommendationSourceFilter.filterForRecommendations), so `{"EN"}`, `{"en"}` and
-                            // `{"en", " "}` all resolve to the same source set -- but as a raw cache key they
-                            // produced three different entries, fragmenting the cache and re-fetching results
-                            // that were already cached under an equivalent selection.
-                            language = RecommendationSourceFilter
-                                .normalizeLanguages(sourcePreferences.recommendationSourceLanguages().get())
-                                .sorted()
-                                .joinToString(","),
-                            // KMK <--
-                            normalizedSeed = (seed.tags.sorted() + seed.titles.sorted()).joinToString("|"),
-                            visibilityFingerprint = groupPreviewVisibilityFingerprint,
-                            previewBudget = configuredBudget,
-                        )
-                    } else {
-                        null
-                    }
-
+                    val cacheKey = previewInputs?.let { GroupPreviewCache.Key(it, recSource.providerKey.itemKey) }
                     val cachedResult = cacheKey?.let { GroupPreviewCache.get(it) }
                     if (cachedResult != null) {
                         logcat(LogPriority.DEBUG, tag = TAG) {
@@ -451,38 +449,9 @@ open class RecommendsScreenModel(
                             }
                             // KMK <--
                             // KMK -->
-                            // Rank by similarity to the source manga (title + tag overlap), plus a
-                            // group-tag overlap bonus when this is a group-seeded screen.
-                            // Falls back to provider order when sourceManga is unavailable or
-                            // when no similarity evidence distinguishes candidates.
+                            // Compute frequency only after visibility exclusions, before truncation.
                             .let { list ->
-                                val ref = sourceManga
-                                val seed = groupSeed
-                                if (ref != null) {
-                                    list.map { candidate ->
-                                        candidate to (
-                                            RecommendationScorer.score(ref, candidate) +
-                                                (seed?.let { GroupSeedRecommendationScorer.score(candidate, it, aliasMap) } ?: 0.0)
-                                            )
-                                    }
-                                        // KMK --> v0.7.44 Phase C.9: for group rows with real tag
-                                        // signal, drop candidates with no meaningful relevance
-                                        // (title AND tags both weak) instead of only sorting them
-                                        // last — a near-zero score is noise, not a ranked result.
-                                        // Single-manga rows are unaffected (seed == null).
-                                        .let { scored ->
-                                            if (seed != null && seed.seedTags.isNotEmpty()) {
-                                                scored.filter { (_, score) -> score > GROUP_RELEVANCE_MIN_SCORE }
-                                            } else {
-                                                scored
-                                            }
-                                        }
-                                        // KMK <--
-                                        .sortedByDescending { (_, score) -> score }
-                                        .map { (candidate, _) -> candidate }
-                                } else {
-                                    list
-                                }
+                                if (profile == null) list else withContext(Dispatchers.Default) { profile.rank(list) }
                             }
                         // KMK <--
 
@@ -490,14 +459,7 @@ open class RecommendsScreenModel(
                         // applied last, after fetch/dedupe/visibility/scoring, per plan section 5.
                         // Full paging (opening the source row) is unaffected; single-manga rows never
                         // truncate here (isGroupPreview == false).
-                        val budgeted = if (isGroupPreview) {
-                            val budget = GroupPreviewBudgetPolicy.previewCandidateBudget(
-                                sourcePreferences.groupPreviewResultBudget().get(),
-                            )
-                            titles.take(budget)
-                        } else {
-                            titles
-                        }
+                        val budgeted = previewInputs?.let { titles.take(it.previewBudget) } ?: titles
 
                         // KMK v0.8.6: populate the GROUP_PREVIEW cache with the final, normalized,
                         // already-budgeted result. Never touched for single-manga/merged rows.
@@ -543,7 +505,14 @@ open class RecommendsScreenModel(
                         // directly instead of going through the RecommendationErrorClassifier
                         // indirection, per the fix4 plan's instruction to prefer direct SourceRuntime/
                         // classifier usage over delegation at call sites where feasible.
-                        if (!e.unwrapSourceRuntimeCause().isRecoverableSourceRuntimeFailure()) throw e
+                        val cause = e.unwrapSourceRuntimeCause()
+                        if (cause is NoResultsException) {
+                            if (isActive && generationGuard.isCurrent(myGeneration)) {
+                                updateItem(recSource, RecommendationItemResult.Success(emptyList()))
+                            }
+                            return@async
+                        }
+                        if (!cause.isRecoverableSourceRuntimeFailure()) throw e
                         logcat(LogPriority.WARN, tag = TAG) {
                             "GROUP_PREVIEW error elapsedMs=${System.currentTimeMillis() - rowStartMs}"
                         }
@@ -553,7 +522,21 @@ open class RecommendsScreenModel(
                     }
                 }
             }.awaitAll()
-            mutableState.update { it.copy(loadFinished = true) }
+            val completedRows = state.value.items
+            val aspectIndex = if (profile == null) {
+                emptyMap()
+            } else {
+                withContext(Dispatchers.Default) {
+                    profile.aspectIndex(
+                        completedRows.values.asSequence()
+                            .filterIsInstance<RecommendationItemResult.Success>()
+                            .flatMap { it.result.asSequence() },
+                    )
+                }
+            }
+            mutableState.update {
+                it.copy(loadFinished = true, aspectLabels = profile?.labels.orEmpty(), aspectIndex = aspectIndex)
+            }
 
             // KMK v0.8.25: as on For You, check the chapter counts the rows do not know yet and take out what is too short
             if (minChapterCount > 0 && isActive && generationGuard.isCurrent(myGeneration)) {
@@ -653,6 +636,10 @@ open class RecommendsScreenModel(
         // KMK <--
     }
 
+    fun selectAspect(aspect: String?) {
+        mutableState.update { it.copy(selectedAspect = aspect) }
+    }
+
     enum class SeedProblem { Missing, ReadFailed }
 
     @Immutable
@@ -663,12 +650,41 @@ open class RecommendsScreenModel(
         val primaryMangaId: Long? = null,
         val seedProblem: SeedProblem? = null,
         val loadFinished: Boolean = false,
+        val aspectLabels: Map<String, String> = emptyMap(),
+        val aspectIndex: Map<String, String> = emptyMap(),
+        val selectedAspect: String? = null,
         // KMK <--
     ) {
         val progress: Int = items.count { it.value !is RecommendationItemResult.Loading }
         val total: Int = items.size
-        val filteredItems = items.filter { (_, result) -> result.isVisible(false) }
-            .toImmutableMap()
+        // Derive the view from current eligible rows, including late chapter removals.
+        val availableAspects = if (loadFinished && aspectLabels.isNotEmpty()) {
+            val present = items.values.asSequence()
+                .filterIsInstance<RecommendationItemResult.Success>()
+                .flatMap { it.result.asSequence() }
+                .flatMap { it.genre.orEmpty().asSequence() }
+                .mapNotNull { aspectIndex[it] }
+                .toSet()
+            aspectLabels.filterKeys { it in present || it == selectedAspect }
+        } else {
+            emptyMap()
+        }
+
+        val filteredItems = if (selectedAspect == null) {
+            items
+        } else {
+            items.mapValues { (_, result) ->
+                if (result is RecommendationItemResult.Success) {
+                    result.copy(
+                        result = result.result.filter { manga ->
+                            manga.genre.orEmpty().any { aspectIndex[it] == selectedAspect }
+                        },
+                    )
+                } else {
+                    result
+                }
+            }.filterValues { it !is RecommendationItemResult.Success || !it.isEmpty }.toImmutableMap()
+        }
         val hasNoResults: Boolean = loadFinished && filteredItems.values.all {
             it is RecommendationItemResult.Success && it.isEmpty
         }

@@ -59,6 +59,8 @@ The setting does not guarantee that every suggested manga has the requested numb
 
 ### Use recent reading
 
+**Recent reading influence** controls how strongly recent reads affect For You. Choose **Low** for a small nudge, **Balanced** for the usual mix, or **High** or **Very high** to follow your current interests more closely. **Off** stops recent reads from influencing your picks.
+
 **Use recent reading** is on by default. It favors tags from manga you read recently, alongside your saved ratings. Under **Count reading from the last**, choose 1 to 30 days (7 by default). The more you read with a tag and the more recently you read it, the more the tag can rise. Blocked and disliked tags are not boosted. For equal reading activity, Love gives twice the recent-reading boost of Like before the per-tag limit. Unrated reading still counts. Dislike or Not interested on a manga or a confirmed version prevents that work from contributing recent interest.
 
 **Influence of short manga** controls how strongly very short manga affect recent-reading suggestions. It ranges from 1 to 50 (3 by default). For example, at 3, reading a one-chapter manga counts as one third of a full read for this calculation, rather than a full read. It does not change your reading progress or hide short manga; **Minimum chapter count** above is the separate filter for that.

@@ -112,6 +112,7 @@ class RecommendsScreen(private val args: Args) : Screen() {
                 else -> stringResource(KMR.strings.rated_manga_menu_section_recommendations)
             },
             state = state,
+            onAspectChange = screenModel::selectAspect,
             navigateUp = navigator::pop,
             onRetry = { navigator.replace(RecommendsScreen(args)) },
             broaderBrowse = args is CrossSourceGroupSeed,

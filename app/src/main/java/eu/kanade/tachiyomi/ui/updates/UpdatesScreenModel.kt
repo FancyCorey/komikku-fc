@@ -623,7 +623,9 @@ class UpdatesScreenModel(
 
         fun getUiModel(): List<UpdatesUiModel> {
             // KMK -->
+            // KMK: Count and expand only distinct rows, retaining separate merged and original titles.
             return items
+                .distinctBy(UpdatesItem::listKey)
                 .groupBy { it.update.dateFetch.toLocalDate() }
                 .flatMap { (date, mangas) ->
                     val header = UpdatesUiModel.Header(date, mangas.size)
@@ -643,12 +645,6 @@ class UpdatesScreenModel(
                             }
                         }
                     listOf(header) + mangaItems
-                }
-                .distinctBy {
-                    when (it) {
-                        is UpdatesUiModel.Header -> it.hashCode()
-                        is UpdatesUiModel.Item -> "${it.item.update.mangaId}-${it.item.update.chapterId}"
-                    }
                 }
             // KMK <--
         }
@@ -680,6 +676,10 @@ data class UpdatesItem(
     val downloadProgressProvider: () -> Int,
     val selected: Boolean = false,
 ) {
+    // KMK: A chapter can appear under more than one manga in the Updates view.
+    val listKey: String
+        get() = "updates-${update.mangaId}-${update.chapterId}"
+
     // SY -->
     fun isEhBasedUpdate(): Boolean {
         return update.sourceId == EH_SOURCE_ID || update.sourceId == EXH_SOURCE_ID

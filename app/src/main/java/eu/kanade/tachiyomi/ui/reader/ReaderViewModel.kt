@@ -147,7 +147,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -3795,24 +3794,11 @@ class ReaderViewModel @JvmOverloads constructor(
      * Updates the viewer position for the open manga.
      */
     fun setMangaReadingMode(readingMode: ReadingMode) {
-        val manga = manga ?: return
-        runBlocking(Dispatchers.IO) {
-            setMangaViewerFlags.awaitSetReadingMode(manga.id, readingMode.flagValue.toLong())
-            val currChapters = state.value.viewerChapters
-            if (currChapters != null) {
-                // Save current page
-                val currChapter = currChapters.currChapter
-                currChapter.requestedPage = currChapter.chapter.last_page_read
-
-                mutableState.update {
-                    it.copy(
-                        manga = getManga.await(manga.id),
-                        viewerChapters = currChapters,
-                    )
-                }
-                eventChannel.send(Event.ReloadViewerChapters)
-            }
+        // KMK -->
+        updateViewerFlags(orientationChanged = false) { id ->
+            setMangaViewerFlags.awaitSetReadingMode(id, readingMode.flagValue.toLong())
         }
+        // KMK <--
     }
 
     /**
@@ -3831,26 +3817,46 @@ class ReaderViewModel @JvmOverloads constructor(
      * Updates the orientation type for the open manga.
      */
     fun setMangaOrientationType(orientation: ReaderOrientation) {
-        val manga = manga ?: return
-        viewModelScope.launchIO {
-            setMangaViewerFlags.awaitSetOrientation(manga.id, orientation.flagValue.toLong())
-            val currChapters = state.value.viewerChapters
-            if (currChapters != null) {
-                // Save current page
-                val currChapter = currChapters.currChapter
-                currChapter.requestedPage = currChapter.chapter.last_page_read
+        // KMK -->
+        updateViewerFlags(orientationChanged = true) { id ->
+            setMangaViewerFlags.awaitSetOrientation(id, orientation.flagValue.toLong())
+        }
+    }
 
-                mutableState.update {
-                    it.copy(
-                        manga = getManga.await(manga.id),
-                        viewerChapters = currChapters,
-                    )
+    // Both settings read and replace the same flags. Queue edits in tap order without blocking the UI.
+    private val viewerFlagsLock = Mutex()
+
+    private fun updateViewerFlags(orientationChanged: Boolean, save: suspend (Long) -> Unit) {
+        val id = manga?.id ?: return
+        val generation = activeRoute?.generation
+        viewModelScope.launch {
+            // Finish accepted writes in order even if the reader closes, but never keep the UI work alive.
+            val updated = withContext(NonCancellable) {
+                viewerFlagsLock.withLock {
+                    withContext(Dispatchers.IO) {
+                        save(id)
+                        getManga.await(id)
+                    }
                 }
-                eventChannel.send(Event.SetOrientation(getMangaOrientation()))
+            } ?: return@launch
+            currentCoroutineContext().ensureActive()
+            if (manga?.id != id || activeRoute?.generation != generation) return@launch
+            mutableState.update { current ->
+                val active = current.manga
+                if (active?.id == id) current.copy(manga = active.copy(viewerFlags = updated.viewerFlags)) else current
+            }
+            // Page selection owns requestedPage, even when history is disabled or a save is pending.
+            val chapter = state.value.viewerChapters?.currChapter ?: return@launch
+            if (orientationChanged) eventChannel.send(Event.SetOrientation(id, generation))
+            if (manga?.id == id && activeRoute?.generation == generation && state.value.viewerChapters?.currChapter === chapter) {
                 eventChannel.send(Event.ReloadViewerChapters)
             }
         }
     }
+
+    fun currentOrientationFor(event: Event.SetOrientation): Int? =
+        getMangaOrientation().takeIf { manga?.id == event.mangaId && activeRoute?.generation == event.generation }
+    // KMK <--
 
     // SY -->
     fun toggleCropBorders(): Boolean {
@@ -4588,7 +4594,7 @@ class ReaderViewModel @JvmOverloads constructor(
             internal fun abandon(): Boolean = stage.compareAndSet(0, 2)
         }
         data object PageChanged : Event
-        data class SetOrientation(val orientation: Int) : Event
+        data class SetOrientation(val mangaId: Long, val generation: Long?) : Event
         data class SetCoverResult(val result: SetAsCoverResult) : Event
 
         data class SavedImage(val result: SaveImageResult) : Event

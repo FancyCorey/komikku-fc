@@ -167,7 +167,8 @@ fun HistoryItem(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            val readAt = remember { history.readAt?.toTimestampString() ?: "" }
+            // KMK: A stable chapter row can receive a new reading time.
+            val readAt = remember(history.readAt) { history.readAt?.toTimestampString() ?: "" }
             // KMK -->
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

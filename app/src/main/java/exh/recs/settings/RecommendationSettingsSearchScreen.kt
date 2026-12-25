@@ -444,6 +444,11 @@ internal fun rememberRecommendationSettingsSearchEntries(): List<RecommendationS
             destination = RecommendationTasteTagsSettingsScreen(anchor = "recent_reading"),
             anchor = "recent_reading",
         ),
+        RecommendationSettingsSearchIndex.recentReadingInfluence(
+            title = androidStringResource(R.string.kmk_recent_influence),
+            summary = androidStringResource(R.string.kmk_recent_influence_summary),
+            category = tasteFilters,
+        ),
         RecommendationSettingsSearchIndex.Entry(
             key = "for_you_show_tab",
             title = stringResource(KMR.strings.rec_show_for_you_tab),

@@ -34,6 +34,34 @@ class GroupSeedEnrichmentTest {
         assertEquals(0.0, score("unrelated"))
     }
 
+    @Test
+    fun aliasesCountOncePerEditionAndKeepProviderSpellings() {
+        val aliases = mapOf("kung fu" to "martial arts")
+        val members = listOf(
+            manga(1L, listOf("Kung Fu", "Martial Arts")),
+            manga(2L, listOf("Kung Fu")),
+            manga(3L, listOf("Action")),
+            manga(4L, null),
+        )
+        val (tags, count) = GroupRecommendationSeedBuilder.rankedGroupTags(members, aliases)
+        assertEquals(3, count)
+        assertEquals(listOf("kung fu", "martial arts", "action"), tags.map { it.name })
+        assertEquals(listOf(2, 2, 1), tags.map { it.memberCount })
+        val candidate = manga(5L, listOf("Kung Fu", "Martial Arts"))
+        assertEquals(2.0 / 3, GroupSeedRecommendationScorer.score(candidate, simpleSeed(tags), aliases), 0.001)
+    }
+
+    @Test
+    fun editionsWithDifferentAliasesAgreeOnOneAspect() {
+        val (tags, count) = GroupRecommendationSeedBuilder.rankedGroupTags(
+            listOf(manga(1L, listOf("Science Fiction")), manga(2L, listOf("Sci-Fi"))),
+        )
+        assertEquals(2, count)
+        assertEquals(listOf(2, 2), tags.map { it.memberCount })
+        val candidate = manga(3L, listOf("Sci-Fi"))
+        assertEquals(1.0, GroupSeedRecommendationScorer.score(candidate, simpleSeed(tags), emptyMap()), 0.001)
+    }
+
     // ---- Helper factories ----
 
     private fun manga(id: Long, genres: List<String>?) = Manga.create().copy(
@@ -180,7 +208,7 @@ class GroupSeedEnrichmentTest {
         assertEquals(3, seed.memberKeys.size)
     }
 
-    // ---- Test 7: GroupSeedRecommendationScorer — multi-member match outranks pure personal affinity ----
+    // ---- Test 7: GroupSeedRecommendationScorer — multi-member overlap contributes more than no overlap ----
 
     @Test
     fun `group seed scorer returns higher score for strong multi-member tag overlap`() {
@@ -201,20 +229,15 @@ class GroupSeedEnrichmentTest {
         assertTrue(scoreStrong > scoreNone)
     }
 
-    // ---- Test 8: Blocked tags are rejected by PersonalRecommendationScorer, not GroupSeedScorer ----
-
     @Test
-    fun `GroupSeedRecommendationScorer does not block candidates on blocked tags`() {
-        // The seed scorer itself never blocks — it only returns a positive partial score
-        // Blocking is PersonalRecommendationScorer's responsibility
+    fun `group agreement is independent of personal taste`() {
         val seedTags = listOf(seedTag("ecchi", memberCount = 2, totalMembers = 2))
         val seed = simpleSeed(seedTags)
 
         val candidate = manga(1L, listOf("ecchi", "action"))
         val groupScore = GroupSeedRecommendationScorer.score(candidate, seed, emptyMap())
 
-        // GroupSeedScorer returns a positive score; PersonalRecommendationScorer would block it
-        assertTrue(groupScore > 0.0) { "GroupSeedScorer should not block — blocking is PersonalRecommendationScorer's job" }
+        assertTrue(groupScore > 0.0)
     }
 
     // ---- Test 9: Empty seed returns 0.0 group score ----

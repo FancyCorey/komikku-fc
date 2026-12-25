@@ -484,6 +484,10 @@ class ManageGroupScreenComposeTest {
         val entry = GroupUndoJournal.snapshot().single { it.previousLinks.values.any { link -> link?.groupId == groupId } }
         undoIds += entry.id
         assertEquals(originalLinks - edition, persistedLinks())
+        // The undo journal can notify before the membership query emits its new list.
+        compose.waitUntil(conditionDescription = "Removed edition leaves the list", timeoutMillis = 15_000) {
+            compose.onAllNodes(editionRow).fetchSemanticsNodes().isEmpty()
+        }
         compose.onNode(editionRow).assertDoesNotExist()
 
         compose.onNodeWithText("Undo removal").performClick()
@@ -997,8 +1001,7 @@ class ManageGroupScreenComposeTest {
     }
 
     private fun openChangeMain() {
-        compose.onNodeWithContentDescription("More options").performClick()
-        compose.onNodeWithText("Change main source").performClick()
+        compose.onNodeWithContentDescription("Change main source").assertIsDisplayed().performClick()
         waitFor(hasText("New main source") or hasText("None of these groups has another installed source."))
     }
 
@@ -1059,15 +1062,39 @@ class ManageGroupScreenComposeTest {
     @Test
     fun largeTextKeepsEverySelectionActionWithMergeInTheMenu() {
         org.robolectric.RuntimeEnvironment.setFontScale(2f)
-        val ids = seedOldMains(groups = 4, withoutNew = setOf(3))
+        seedOldMains(groups = 4, withoutNew = setOf(3))
         mount()
         selectAllGroups("Bulk 00", expected = 6)
         compose.onNodeWithContentDescription("Set categories").assertIsDisplayed()
         compose.onNode(hasText("Merge")).assertDoesNotExist()
         compose.onNodeWithContentDescription("More options").performClick()
         compose.onNode(hasText("Merge") and hasClickAction()).assertIsDisplayed()
+        compose.onNodeWithText("Change main source").assertDoesNotExist()
         captureGroupScreen("main-source-large-menu")
-        compose.onNodeWithText("Change main source").performClick()
+        compose.onNodeWithText("Merge").performClick()
+        waitFor(hasText("Merge groups?"))
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h800dp-xxhdpi")
+    fun narrowSelectionKeepsCategoriesAndMergeReachable() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        seedOldMains(groups = 4, withoutNew = setOf(3))
+        mount()
+        selectAllGroups("Bulk 00", expected = 6)
+        compose.onNodeWithContentDescription("Change main source").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More options").performClick()
+        compose.onNodeWithText("Set categories").assertIsDisplayed()
+        compose.onNodeWithText("Merge").assertIsDisplayed()
+    }
+
+    @Test
+    fun largeTextChangeMainDismissesWithoutRevertingOrClearingSelection() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        val ids = seedOldMains(groups = 4, withoutNew = setOf(3))
+        mount()
+        selectAllGroups("Bulk 00", expected = 6)
+        openChangeMain()
         val community = hasText(editionSourceName) and hasClickAction()
         waitFor(community)
         compose.onNode(community).performScrollTo().performClick()
@@ -1077,6 +1104,11 @@ class ManageGroupScreenComposeTest {
         // three seeded groups and the fixture group whose main is source 1
         compose.onNodeWithText("Change 4").assertIsDisplayed().performClick()
         waitFor(hasText("Main source changed in 4 groups.", substring = true))
+        compose.onNodeWithText("Undo main change").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Close").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Main source changed in 4 groups.", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Undo main change").assertDoesNotExist()
+        compose.onNodeWithText("2").assertIsDisplayed()
         assertEquals(3, mains(ids).values.count { it == 2L })
     }
 

@@ -69,6 +69,8 @@ Hold a tab in **Browse** to open **Edit tabs**. Use the arrows to move a tab, or
 
 On a manga’s page, tap **See Recommendations** below the description. At the bottom of the suggestions, tap **See more recommendations**. Press **Back** to return to the manga.
 
+If you liked the martial arts in a story, tap **Martial arts** when that tag appears above the results. The list narrows to matching suggestions. Tap **All results** to see the full list again. This choice only applies here.
+
 To include installed sources, turn on **Search extensions for recommendations** in **Settings > Browse**. From a manga page, the search uses that edition's tags. To include tags from other confirmed editions, open [group recommendations](#recommendations-from-a-group).
 
 In the Fix 1 preview, each source starts with up to five genres it supports. If it finds nothing, the app tries fewer genres, down to one. A source without matching filters gets one genre as a search term. If that also fails, the app tries the manga title.

@@ -31,6 +31,7 @@ import eu.kanade.presentation.history.components.HistoryDeleteAllDialog
 import eu.kanade.presentation.history.components.HistoryDeleteDialog
 import eu.kanade.presentation.history.components.HistoryDownloadShortcut
 import eu.kanade.presentation.history.components.HistoryFilterDialog
+import eu.kanade.presentation.history.components.rememberDownloadShortcut
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
@@ -103,10 +104,7 @@ data object HistoryTab : Tab {
         val usePanoramaCover by settingsScreenModel.historyPreferences.usePanoramaCover.collectAsState()
         val openDownloadQueue = LocalOpenDownloadQueue.current
         val downloads = remember { Injekt.get<DownloadManager>() }
-        val queue by downloads.queueState.collectAsState()
-        val running by remember(downloads) { downloads.isDownloaderRunning }.collectAsState(initial = false)
-        val active by downloads.leadingActiveDownload.collectAsState()
-        val currentDownload = active?.takeIf { running && it in queue }
+        val currentDownload = rememberDownloadShortcut(downloads, showQueued = false)
         // KMK <--
 
         HistoryScreen(
@@ -132,8 +130,7 @@ data object HistoryTab : Tab {
             } else {
                 { modifier ->
                     HistoryDownloadShortcut(
-                        item = currentDownload,
-                        running = running,
+                        shortcut = currentDownload,
                         onOpenQueue = openDownloadQueue,
                         modifier = modifier,
                     )

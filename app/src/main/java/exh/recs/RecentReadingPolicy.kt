@@ -33,6 +33,23 @@ internal object RecentReadingPolicy {
 
     const val DEFAULT_ENABLED = true
 
+    // Off uses the original boolean. Only active levels are persisted, so toggling back on restores the level.
+    const val OFF = 0
+    const val LOW = 1
+    const val BALANCED = 2
+    const val HIGH = 3
+    const val VERY_HIGH = 4
+
+    fun resolveInfluence(value: Int): Int = if (value in LOW..VERY_HIGH) value else BALANCED
+
+    fun influenceMultiplier(level: Int): Double = when (level) {
+        OFF -> 0.0
+        LOW -> 0.5
+        HIGH -> 1.5
+        VERY_HIGH -> 2.0
+        else -> 1.0
+    }
+
     const val MIN_WINDOW_DAYS = 1
     const val MAX_WINDOW_DAYS = 30
     const val DEFAULT_WINDOW_DAYS = 7
@@ -51,7 +68,7 @@ internal object RecentReadingPolicy {
     /** Per-tag contribution of one manga whose strength is 1.0. */
     const val PER_MANGA_GENRE_MAX = 3.0
 
-    /** Upper bound of the summed recent weight for one tag group (long-term learned weights cap at 10). */
+    /** Cap per tag group before applying the selected influence. */
     const val GROUP_CAP = 6.0
 
     private const val DAY_MILLIS = 24L * 60L * 60L * 1000L

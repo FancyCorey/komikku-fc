@@ -62,9 +62,7 @@ abstract class RecommendationPagingSource(
             manga: Manga,
             // KMK -->
             recommendationSource: RecommendationSource,
-            // KMK --> v0.7.43: group-seeded recommendations pass the combined/weighted group tag
-            // list here so cross-extension rows search by the whole group's genres, not just
-            // this one manga's. Null (single-manga path) keeps using manga.genre as before.
+            // Ordered terms from the individual or group seed for installed-source searches.
             groupGenreOverride: List<String>? = null,
             // KMK --> v0.7.44: group-seeded recommendations pass the combined/alternate group title
             // list so a source that has no useful tag match can still fall back to a title search

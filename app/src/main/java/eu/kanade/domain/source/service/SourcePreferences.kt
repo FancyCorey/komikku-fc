@@ -314,6 +314,9 @@ class SourcePreferences(
     fun recommendationRecentReadingEnabled() =
         preferenceStore.getBoolean("recommendation_recent_reading_enabled", exh.recs.RecentReadingPolicy.DEFAULT_ENABLED)
 
+    fun recommendationRecentReadingInfluence() =
+        preferenceStore.getInt("recommendation_recent_reading_influence", exh.recs.RecentReadingPolicy.BALANCED)
+
     /** Recent-reading window in days (1..30). */
     fun recommendationRecentReadingWindowDays() =
         preferenceStore.getInt("recommendation_recent_reading_window_days", exh.recs.RecentReadingPolicy.DEFAULT_WINDOW_DAYS)

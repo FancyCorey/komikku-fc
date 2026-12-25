@@ -2,56 +2,27 @@ package exh.recs.group
 
 // KMK -->
 import tachiyomi.domain.manga.model.Manga
-import java.util.Locale
+import tachiyomi.domain.taste.interactor.resolveRecommendationTagGroup
 
-/**
- * Pure scorer that computes the group-seed component of a recommendation score.
- *
- * Scoring model (v0.7.38):
- * - For each candidate genre that matches a [GroupSeedTag]: score += baseMatch * seedTag.weight
- * - Strong match ([STRONG_MATCH_SCORE]): tag appeared in multiple linked members (memberCount ≥ 2).
- * - Weak match ([WEAK_MATCH_SCORE]): tag appeared in exactly one linked member.
- * - [aliasMap] normalizes tag aliases before lookup (same map used by PersonalRecommendationScorer).
- * - No hard reject here — blocked-tag rejection stays in PersonalRecommendationScorer.
- *
- * Callers compute the final score as: personalScore + groupSeedScore
- */
+/** Corroboration by linked editions is a bounded bonus in the similarity ranker. */
 object GroupSeedRecommendationScorer {
 
-    private const val STRONG_MATCH_SCORE = 1.0
-    private const val WEAK_MATCH_SCORE = 0.3
-    private const val STRONG_MATCH_THRESHOLD = 2
-
-    /**
-     * Returns the group-seed score component for [candidate] against [seed].
-     * Returns 0.0 if the seed has no tags or the candidate has no genres.
-     */
-    fun score(
-        candidate: Manga,
-        seed: GroupRecommendationSeed,
-        aliasMap: Map<String, String>,
-    ): Double {
-        if (seed.seedTags.isEmpty()) return 0.0
-
-        val candidateGenres = candidate.genre
-            ?.map { g -> (aliasMap[g.trim().lowercase(Locale.ROOT)] ?: g.trim().lowercase(Locale.ROOT)) }
-            ?.filter { it.isNotBlank() }
-            ?.toSet()
-            ?: return 0.0
-
-        val seedTagsByName = seed.tagsByName
-
-        var total = 0.0
-        for (genre in candidateGenres) {
-            val seedTag = seedTagsByName[genre] ?: continue
-            val baseMatch = if (seedTag.memberCount >= STRONG_MATCH_THRESHOLD) {
-                STRONG_MATCH_SCORE
-            } else {
-                WEAK_MATCH_SCORE
+    // The builder gives aliases the same edition count. Use that support once per aspect.
+    internal fun weights(seed: GroupRecommendationSeed, aliasMap: Map<String, String>): Map<String, Double> =
+        buildMap {
+            for (tag in seed.seedTags) {
+                val key = resolveRecommendationTagGroup(tag.name, aliasMap) ?: continue
+                val contribution = tag.weight * if (tag.memberCount >= 2) 1.0 else 0.3
+                put(key, maxOf(get(key) ?: 0.0, contribution))
             }
-            total += baseMatch * seedTag.weight
         }
-        return total
+
+    fun score(candidate: Manga, seed: GroupRecommendationSeed, aliasMap: Map<String, String>): Double {
+        val weights = weights(seed, aliasMap)
+        return candidate.genre.orEmpty()
+            .mapNotNull { resolveRecommendationTagGroup(it, aliasMap) }
+            .toSet()
+            .sumOf { weights[it] ?: 0.0 }
     }
 }
 // KMK <--

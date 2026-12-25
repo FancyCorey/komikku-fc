@@ -117,12 +117,7 @@ internal fun LazyListScope.updatesUiItems(
                 is UpdatesUiModel.Item -> "item"
             }
         },
-        key = {
-            when (it) {
-                is UpdatesUiModel.Header -> "updatesHeader-${it.hashCode()}"
-                is UpdatesUiModel.Item -> "updates-${it.item.update.mangaId}-${it.item.update.chapterId}"
-            }
-        },
+        key = UpdatesUiModel::listKey,
     ) { item ->
         when (item) {
             is UpdatesUiModel.Header -> {

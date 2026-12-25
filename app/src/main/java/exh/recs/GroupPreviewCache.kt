@@ -4,8 +4,8 @@ import tachiyomi.domain.manga.model.Manga
 
 // KMK v0.8.6 -->
 /**
- * Bounded in-memory cache for one extension's GROUP_PREVIEW row result, scoped exclusively to
- * cross-extension group recommendation previews (see [RecommendationLoadContext.GROUP_PREVIEW]).
+ * Bounded in-memory cache for a provider row on the group similarity screen.
+ * Tracker providers can share a null source ID, so the key includes the provider implementation.
  *
  * This must never be shared with For You (BrowsePersonalRecommendationsScreenModel's own cache
  * fingerprints) or normal global search (SearchScreenModel is uncapped and uncached by this class
@@ -33,11 +33,13 @@ object GroupPreviewCache {
      * rewrite). Included in every [Key] so a code change safely invalidates old entries without
      * needing a runtime migration.
      */
-    const val QUERY_POLICY_VERSION = 1
+    const val QUERY_POLICY_VERSION = 2
 
-    data class Key(
+    data class Key(val inputs: Inputs, val providerKey: String)
+
+    /** Shared by all provider keys from one group load. */
+    data class Inputs(
         val groupFingerprint: String,
-        val sourceId: Long,
         val language: String,
         val normalizedSeed: String,
         val visibilityFingerprint: String,

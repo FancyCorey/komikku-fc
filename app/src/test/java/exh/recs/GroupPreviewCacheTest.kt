@@ -1,5 +1,6 @@
 package exh.recs
 
+import exh.recs.sources.RecommendationProviderKey
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -26,7 +27,21 @@ class GroupPreviewCacheTest {
         normalizedSeed: String = "seed",
         visibilityFingerprint: String = "vis-1",
         previewBudget: Int = 10,
-    ) = GroupPreviewCache.Key(groupFingerprint, sourceId, language, normalizedSeed, visibilityFingerprint, previewBudget)
+    ) = GroupPreviewCache.Key(
+        GroupPreviewCache.Inputs(groupFingerprint, language, normalizedSeed, visibilityFingerprint, previewBudget),
+        RecommendationProviderKey("extension", sourceId).itemKey,
+    )
+
+    @Test
+    fun `tracker rows without a source id cannot share cached results`() {
+        val first = key().copy(providerKey = RecommendationProviderKey("AniList", null).itemKey)
+        val second = key().copy(providerKey = RecommendationProviderKey("MangaUpdates", null).itemKey)
+        val result = GroupPreviewCache.Result(listOf(manga("A")))
+        GroupPreviewCache.put(first, result)
+        assertNull(GroupPreviewCache.get(second))
+        GroupPreviewCache.put(second, GroupPreviewCache.Result(emptyList()))
+        assertEquals(result, GroupPreviewCache.get(first))
+    }
 
     @Test
     fun `miss on empty cache`() {

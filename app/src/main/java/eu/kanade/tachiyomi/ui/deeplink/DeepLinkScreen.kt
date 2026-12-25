@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.deeplink
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -25,13 +26,13 @@ class DeepLinkScreen(
 
     @Composable
     override fun Content() {
-        val context = LocalContext.current
         val navigator = LocalNavigator.currentOrThrow
 
         val screenModel = rememberScreenModel {
             DeepLinkScreenModel(query = query)
         }
         val state by screenModel.state.collectAsState()
+        NavigationEffect(state)
         Scaffold(
             topBar = { scrollBehavior ->
                 AppBar(
@@ -41,32 +42,31 @@ class DeepLinkScreen(
                 )
             },
         ) { contentPadding ->
-            when (state) {
-                is DeepLinkScreenModel.State.Loading -> {
-                    LoadingScreen(Modifier.padding(contentPadding))
-                }
-                is DeepLinkScreenModel.State.NoResults -> {
-                    navigator.replace(GlobalSearchScreen(query))
-                }
+            LoadingScreen(Modifier.padding(contentPadding))
+        }
+    }
+
+    // KMK --> Only the current destination can consume a resolved link after composition.
+    @Composable
+    internal fun NavigationEffect(state: DeepLinkScreenModel.State) {
+        val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
+        val currentKey = navigator.lastItem.key
+        LaunchedEffect(state, currentKey) {
+            if (currentKey != key || navigator.lastItem.key != key) return@LaunchedEffect
+            when (val result = state) {
+                DeepLinkScreenModel.State.Loading -> Unit
+                DeepLinkScreenModel.State.NoResults -> navigator.replace(GlobalSearchScreen(query))
                 is DeepLinkScreenModel.State.Result -> {
-                    val resultState = state as DeepLinkScreenModel.State.Result
-                    if (resultState.chapterId == null) {
-                        navigator.replace(
-                            MangaScreen(
-                                resultState.manga.id,
-                                true,
-                            ),
-                        )
-                    } else {
-                        navigator.pop()
-                        ReaderActivity.newIntent(
-                            context,
-                            resultState.manga.id,
-                            resultState.chapterId,
-                        ).also(context::startActivity)
+                    val chapterId = result.chapterId
+                    if (chapterId == null) {
+                        navigator.replace(MangaScreen(result.manga.id, true))
+                    } else if (navigator.pop()) {
+                        context.startActivity(ReaderActivity.newIntent(context, result.manga.id, chapterId))
                     }
                 }
             }
         }
     }
+    // KMK <--
 }

@@ -85,26 +85,31 @@ class PopulatedForYouBenchmark {
         },
     ) {
         startActivityAndWait()
-        val browse = device.wait(Until.findObject(By.text("Browse")), 10_000)
-            ?: error("Browse tab did not appear")
-        browse.click()
-        device.waitForIdle()
-        val forYou = device.wait(Until.findObject(By.text("For You")), 10_000)
-            ?: error("For You tab did not appear")
-        forYou.click()
-        check(device.wait(Until.hasObject(By.text(Pattern.compile("Fixture (alpha|beta) manga [0-9]+"))), 20_000)) {
-            "Populated For You content did not appear"
-        }
-        device.waitForIdle()
-        device.swipe(
-            device.displayWidth / 2,
-            device.displayHeight * 3 / 4,
-            device.displayWidth / 2,
-            device.displayHeight / 4,
-            20,
-        )
-        device.waitForIdle()
+        openAndScrollForYou()
     }
+}
+
+// KMK: exercise exactly the same populated feed in the profile and the benchmark.
+internal fun MacrobenchmarkScope.openAndScrollForYou() {
+    val browse = device.wait(Until.findObject(By.text("Browse")), 10_000)
+        ?: error("Browse tab did not appear")
+    browse.click()
+    device.waitForIdle()
+    val forYou = device.wait(Until.findObject(By.text("For You")), 10_000)
+        ?: error("For You tab did not appear")
+    forYou.click()
+    check(device.wait(Until.hasObject(By.text(Pattern.compile("Fixture (alpha|beta) manga [0-9]+"))), 20_000)) {
+        "Populated For You content did not appear"
+    }
+    device.waitForIdle()
+    device.swipe(
+        device.displayWidth / 2,
+        device.displayHeight * 3 / 4,
+        device.displayWidth / 2,
+        device.displayHeight / 4,
+        20,
+    )
+    device.waitForIdle()
 }
 
 /**

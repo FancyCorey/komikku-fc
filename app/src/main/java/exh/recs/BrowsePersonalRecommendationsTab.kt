@@ -4,12 +4,6 @@ package exh.recs
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +74,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -126,6 +119,8 @@ import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.networkStateFlow
 import eu.kanade.tachiyomi.util.system.toast
 import exh.recs.bestversion.BestVersionCompareScreen
+import exh.recs.links.GroupResultNotice
+import exh.recs.links.groupNoticeActionColors
 import exh.recs.loved.LovedMangaScreen
 import exh.recs.loved.MangaPreferenceAction
 import exh.recs.loved.MangaPreferencePresentationPolicy
@@ -2058,112 +2053,86 @@ internal fun AutoGroupedNotice(
     onSeeAll: (List<Long>) -> Unit = {},
     visible: Boolean = true,
 ) {
-    var lastJoins by remember { mutableStateOf(joined) }
-    SideEffect {
-        if (joined.isNotEmpty()) lastJoins = joined
+    fun acknowledge(entries: List<BrowsePersonalRecommendationsScreenModel.AutoGrouped>) {
+        onDismiss(entries.mapTo(mutableSetOf()) { it.entryId })
     }
-    AnimatedVisibility(
-        visible = visible && joined.isNotEmpty(),
+
+    GroupResultNotice(
+        // Recovery takes over the notice. Close must acknowledge only the entries it shows.
+        result = joined.takeIf { visible && it.isNotEmpty() }?.let { entries ->
+            entries.filter { it.recoveryPending }.ifEmpty { entries }
+        },
         modifier = modifier,
-        enter = fadeIn(tween(180)) + expandVertically(tween(180), expandFrom = Alignment.Bottom),
-        exit = fadeOut(tween(160)) + shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom),
-    ) {
-        val displayed = joined.ifEmpty { lastJoins }
-        val recoveryPending = displayed.any { it.recoveryPending }
-        val undoFailed = displayed.any { it.undoFailed }
-        val newJoins = if (recoveryPending) emptyList() else displayed
-        val group = newJoins.distinctBy { it.groupId ?: it.title }.singleOrNull()
-        val groupId = group?.groupId
-        val joinedIds = newJoins.mapNotNull { it.mangaId }.distinct()
-        val actionsEnabled = visible && joined.isNotEmpty() && !undoInProgress
-        val acknowledge = { onDismiss(displayed.mapTo(mutableSetOf()) { it.entryId }) }
-        androidx.compose.material3.Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Column(
-                // The cover keeps the card's inner margin on every side instead of touching its edge.
-                modifier = Modifier.padding(
-                    start = MaterialTheme.padding.medium,
-                    top = MaterialTheme.padding.small,
-                    end = MaterialTheme.padding.extraSmall,
-                    bottom = MaterialTheme.padding.extraSmall,
-                ),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                ) {
-                    group?.cover?.let { cover ->
-                        MangaCover.Book(data = cover, modifier = Modifier.width(32.dp))
-                    }
-                    Column(
-                        Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+        enabled = !undoInProgress,
+        onDismiss = ::acknowledge,
+        leading = { entries ->
+            entries.singleJoinedGroup()?.cover?.let { cover ->
+                MangaCover.Book(data = cover, modifier = Modifier.width(32.dp))
+            }
+        },
+        message = { entries, enabled ->
+            val group = entries.singleJoinedGroup()
+            val recoveryPending = entries.any { it.recoveryPending }
+            val undoFailed = entries.any { it.undoFailed }
+            if (recoveryPending || undoFailed || entries.size != 1 || group == null) {
+                Text(
+                    text = when {
+                        recoveryPending -> stringResource(KMR.strings.automatic_exact_name_group_join_undo_pending)
+                        undoFailed -> stringResource(KMR.strings.rated_manga_group_undo_failed)
+                        else -> pluralStringResource(KMR.plurals.for_you_auto_grouped, entries.size, entries.size)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = MaterialTheme.padding.extraSmall),
+                )
+            }
+            if (group != null) {
+                val label = stringResource(KMR.strings.for_you_auto_grouped_into, group.title)
+                val groupId = group.groupId
+                if (groupId != null) {
+                    TextButton(
+                        colors = groupNoticeActionColors(),
+                        onClick = {
+                            onOpenGroup(groupId)
+                            acknowledge(entries)
+                        },
+                        enabled = enabled,
                     ) {
-                        if (recoveryPending || undoFailed || newJoins.size != 1 || group == null) {
-                            Text(
-                                text = when {
-                                    recoveryPending -> stringResource(KMR.strings.automatic_exact_name_group_join_undo_pending)
-                                    undoFailed -> stringResource(KMR.strings.rated_manga_group_undo_failed)
-                                    else -> pluralStringResource(KMR.plurals.for_you_auto_grouped, newJoins.size, newJoins.size)
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(vertical = MaterialTheme.padding.extraSmall),
-                            )
-                        }
-                        if (group != null) {
-                            val label = stringResource(KMR.strings.for_you_auto_grouped_into, group.title)
-                            if (groupId != null) {
-                                // Opening the group shows the reader these joins, the same as See all.
-                                TextButton(
-                                    onClick = {
-                                        onOpenGroup(groupId)
-                                        acknowledge()
-                                    },
-                                    enabled = actionsEnabled,
-                                ) {
-                                    Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
-                            } else {
-                                Text(label, style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
+                        Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton(onClick = acknowledge, enabled = actionsEnabled) {
-                        Icon(Icons.Outlined.Close, contentDescription = stringResource(MR.strings.action_close))
-                    }
-                }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    if (joinedIds.isNotEmpty()) {
-                        TextButton(
-                            onClick = {
-                                onSeeAll(joinedIds)
-                                acknowledge()
-                            },
-                            enabled = actionsEnabled,
-                        ) {
-                            Text(stringResource(KMR.strings.for_you_auto_grouped_see_all))
-                        }
-                    }
-                    TextButton(onClick = onUndo, enabled = actionsEnabled) {
-                        Text(
-                            if (recoveryPending) {
-                                stringResource(KMR.strings.group_undo_recovery_retry)
-                            } else {
-                                stringResource(MR.strings.action_undo)
-                            },
-                        )
-                    }
+                } else {
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
                 }
             }
+        },
+    ) { entries, enabled ->
+        val recoveryPending = entries.any { it.recoveryPending }
+        val joinedIds = entries.mapNotNull { it.mangaId }.distinct()
+        if (!recoveryPending && joinedIds.isNotEmpty()) {
+            TextButton(
+                colors = groupNoticeActionColors(),
+                onClick = {
+                    onSeeAll(joinedIds)
+                    acknowledge(entries)
+                },
+                enabled = enabled,
+            ) {
+                Text(stringResource(KMR.strings.for_you_auto_grouped_see_all))
+            }
+        }
+        TextButton(onClick = onUndo, enabled = enabled, colors = groupNoticeActionColors()) {
+            Text(
+                if (recoveryPending) {
+                    stringResource(KMR.strings.group_undo_recovery_retry)
+                } else {
+                    stringResource(MR.strings.action_undo)
+                },
+            )
         }
     }
 }
+
+private fun List<BrowsePersonalRecommendationsScreenModel.AutoGrouped>.singleJoinedGroup() =
+    if (any { it.recoveryPending }) null else distinctBy { it.groupId ?: it.title }.singleOrNull()
 // KMK <--
 
 private fun showBulkActionFeedback(context: android.content.Context, action: BulkTasteActionType, outcome: BulkTasteOutcome) {

@@ -57,7 +57,7 @@ internal suspend fun <T : Any> searchByGenre(
 // KMK -->
 /**
  * A [RecommendationPagingSource] that searches a single installed [Source] by the
- * source manga's genres, then scores and sorts the results using [exh.recs.RecommendationScorer].
+ * seed genres. [exh.recs.RecommendsScreenModel] ranks eligible results after retrieval.
  *
  * One instance is created per visible catalogue source when the cross-extension search preference
  * is enabled. All instances run in the existing [exh.recs.RecommendsScreenModel] async/awaitAll
@@ -71,8 +71,7 @@ internal suspend fun <T : Any> searchByGenre(
 internal class CrossExtensionGenreSearchSource(
     manga: Manga,
     private val catalogueSource: Source,
-    // KMK --> v0.7.43: when set (group-seeded recommendations), search by the combined/weighted
-    // group tag list instead of this single manga's own genres.
+    // Ordered search terms for the individual manga or its linked editions.
     private val genreOverride: List<String>? = null,
     // KMK --> v0.7.44: when set (group-seeded recommendations), used as a bounded title fallback
     // (GroupRecommendationSeed.titles — combined/alternate titles from every linked version) once

@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -33,8 +32,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.download.model.Download
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.sample
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
@@ -43,26 +47,62 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.domain.manga.model.MangaCover as Cover
 
 // KMK -->
+// KMK: Download equality omits the per-instance streams. Include the stream before Compose
+// compares the shortcut, even when a remove and requeue happen within one frame.
+internal data class DownloadShortcutState(
+    val item: Download,
+    val running: Boolean,
+    val statusFlow: StateFlow<Download.State> = item.statusFlow,
+)
+
+internal fun downloadShortcutFlow(
+    queue: Flow<List<Download>>,
+    active: Flow<Download?>,
+    running: Flow<Boolean>,
+    showQueued: Boolean,
+): Flow<DownloadShortcutState?> = combine(queue, active, running) { entries, leader, started ->
+    // An equal leader may still point to the old instance. Observe the actual queued object.
+    val current = if (started && leader != null) entries.firstOrNull { it == leader } else null
+    val item = current ?: if (showQueued) entries.firstOrNull() else null
+    item?.let { DownloadShortcutState(it, started) }
+}
+
+@Composable
+internal fun rememberDownloadShortcut(downloads: DownloadManager, showQueued: Boolean): DownloadShortcutState? {
+    val shortcut = remember(downloads, showQueued) {
+        downloadShortcutFlow(
+            downloads.queueState,
+            downloads.leadingActiveDownload,
+            downloads.isDownloaderRunning,
+            showQueued,
+        )
+    }
+    return shortcut.collectAsStateWithLifecycle(initialValue = null).value
+}
+
 @OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
 internal fun HistoryDownloadShortcut(
-    item: Download,
-    running: Boolean,
+    shortcut: DownloadShortcutState,
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    key(item.chapter.id) {
-        val status by item.statusFlow.collectAsState()
+    val item = shortcut.item
+    val running = shortcut.running
+    key(shortcut.statusFlow) {
+        val status by shortcut.statusFlow.collectAsStateWithLifecycle()
         val downloading = running && status == Download.State.DOWNLOADING
-        val progress = if (downloading) {
-            val sampled = remember(item) { item.progressFlow.sample(250) }
-            val percent by sampled.collectAsState(initial = item.progress)
-            val animated by animateFloatAsState(
+        val progress: (() -> Float)? = if (downloading) {
+            // KMK: Reading progress scans every page. Seed once and defer animation reads to the indicator.
+            val initial = remember(item.progressFlow) { item.progress }
+            val sampled = remember(item.progressFlow) { item.progressFlow.sample(250) }
+            val percent by sampled.collectAsStateWithLifecycle(initialValue = initial)
+            val animated = animateFloatAsState(
                 targetValue = (percent / 100f).coerceIn(0f, 1f),
                 animationSpec = tween(180),
                 label = "history-download-progress",
             )
-            animated
+            remember(animated) { { animated.value } }
         } else {
             null
         }
@@ -89,7 +129,7 @@ internal fun HistoryDownloadCard(
     title: String,
     cover: Cover?,
     statusLabel: String,
-    progress: Float?,
+    progress: (() -> Float)?,
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -141,7 +181,7 @@ internal fun HistoryDownloadCard(
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                 if (progress != null) {
                     LinearProgressIndicator(
-                        progress = { progress },
+                        progress = progress,
                         modifier = Modifier.fillMaxWidth().height(3.dp),
                     )
                 }

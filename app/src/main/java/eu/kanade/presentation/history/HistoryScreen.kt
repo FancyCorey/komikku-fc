@@ -215,7 +215,7 @@ private fun HistoryScreenContent(
     ) {
         items(
             items = history,
-            key = { "history-${it.hashCode()}" },
+            key = HistoryUiModel::listKey,
             contentType = {
                 when (it) {
                     is HistoryUiModel.Header -> "header"
@@ -285,7 +285,14 @@ private fun HistoryScreenContent(
 }
 
 sealed interface HistoryUiModel {
-    data class Header(val date: LocalDate) : HistoryUiModel
+    // KMK: Keep chapter identity across progress changes and distinguish repeated date sections.
+    val listKey: String
+        get() = when (this) {
+            is Header -> "history-day-${date.toEpochDay()}-$occurrence"
+            is Item -> "history-chapter-${item.chapterId}"
+        }
+
+    data class Header(val date: LocalDate, val occurrence: Int = 0) : HistoryUiModel
     // KMK -->
     data class Item(val item: HistoryWithRelations) : HistoryUiModel
     // KMK <--

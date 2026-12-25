@@ -64,6 +64,8 @@ class GetRecentReadingTagWeights(
     }
 
     private suspend fun compute(profile: TasteProfile, aliasMap: Map<String, String>): Map<String, Double> {
+        val level = RecentReadingPolicy.resolveInfluence(sourcePreferences.recommendationRecentReadingInfluence().get())
+        val multiplier = RecentReadingPolicy.influenceMultiplier(level)
         val windowDays = RecentReadingPolicy.resolveWindowDays(
             sourcePreferences.recommendationRecentReadingWindowDays().get(),
         )
@@ -127,7 +129,8 @@ class GetRecentReadingTagWeights(
             profile.explicitTagPreferences.filterValues { it < 0 }.keys
         return sums
             .filterKeys { it !in vetoed }
-            .mapValues { (_, sum) -> RecentReadingPolicy.finalGroupWeight(sum) }
+            // Scale the capped signal once, so search, scoring, explanations and the cache fingerprint agree.
+            .mapValues { (_, sum) -> RecentReadingPolicy.finalGroupWeight(sum) * multiplier }
             .filterValues { it > 0.0 }
     }
 

@@ -5,8 +5,8 @@ package exh.recs.group
  * Pure data class representing a seed for group-seeded recommendations.
  *
  * Built from a rated manga entry plus its confirmed cross-source link group members.
- * Used to boost TasteProfile tag weights for the seed manga's genres and to exclude
- * seed members from the result list (they are already known/rated).
+ * Provides search terms and agreement across editions for similarity ranking.
+ * Member keys exclude the seed editions from results. Personal taste does not contribute to this score.
  *
  * v0.7.35: first implementation — no DB caching for seed results.
  * v0.7.38: added [seedTags] for weighted multi-member tag contributions;
@@ -26,8 +26,5 @@ data class GroupRecommendationSeed(
     val metadataMemberCount: Int = 0,
     /** How many group members were detail-enriched via source API call in this build. */
     val enrichedMemberCount: Int = 0,
-) {
-    // Build once per group instead of once per candidate.
-    internal val tagsByName = seedTags.associateBy { it.name }
-}
+)
 // KMK <--

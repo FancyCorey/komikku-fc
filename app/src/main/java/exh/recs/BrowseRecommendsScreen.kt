@@ -1,6 +1,8 @@
 package exh.recs
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -24,9 +26,14 @@ import eu.kanade.tachiyomi.ui.browse.source.SourcesScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import exh.recs.batch.RankedSearchResults
+import kotlinx.collections.immutable.persistentListOf
 import mihon.presentation.core.util.collectAsLazyPagingItems
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.screens.LoadingScreen
 import java.io.Serializable
 
@@ -57,6 +64,23 @@ class BrowseRecommendsScreen(
         val screenModel = rememberScreenModel { BrowseRecommendsScreenModel(args) }
 
         // KMK -->
+        val prepared by screenModel.preparedSource.collectAsState()
+        val recSource = prepared?.getOrNull()
+        if (recSource == null) {
+            if (prepared == null) {
+                LoadingScreen()
+            } else {
+                EmptyScreen(
+                    stringRes = KMR.strings.seeded_recommendations_seed_read_failed,
+                    actions = persistentListOf(
+                        EmptyScreenAction(MR.strings.action_retry, Icons.Outlined.Refresh) {
+                            navigator.replace(BrowseRecommendsScreen(args, isExternalSource))
+                        },
+                    ),
+                )
+            }
+            return
+        }
         val bulkFavoriteScreenModel = rememberScreenModel { BulkFavoriteScreenModel() }
         val bulkFavoriteState by bulkFavoriteScreenModel.state.collectAsState()
 
@@ -111,8 +135,7 @@ class BrowseRecommendsScreen(
                     )
                 } else {
                     // KMK <--
-                    val title = remember {
-                        val recSource = screenModel.recommendationPagingSource
+                    val title = remember(recSource, context) {
                         "${recSource.name} (${recSource.category.getString(context)})"
                     }
 
