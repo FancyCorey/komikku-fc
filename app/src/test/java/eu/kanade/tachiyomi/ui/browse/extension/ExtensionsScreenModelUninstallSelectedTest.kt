@@ -490,5 +490,23 @@ class ExtensionsScreenModelUninstallSelectedTest {
         coVerify(exactly = 1) { extensionManager.uninstallExtension(extA) }
         assertEquals(1, NonUndoableEventJournal.snapshot().size)
     }
+
+    @Test
+    fun `press and hold starts selecting and unticking the last one stops`() = runTest {
+        val first = installedExtension("ext.first")
+        val second = installedExtension("ext.second")
+        val items: ItemGroups = mapOf(ExtensionUiModel.Header.Text("en") to listOf(item(first), item(second)))
+        val model = buildModel(items, emptySet(), mockk(relaxed = true), dispatcher = UnconfinedTestDispatcher(testScheduler))
+        model.exitExtensionSelectionMode()
+
+        model.startSelectingWith(first)
+        assertTrue(model.state.value.isExtensionSelectionMode)
+        assertEquals(listOf(first), model.state.value.selectedUninstallTargets)
+        model.toggleExtensionSelected(second)
+        assertEquals(listOf(first, second), model.state.value.selectedUninstallTargets)
+        model.toggleExtensionSelected(first)
+        model.toggleExtensionSelected(second)
+        assertFalse(model.state.value.isExtensionSelectionMode)
+    }
 }
 // KMK <--

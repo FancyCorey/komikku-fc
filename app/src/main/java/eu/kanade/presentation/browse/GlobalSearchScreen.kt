@@ -114,6 +114,7 @@ fun GlobalSearchScreen(
             // KMK -->
             selection = bulkFavoriteState.selection,
             onCompareVersions = onCompareVersions.takeUnless { bulkFavoriteState.selectionMode },
+            alsoSearched = state.alsoSearched,
             // KMK <--
         )
     }
@@ -131,11 +132,29 @@ internal fun GlobalSearchContent(
     // KMK -->
     selection: List<Manga>,
     onCompareVersions: (() -> Unit)? = null,
+    alsoSearched: List<String> = emptyList(),
     // KMK <--
 ) {
     LazyColumn(
         contentPadding = contentPadding,
     ) {
+        // Always the first item, even when empty: the list stays on it, so results that sort to the top come into view.
+        item(key = "also-searched") {
+            if (alsoSearched.isNotEmpty()) {
+                androidx.compose.material3.Text(
+                    text = tachiyomi.presentation.core.i18n.stringResource(
+                        tachiyomi.i18n.kmk.KMR.strings.global_search_also_searched,
+                        alsoSearched.joinToString(),
+                    ),
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            } else {
+                // An item without any height would not count as the first one
+                androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 1.dp))
+            }
+        }
         onCompareVersions?.let { compare ->
             item(key = "compare-search-versions") {
                 androidx.compose.material3.TextButton(

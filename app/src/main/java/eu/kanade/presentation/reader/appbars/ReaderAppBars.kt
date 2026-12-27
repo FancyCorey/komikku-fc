@@ -321,7 +321,6 @@ fun ReaderAppBars(
                     dualPageSplitEnabled = dualPageSplitEnabled,
                     doublePages = doublePages,
                     onClickChapterList = onClickChapterList,
-                    returningToOriginal = onReturnToPrimarySource != null,
                     onClickAlternateSource = onClickAlternateSource,
                     onClickWebView = onOpenInWebView,
                     onClickBrowser = onOpenInBrowser,

@@ -1,11 +1,18 @@
 package exh.recs
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import eu.kanade.tachiyomi.source.Source
 import kotlinx.collections.immutable.PersistentMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withContext
 
 // KMK v0.9.0 -->
@@ -166,6 +173,39 @@ internal class ForYouDisplayCache {
         rows = value
     }
 }
+
+/**
+ * The feed as the page draws it. Sources can answer several times a second, and drawing every answer froze the page while it
+ * loaded, so once there are rows to look at, answers are drawn together every [intervalMillis]. Anything else is drawn at once.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun Flow<BrowsePersonalRecommendationsScreenModel.State>.drawnTogetherWhileLoading(
+    intervalMillis: Long = 500,
+    now: () -> Long = SystemClock::elapsedRealtime,
+): Flow<BrowsePersonalRecommendationsScreenModel.State> = flow {
+    var drawn: BrowsePersonalRecommendationsScreenModel.State? = null
+    var drawnAt = 0L
+    emitAll(
+        transformLatest { next ->
+            if (drawn?.let(next::onlyAddsAnswersTo) == true) delay(drawnAt + intervalMillis - now())
+            drawn = next
+            drawnAt = now()
+            emit(next)
+        },
+    )
+}
+
+private fun BrowsePersonalRecommendationsScreenModel.State.onlyAddsAnswersTo(
+    drawn: BrowsePersonalRecommendationsScreenModel.State,
+): Boolean = progress < total && total == drawn.total &&
+    drawn.items.values.any { it is PersonalRecommendationResult.Success && !it.isEmpty } &&
+    drawn == copy(
+        items = drawn.items,
+        combinedResult = drawn.combinedResult,
+        combinedDetailResult = drawn.combinedDetailResult,
+        sourceStatuses = drawn.sourceStatuses,
+        searchContexts = drawn.searchContexts,
+    )
 
 @Composable
 internal fun rememberForYouDerived(

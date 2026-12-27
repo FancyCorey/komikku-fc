@@ -86,10 +86,12 @@ class BackupRestorer(
 
     // KMK: Drive applies under its existing sync job. A partial restore cannot advance the baseline.
     private var applyingDrive = false
+    private var onDriveProgress: suspend (Float) -> Unit = {}
 
-    internal suspend fun applyDrive(backup: Backup, options: RestoreOptions) {
+    internal suspend fun applyDrive(backup: Backup, options: RestoreOptions, onProgress: suspend (Float) -> Unit = {}) {
         check(isSync && !options.localTracker)
         applyingDrive = true
+        onDriveProgress = onProgress
         restoreDecodedBackup(backup, options)
         check(errors.isEmpty())
     }
@@ -310,7 +312,10 @@ class BackupRestorer(
             restoreProgress += 1
             restoreProgress
         }
-        if (applyingDrive) return
+        if (applyingDrive) {
+            if (restoreAmount > 0) onDriveProgress((progress.toFloat() / restoreAmount).coerceAtMost(1f))
+            return
+        }
         with(notifier) {
             showRestoreProgress(label, progress, restoreAmount, isSync)
                 .show(Notifications.ID_RESTORE_PROGRESS)

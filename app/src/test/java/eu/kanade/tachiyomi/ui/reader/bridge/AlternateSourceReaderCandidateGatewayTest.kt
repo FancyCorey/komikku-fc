@@ -428,7 +428,7 @@ class AlternateSourceReaderCandidateGatewayTest {
         override fun isInstalled(sourceId: Long) = sourceId !in missingExtensions
         override fun isNotResponding(sourceId: Long) = sourceId in notResponding
         override suspend fun hasDownloads(manga: Manga) = manga.recordKey() in downloaded
-        override suspend fun liveSearch(origin: Manga): List<AlternateSourceReaderLiveCandidateRead> {
+        override suspend fun liveSearch(origin: Manga, otherVersions: List<Manga>): List<AlternateSourceReaderLiveCandidateRead> {
             liveReadCount++
             return live
         }

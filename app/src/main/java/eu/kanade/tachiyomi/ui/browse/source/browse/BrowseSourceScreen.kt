@@ -70,6 +70,7 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreenModel.Listi
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.toast
 import exh.md.follows.MangaDexFollowsScreen
@@ -277,7 +278,7 @@ data class BrowseSourceScreen(
                             onSettingsClick = {
                                 when {
                                     screenModel.source.isEhBasedSource() && isHentaiEnabled ->
-                                        navigator.push(SettingsEhScreen)
+                                        navigator.push(SettingsScreen(page = SettingsEhScreen))
                                     screenModel.source.anyIs<ConfigurableSource>() ->
                                         navigator.push(SourcePreferencesScreen(sourceId))
                                     else -> {}

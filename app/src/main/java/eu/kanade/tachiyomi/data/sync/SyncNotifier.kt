@@ -6,7 +6,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
-import eu.kanade.tachiyomi.data.SyncStatus
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -17,17 +16,11 @@ import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.sy.SYMR
-import uy.kohesive.injekt.Injekt
-import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.injectLazy
 
 class SyncNotifier(private val context: Context) {
 
     private val preferences: SecurityPreferences by injectLazy()
-
-    // KMK -->
-    private val syncStatus: SyncStatus = Injekt.get()
-    // KMK <--
 
     private val progressNotificationBuilder = context.notificationBuilder(
         Notifications.CHANNEL_SYNC_LIBRARY,
@@ -69,10 +62,6 @@ class SyncNotifier(private val context: Context) {
 
             setProgress(maxAmount, progress, true)
             setOnlyAlertOnce(true)
-            // KMK -->
-            syncStatus.updateProgress(progress.toFloat() / maxAmount)
-            // KMK <--
-
             clearActions()
             addAction(
                 R.drawable.ic_close_24dp,

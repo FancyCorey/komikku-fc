@@ -13,10 +13,13 @@ personal recommendations, source comparison, ratings, and local tracking.
 [![Latest release](https://img.shields.io/github/v/release/FancyCorey/komikku-fc?label=Download&labelColor=06599d&color=043b69)](https://github.com/FancyCorey/komikku-fc/releases/latest)
 [![Build status](https://img.shields.io/github/actions/workflow/status/FancyCorey/komikku-fc/build_push.yml?label=Build)](https://github.com/FancyCorey/komikku-fc/actions/workflows/build_push.yml)
 [![License: Apache-2.0](https://img.shields.io/github/license/FancyCorey/komikku-fc)](./LICENSE)
+[![Discord](https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/TCPj3wSswr)
 
 **Requires Android 8.0 or newer.**
 
 </div>
+
+**[Join the Komikku FC Discord](https://discord.gg/TCPj3wSswr)** to ask for help, suggest features and hear about new versions.
 
 ## Before You Install
 
@@ -32,11 +35,35 @@ manage compatible source extensions themselves.
 
 ## What Komikku FC Adds
 
-- **For You** recommends manga based on your ratings and recent reading. Choose which sources to use or focus on a tag you want to explore.
-- **Manga groups** link versions of the same manga across sources. Rate them together or share reading progress between confirmed versions.
-- **Local tracking** saves your reading status and progress on your device without an online tracker account. To share progress, [connect MangaBaka or Comick](docs/kmk/feature-guides/local-tracking.md#sign-in-to-mangabaka-or-comick) in **Settings > Tracking**.
-- **Source checks and chapter comparison** help you find sources that fit your taste and compare the same chapter before switching versions.
-- **Backup options** add ratings, tags, and manga groups to file backups. Turn on **Ratings, tags and manga groups** to include them when you sync with Google Drive, SyncYomi, or WebDAV.
+### Find something to read
+
+- **[For You](docs/kmk/feature-guides/recommendations.md)** recommends manga based on your ratings and recent reading. Choose which sources it uses, focus on a tag, or hide a manga without rating it.
+- **[Similar manga](docs/kmk/feature-guides/recommendations.md#more-recommendations-for-a-manga)** looks for stories that share a manga's distinctive themes.
+- **[Source checks](docs/kmk/feature-guides/source-evaluation.md)** show which sources fit your taste before you rely on them.
+
+### Read across sources
+
+- **[Manga groups](docs/kmk/feature-guides/local-tracking.md#manage-groups-you-already-have)** link versions of the same manga. Rate them together, share reading progress and pick the main source.
+- **[Best Version](docs/kmk/feature-guides/versions.md)** puts the same chapter from several sources side by side.
+- **[Switch sources in the reader](docs/kmk/feature-guides/reading.md#switch-between-sources)** when a chapter is missing or another version looks better.
+
+### Keep your progress
+
+- **[Local tracking](docs/kmk/feature-guides/local-tracking.md)** saves your status, progress, score and dates on your device. No account needed.
+- **[MangaBaka and Comick](docs/kmk/feature-guides/local-tracking.md#sign-in-to-mangabaka-or-comick)** can receive your local changes when you connect them in **Settings > Tracking**.
+- **[Backups and sync](docs/kmk/feature-guides/backups.md)** can include your ratings, tags and manga groups. Sync with Google Drive, SyncYomi or WebDAV.
+- **[Reading schedule](docs/kmk/feature-guides/reading.md#reading-schedule)** and reading timers help you stop when you meant to.
+
+### Coming in v0.9.7
+
+This version isn't released yet.
+
+- Sub-categories in the library, and a finder for duplicate manga.
+- Bookmarks for single pages, hidden chapters and reading a finished manga again.
+- Trending, popular and top-rated manga from AniList in For You, and sequels and prequels on manga pages.
+- Import for a MangaBaka library.
+- Search for another source under every name a manga group uses.
+- Press and hold an extension to select several and uninstall them together.
 
 Komikku FC carries over Komikku's library, reader, downloads, file backups, and Google Drive sync. To transfer your **Local tracking** progress, include it in a [file backup](./docs/kmk/feature-guides/backups.md#what-komikku-fc-adds-to-a-backup).
 
@@ -63,13 +90,13 @@ Open **Settings > Data and storage > Create backup** and choose what to include.
 
 [Backups and restores](./docs/kmk/feature-guides/backups.md)
 
-### Preload chapters while reading
+### Shape your recommendations
 
-<img src="./docs/kmk/visual-guide/v0.9.1/preload-while-reading.png" width="300" alt="Downloads settings with Preload while reading online turned on"/>
+<img src="./docs/kmk/visual-guide/v0.9.6-fix1/your-taste.png" width="300" alt="Your taste settings: hide manga you already know, a minimum chapter count, and how much recent reading counts"/>
 
-*Komikku FC v0.9.1. Preload while reading online is on.*
+*Komikku FC v0.9.6-fix1 Dev. Choose what For You hides and how much your recent reading counts.*
 
-[Download ahead](./docs/kmk/feature-guides/downloads.md#preload-while-reading-online) · [More screenshots](./docs/kmk/visual-guide/README.md#komikku-fc-v091)
+[Your taste](./docs/kmk/feature-guides/recommendation-settings.md#your-taste) · [More screenshots](./docs/kmk/visual-guide/README.md)
 
 ## Get Started
 
@@ -110,8 +137,8 @@ When reporting a bug, include:
 - what you expected and what happened instead; and
 - a screenshot or crash log when it helps explain the issue.
 
-Open a [GitHub issue](https://github.com/FancyCorey/komikku-fc/issues/new/choose) or ask in the
-[Komikku FC Discord](https://discord.gg/TCPj3wSswr).
+Ask in the [Komikku FC Discord](https://discord.gg/TCPj3wSswr) or open a
+[GitHub issue](https://github.com/FancyCorey/komikku-fc/issues/new/choose).
 
 <p align="center"><img src="docs/kmk/visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Help and Bug Reports — Locate diagnostics when a source fails"></p>
 <p align="center"><em>v0.8.25 development build · Locate diagnostics when a source fails.</em></p>

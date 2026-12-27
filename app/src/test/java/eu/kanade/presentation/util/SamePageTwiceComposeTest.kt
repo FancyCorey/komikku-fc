@@ -90,9 +90,14 @@ class SamePageTwiceComposeTest {
         show()
         compose.runOnUiThread { navigator.showSettingsPage(Data) }
         compose.waitForIdle()
-        compose.runOnUiThread { count = count + 5 }
         compose.runOnUiThread { navigator.push(Home()) }
         compose.waitForIdle()
+        compose.runOnUiThread { navigator.showSettingsPage(Data) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("data").assertIsDisplayed()
+        assertEquals("the page under the other one is used, not a second copy", 2, navigator.size)
+
+        compose.runOnUiThread { count = 5 }
         repeat(2) {
             compose.runOnUiThread { navigator.showSettingsPage(Data) }
             compose.waitForIdle()

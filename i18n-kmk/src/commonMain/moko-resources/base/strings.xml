@@ -413,7 +413,7 @@
     <string name="pref_hide_migrate_tab">Hide Migrate tab</string>
     <string name="pref_hide_for_you_tab">Hide For You tab</string>
     <string name="mangabaka_import_title">Import a MangaBaka library</string>
-    <string name="mangabaka_import_summary">Choose the file you downloaded from MangaBaka</string>
+    <string name="mangabaka_import_summary">Get your list from mangabaka.org under Library › Import / Export, then choose that file here</string>
     <string name="mangabaka_import_unreadable">This file isn\'t a MangaBaka library.</string>
     <string name="mangabaka_import_empty">This MangaBaka library is empty.</string>
     <string name="mangabaka_import_pinned">Titles are looked up in your pinned sources.</string>
@@ -2017,11 +2017,15 @@
     <!-- KMK --> <string name="alternate_source_reader_continue_title">Continue reading from</string>
     <!-- KMK --> <string name="alternate_source_reader_next_and_latest">Next: Chapter %1$s · Latest: Chapter %2$s</string>
     <!-- KMK --> <string name="alternate_source_reader_error_next_gone">This source no longer has a chapter after the one you finished.</string>
-    <!-- KMK --> <string name="alternate_source_reader_search_in_app">Search another title</string>
+    <!-- KMK --> <string name="alternate_source_reader_search_in_app">Search by title yourself</string>
     <!-- KMK --> <string name="alternate_source_reader_generic_source">Other source %1$d</string>
     <!-- KMK --> <string name="alternate_source_reader_generic_chapter">Other chapter %1$d</string>
-    <!-- KMK --> <string name="alternate_source_reader_confirm_pair_title">Confirm the same manga?</string>
-    <!-- KMK --> <string name="alternate_source_reader_confirm_pair_message">Save these versions as the same manga and try opening the chapter you selected.</string>
+    <!-- KMK --> <string name="alternate_source_reader_confirm_pair_title">Is this the same manga?</string>
+    <!-- KMK --> <string name="alternate_source_reader_confirm_pair_message">If it is, the app saves both as versions of one manga and opens the chapter you chose.</string>
+    <string name="global_search_also_searched">Also searched for this manga’s other names: %1$s</string>
+    <string name="alternate_source_reader_version_reading">You’re reading</string>
+    <string name="alternate_source_reader_version_chosen">You chose</string>
+    <string name="alternate_source_reader_pick_another">No, pick another</string>
     <!-- KMK --> <string name="alternate_source_reader_confirm_provisional_title">Read this approximate match?</string>
     <!-- KMK --> <string name="alternate_source_reader_confirm_provisional_message">The chapters may not line up. Compare pages before continuing.</string>
     <!-- KMK --> <string name="alternate_source_reader_confirm_skip_title">Mark this chapter as not matching?</string>
@@ -2409,7 +2413,7 @@
     <!-- KMK v0.9.0 --> <string name="wording_drive_delete_confirm">Delete sync data</string>
     <!-- KMK v0.9.0 --> <string name="wording_restore_with_errors">Restore finished with errors</string>
     <!-- KMK v0.9.0 --> <string name="wording_sync_with_errors">Sync finished with errors</string>
-    <!-- KMK v0.9.0 --> <string name="wording_reader_confirm_manga">Confirm same manga</string>
+    <!-- KMK v0.9.0 --> <string name="wording_reader_confirm_manga">Yes, same manga</string>
     <!-- KMK v0.9.0 --> <string name="wording_reader_read_chapter">Read this chapter</string>
     <!-- KMK v0.9.0 --> <string name="wording_reader_mark_wrong_match">Mark as wrong match</string>
     <!-- KMK v0.9.0 --> <string name="wording_schedule_edit">Edit %1$s</string>

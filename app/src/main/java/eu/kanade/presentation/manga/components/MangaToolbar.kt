@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.feed.SourceFeedScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.core.common.i18n.stringResource
@@ -142,7 +143,7 @@ fun MangaToolbar(
                     onOpenSettings = navigator?.let { nav ->
                         {
                             SearchableSettings.highlightKey = context.stringResource(KMR.strings.pref_download_one_copy)
-                            nav.push(SettingsDownloadScreen)
+                            nav.push(SettingsScreen(page = SettingsDownloadScreen))
                         }
                     },
                 )

@@ -13,6 +13,7 @@ import eu.kanade.tachiyomi.source.model.SChapter
 import exh.recs.matching.SameMangaCandidateEvidenceAttacher
 import exh.recs.matching.SameMangaCandidateSearcher
 import exh.recs.matching.SameMangaMatchSettings
+import exh.recs.matching.SameMangaNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -126,8 +127,13 @@ internal interface AlternateSourceReaderCandidateReads {
     fun isInstalled(sourceId: Long): Boolean = sourceLabel(sourceId) != null
     fun isNotResponding(sourceId: Long): Boolean = false
     suspend fun hasDownloads(manga: Manga): Boolean = false
-    suspend fun liveSearch(origin: Manga): List<AlternateSourceReaderLiveCandidateRead>
-    suspend fun retryLiveSearch(origin: Manga): List<AlternateSourceReaderLiveCandidateRead> = liveSearch(origin)
+
+    /** Searches for [origin], and under the names of [otherVersions] in sources that don't know it by its own. */
+    suspend fun liveSearch(origin: Manga, otherVersions: List<Manga> = emptyList()): List<AlternateSourceReaderLiveCandidateRead>
+    suspend fun retryLiveSearch(
+        origin: Manga,
+        otherVersions: List<Manga> = emptyList(),
+    ): List<AlternateSourceReaderLiveCandidateRead> = liveSearch(origin, otherVersions)
     fun cancelLiveSearch() {}
     suspend fun chapters(manga: Manga): AlternateSourceReaderChapterDiscovery
     suspend fun retryChapters(manga: Manga): AlternateSourceReaderChapterDiscovery = chapters(manga)
@@ -262,13 +268,24 @@ class AlternateSourceReaderCandidateGateway internal constructor(
         // Saved editions with a missing extension still count as known, so they do not start a search nobody asked for.
         val searchInstalled = includeLiveSearch || (searchIfEmpty && candidates.isEmpty() && missing.isEmpty())
         if (searchInstalled) {
-            val liveResults = if (explicitRetry) reads.retryLiveSearch(context.origin) else reads.liveSearch(context.origin)
+            val otherVersions = SameMangaNames.otherNames(
+                context.origin,
+                links.filter { originLink != null && it.groupId == originLink.groupId }
+                    .mapNotNull { reads.manga(CrossSourceRecordKey(it.source, it.url)) },
+            )
+            val liveResults = if (explicitRetry) {
+                reads.retryLiveSearch(context.origin, otherVersions)
+            } else {
+                reads.liveSearch(context.origin, otherVersions)
+            }
             liveResults.forEach { result ->
                 when (result) {
                     is AlternateSourceReaderLiveCandidateRead.Candidate -> {
                         val manga = result.manga
                         val record = CrossSourceRecordKey(manga.source, manga.url)
-                        if (record != originKey && SameMangaCandidateEvidenceAttacher.isPlausible(context.origin, manga)) {
+                        if (record != originKey &&
+                            (listOf(context.origin) + otherVersions).any { SameMangaCandidateEvidenceAttacher.isPlausible(it, manga) }
+                        ) {
                             val confirmed = reads.isConfirmed(originKey, record)
                             addCandidate(
                                 candidates = candidates,
@@ -397,8 +414,8 @@ internal class DefaultAlternateSourceReaderCandidateReads(
         scope = scope,
         searcher = searcher,
         settings = settings,
-        sourceProvider = { searcher.getMatchingSources() },
-        maxSources = MAX_LIVE_SOURCES,
+        // Someone looking for another source wants every source they use, not For You's first few.
+        sourceProvider = { searcher.getGlobalSearchSources() },
     )
 
     override suspend fun resolveContext(
@@ -482,10 +499,11 @@ internal class DefaultAlternateSourceReaderCandidateReads(
             ?: AlternateSourceReaderChapterDiscovery.SourceUnavailable
     }
 
-    override suspend fun liveSearch(origin: Manga): List<AlternateSourceReaderLiveCandidateRead> = liveSearch.search(origin)
+    override suspend fun liveSearch(origin: Manga, otherVersions: List<Manga>): List<AlternateSourceReaderLiveCandidateRead> =
+        liveSearch.search(origin, otherVersions)
 
-    override suspend fun retryLiveSearch(origin: Manga): List<AlternateSourceReaderLiveCandidateRead> =
-        liveSearch.search(origin, explicitRetry = true)
+    override suspend fun retryLiveSearch(origin: Manga, otherVersions: List<Manga>): List<AlternateSourceReaderLiveCandidateRead> =
+        liveSearch.search(origin, otherVersions, explicitRetry = true)
 
     override fun cancelLiveSearch() = liveSearch.cancel()
 
@@ -544,9 +562,5 @@ internal class DefaultAlternateSourceReaderCandidateReads(
             }
             .toList()
         return if (visible.isEmpty()) AlternateSourceReaderChapterDiscovery.Empty else AlternateSourceReaderChapterDiscovery.Available(visible)
-    }
-
-    private companion object {
-        const val MAX_LIVE_SOURCES = 12
     }
 }

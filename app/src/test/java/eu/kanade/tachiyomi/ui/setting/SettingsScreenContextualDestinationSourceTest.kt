@@ -13,6 +13,6 @@ class SettingsScreenContextualDestinationSourceTest {
     @Test
     fun `tracking shortcut bypasses the tablet settings sidebar`() {
         assertTrue(source.contains("if (!isTabletUi() || destination == Destination.Tracking.id)"))
-        assertTrue(source.contains("screen = when (destination)"))
+        assertTrue(source.contains("screen = /* KMK --> */ page ?: /* KMK <-- */ when (destination)"))
     }
 }

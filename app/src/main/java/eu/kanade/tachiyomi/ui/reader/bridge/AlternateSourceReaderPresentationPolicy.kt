@@ -103,7 +103,14 @@ sealed interface AlternateSourceReaderPresentation {
         val content: AlternateSourceReaderLoadState<AlternateSourceReaderCandidateRow>,
         val selectedToken: AlternateSourceReaderOpaqueToken? = null,
     ) : AlternateSourceReaderPresentation
-    data class ConfirmPair(val requestToken: AlternateSourceReaderOpaqueToken) : AlternateSourceReaderPresentation
+    data class ConfirmPair(
+        val requestToken: AlternateSourceReaderOpaqueToken,
+        val reading: Version? = null,
+        val chosen: Version? = null,
+    ) : AlternateSourceReaderPresentation
+
+    /** One side of the same-manga question. */
+    data class Version(val manga: tachiyomi.domain.manga.model.Manga, val sourceName: String)
     data class ConfirmProvisional(val requestToken: AlternateSourceReaderOpaqueToken) : AlternateSourceReaderPresentation
     data object ConfirmSkip : AlternateSourceReaderPresentation
     data class Resolving(val purpose: AlternateSourceReaderResolvingPurpose) : AlternateSourceReaderPresentation
@@ -188,13 +195,10 @@ object AlternateSourceReaderPresentationPolicy {
 
     fun contextActions(state: AlternateSourceReaderMachineState): AlternateSourceReaderContextActions =
         when (state.phase) {
-            AlternateSourceReaderPhase.PRIMARY ->
-                if (state.session == null) {
-                    AlternateSourceReaderContextActions()
-                } else {
-                    AlternateSourceReaderContextActions(returnToPrimary = true)
-                }
-            AlternateSourceReaderPhase.ENDED -> AlternateSourceReaderContextActions()
+            // Already on the original, so there is nothing to go back to
+            AlternateSourceReaderPhase.PRIMARY,
+            AlternateSourceReaderPhase.ENDED,
+            -> AlternateSourceReaderContextActions()
             AlternateSourceReaderPhase.RESOLVING_ENTRY,
             AlternateSourceReaderPhase.RESOLVING_CORRECTION,
             AlternateSourceReaderPhase.RETURNING,

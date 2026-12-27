@@ -2,6 +2,10 @@ package eu.kanade.tachiyomi.ui.browse.source.globalsearch
 
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
+import exh.recs.matching.SameMangaNames
+import tachiyomi.domain.manga.interactor.GetManga
+import tachiyomi.domain.manga.interactor.GetMangaByUrlAndSourceId
+import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -9,6 +13,8 @@ class GlobalSearchScreenModel(
     initialQuery: String = "",
     initialExtensionFilter: String? = null,
     returnSelection: Boolean = false,
+    // KMK: a manga whose group's other names are searched too
+    private val groupOf: Long? = null,
 ) : SearchScreenModel(
     initialState = State(
         searchQuery = initialQuery,
@@ -33,6 +39,17 @@ class GlobalSearchScreenModel(
     }
 
     // KMK -->
+    /** Only for the manga's own title: a changed search looks for exactly what was typed. */
+    override suspend fun otherNames(query: String): List<String> {
+        val manga = groupOf?.let { Injekt.get<GetManga>().await(it) } ?: return emptyList()
+        if (query != manga.title && query != manga.ogTitle) return emptyList()
+        val links = Injekt.get<GetCrossSourceMangaLinks>()
+        val group = links.awaitBySourceUrl(manga.source, manga.url)?.groupId ?: return emptyList()
+        val getManga = Injekt.get<GetMangaByUrlAndSourceId>()
+        val members = links.awaitByGroupId(group).mapNotNull { getManga.await(it.url, it.source) }
+        return SameMangaNames.otherNames(manga, members).map { it.title }
+    }
+
     private val sourceIdsByCategory: Map<String, Set<Long>> by lazy {
         Injekt.get<SourcePreferences>().sourcesTabSourcesInCategories.get()
             .mapNotNull { entry -> entry.substringBefore('|').toLongOrNull()?.let { entry.substringAfter('|') to it } }

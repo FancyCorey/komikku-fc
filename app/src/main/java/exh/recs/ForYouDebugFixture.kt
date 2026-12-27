@@ -29,6 +29,9 @@ enum class ForYouDebugFixtureMode(val prefValue: String, val usesInstalledCorpus
 
     // KMK 0.9.6: Source B fails twice, then answers, in every cycle of three loads (automatic retry).
     TOP_PICKS_TRANSIENT_FAILURE("top_picks_transient_failure"),
+
+    // KMK 0.9.7: a full page of rows that arrive one after another, to measure how smoothly the page loads. Set by hand.
+    TOP_PICKS_MANY("top_picks_many"),
     INSTALLED_CORPUS("installed_corpus", usesInstalledCorpus = true),
     INSTALLED_CORPUS_SLOW_SOURCE("installed_corpus_slow_source", usesInstalledCorpus = true),
     ;
@@ -46,6 +49,10 @@ object ForYouDebugFixture {
     private const val SOURCE_C_ID = 910_000_000_000_000_103L
     private const val INSTALLED_ALPHA_SOURCE_ID = 910_000_000_000_000_001L
     private const val INSTALLED_BETA_SOURCE_ID = 910_000_000_000_000_002L
+
+    private const val MANY_SOURCES_FIRST_ID = 910_000_000_000_000_201L
+    private const val MANY_SOURCES = 18
+    private const val MANY_SOURCES_REPLY_MILLIS = 250L
 
     private val requestCounts = ConcurrentHashMap<Long, AtomicInteger>()
 
@@ -141,6 +148,25 @@ object ForYouDebugFixture {
                 },
             )
         }
+        ForYouDebugFixtureMode.TOP_PICKS_MANY -> List(MANY_SOURCES) { index ->
+            FixtureSource(MANY_SOURCES_FIRST_ID + index, "Fixture Source ${index + 1}") { _, _ ->
+                delay(MANY_SOURCES_REPLY_MILLIS * (1 + index % 5))
+                MangasPage(
+                    mangas = List(15) { card ->
+                        SManga(
+                            url = "/fixture/many/$index/$card",
+                            title = "Fixture row ${index + 1} manga ${card + 1}",
+                            author = null,
+                            description = null,
+                            genre = "Action, " + FIXTURE_GENRES[card % FIXTURE_GENRES.size],
+                            status = SManga.ONGOING,
+                            initialized = true,
+                        )
+                    },
+                    hasNextPage = false,
+                )
+            }
+        }
         ForYouDebugFixtureMode.INSTALLED_CORPUS,
         ForYouDebugFixtureMode.INSTALLED_CORPUS_SLOW_SOURCE,
         -> emptyList()
@@ -163,6 +189,7 @@ object ForYouDebugFixture {
         ForYouDebugFixtureMode.TOP_PICKS_SHARED_TITLES,
         ForYouDebugFixtureMode.TOP_PICKS_TRANSIENT_FAILURE,
         -> setOf(SOURCE_A_ID, SOURCE_B_ID)
+        ForYouDebugFixtureMode.TOP_PICKS_MANY -> List(MANY_SOURCES) { MANY_SOURCES_FIRST_ID + it }.toSet()
         ForYouDebugFixtureMode.INSTALLED_CORPUS,
         ForYouDebugFixtureMode.INSTALLED_CORPUS_SLOW_SOURCE,
         -> setOf(INSTALLED_ALPHA_SOURCE_ID, INSTALLED_BETA_SOURCE_ID)

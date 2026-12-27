@@ -467,7 +467,7 @@ class MangaScreen(
             onClickSourceSettingsClicked = {
                 when {
                     successState.source.isEhBasedSource() && isHentaiEnabled ->
-                        navigator.push(SettingsEhScreen)
+                        navigator.push(SettingsScreen(page = SettingsEhScreen))
                     successState.source.anyIs<ConfigurableSource>() ->
                         navigator.push(SourcePreferencesScreen(successState.source.id))
                     else -> {}
@@ -880,7 +880,7 @@ class MangaScreen(
         // KMK <--
     ) {
         if (global) {
-            navigator.push(GlobalSearchScreen(query))
+            navigator.push(GlobalSearchScreen(query, groupOf = mangaId))
             return
         }
 

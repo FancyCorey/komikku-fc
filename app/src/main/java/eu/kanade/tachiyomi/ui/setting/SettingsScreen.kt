@@ -15,7 +15,9 @@ import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.presentation.more.settings.screen.SettingsAppearanceScreen
+import eu.kanade.presentation.more.settings.screen.SettingsConnectionScreen
 import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
+import eu.kanade.presentation.more.settings.screen.SettingsDiscordScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMainScreen
 import eu.kanade.presentation.more.settings.screen.SettingsMangadexScreen
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingScreen
@@ -28,6 +30,8 @@ import tachiyomi.presentation.core.components.TwoPanelBox
 
 class SettingsScreen(
     private val destination: Int? = null,
+    // KMK: opens on this page, for a tapped notification
+    private val page: cafe.adriel.voyager.core.screen.Screen? = null,
 ) : Screen() {
 
     constructor(destination: Destination) : this(destination.id)
@@ -36,9 +40,22 @@ class SettingsScreen(
     @Transient
     private var pages: Navigator? = null
 
-    /** Goes back to [page] if it's open in here, and says whether it was. */
-    internal fun returnTo(page: cafe.adriel.voyager.core.screen.Screen): Boolean =
-        pages?.returnToOpenPage(page) ?: false
+    @Transient
+    private var returnPage: cafe.adriel.voyager.core.screen.Screen? = null
+
+    internal fun hasOpen(page: cafe.adriel.voyager.core.screen.Screen): Boolean =
+        pages?.items.orEmpty().any { it::class == page::class }
+
+    /** Goes back to [page], which [hasOpen]. While another screen covers this one, that waits until it's shown again. */
+    internal fun returnTo(page: cafe.adriel.voyager.core.screen.Screen, covered: Boolean) {
+        if (covered) returnPage = page else pages?.returnToOpenPage(page)
+    }
+
+    private fun onShown(navigator: Navigator) {
+        pages = navigator
+        returnPage?.let(navigator::returnToOpenPage)
+        returnPage = null
+    }
     // KMK <--
 
     @Composable
@@ -48,7 +65,7 @@ class SettingsScreen(
         // for the general Settings entry point, but omit the unrelated category list for Tracking.
         if (!isTabletUi() || destination == Destination.Tracking.id) {
             Navigator(
-                screen = when (destination) {
+                screen = /* KMK --> */ page ?: /* KMK <-- */ when (destination) {
                     Destination.About.id -> AboutScreen()
                     Destination.DataAndStorage.id -> SettingsDataScreen
                     Destination.Tracking.id -> SettingsTrackingScreen
@@ -60,7 +77,7 @@ class SettingsScreen(
                 onBackPressed = null,
             ) {
                 // KMK -->
-                SideEffect { pages = it }
+                SideEffect { onShown(it) }
                 // KMK <--
                 val pop: () -> Unit = {
                     if (it.canPop) {
@@ -74,20 +91,22 @@ class SettingsScreen(
                 }
             }
         } else {
+            val start = /* KMK --> */ page ?: /* KMK <-- */ when (destination) {
+                Destination.About.id -> AboutScreen()
+                Destination.DataAndStorage.id -> SettingsDataScreen
+                Destination.Tracking.id -> SettingsTrackingScreen
+                // KMK -->
+                Destination.Mangadex.id -> SettingsMangadexScreen
+                // KMK <--
+                else -> SettingsAppearanceScreen
+            }
             Navigator(
-                screen = when (destination) {
-                    Destination.About.id -> AboutScreen()
-                    Destination.DataAndStorage.id -> SettingsDataScreen
-                    Destination.Tracking.id -> SettingsTrackingScreen
-                    // KMK -->
-                    Destination.Mangadex.id -> SettingsMangadexScreen
-                    // KMK <--
-                    else -> SettingsAppearanceScreen
-                },
+                // KMK: a page inside a section opens on top of it, so the list still shows where you are
+                screens = listOfNotNull(SettingsConnectionScreen.takeIf { start == SettingsDiscordScreen }, start),
                 onBackPressed = null,
             ) {
                 // KMK -->
-                SideEffect { pages = it }
+                SideEffect { onShown(it) }
                 // KMK <--
                 val insets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
                 TwoPanelBox(
@@ -127,12 +146,16 @@ internal fun Navigator.returnToOpenPage(page: cafe.adriel.voyager.core.screen.Sc
 /** Shows [page] for a tapped notification, without opening a second copy when it's already open. */
 internal fun Navigator.showSettingsPage(page: cafe.adriel.voyager.core.screen.Screen, highlight: String? = null) {
     SearchableSettings.highlightKey = highlight
-    val top = lastItem
-    if ((top as? SettingsScreen)?.returnTo(page) == true || returnToOpenPage(page)) {
+    val open = items.filterIsInstance<SettingsScreen>().lastOrNull { it.hasOpen(page) }
+    if (open != null) {
+        val covered = lastItem !== open
+        popUntil { it === open }
+        open.returnTo(page, covered)
         SearchableSettings.highlightAgain()
     } else {
+        // Inside Settings, so the list or the back arrow leads out of the page.
         popUntilRoot()
-        push(page)
+        push(SettingsScreen(page = page))
     }
 }
 // KMK <--

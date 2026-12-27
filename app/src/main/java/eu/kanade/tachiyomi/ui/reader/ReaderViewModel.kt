@@ -1794,11 +1794,23 @@ class ReaderViewModel @JvmOverloads constructor(
         }
     }
 
+    /** The chapter reached on the source being left, so the next source opens there even when the original is behind. */
+    private var chapterReached: Float? = null
+    private var chooseSourceAfterReturn = false
+
     fun openAlternateSourceChooserForCurrentChapter() {
-        if (alternateSourceContextActions.value.returnToPrimary) {
-            requestReturnToPrimarySource()
+        if (alternateSourceReaderState.value.session?.currentRoute?.role == AlternateSourceReaderRouteRole.ALTERNATE) {
+            // Sources are matched against the original, so this goes back to it first and then shows the list.
+            chapterReached = activeRoute?.viewerChapters?.currChapter?.chapter?.chapter_number?.takeIf { it.isFinite() && it >= 0f }
+            chooseSourceAfterReturn = true
+            returnToOriginal()
             return
         }
+        chapterReached = null
+        openSourceList()
+    }
+
+    private fun openSourceList() {
         val route = activeRoute ?: return
         val current = route.viewerChapters?.currChapter ?: return
         openAlternateSourceChooser(
@@ -1928,8 +1940,11 @@ class ReaderViewModel @JvmOverloads constructor(
         mutableAlternateSourcePresentation.value = current.copy(selectedToken = token)
     }
 
+    private var sourceListBeforeChoice: AlternateSourceReaderPresentation.ChoosingSource? = null
+
     fun confirmAlternateSourceCandidate() {
         val token = selectedAlternateSourceToken ?: return
+        sourceListBeforeChoice = alternateSourcePresentation.value as? AlternateSourceReaderPresentation.ChoosingSource
         selectAlternateSourceCandidate(token)
     }
 
@@ -1973,6 +1988,15 @@ class ReaderViewModel @JvmOverloads constructor(
                 selection.candidate,
                 explicitRetry = explicitUserRetry,
             )
+            if (selection.returnBridgeKey != null && chooseSourceAfterReturn &&
+                discovery !is AlternateSourceReaderChapterDiscovery.Available
+            ) {
+                // The original isn't answering, which is a good reason to choose another source: go back to where it was left.
+                launchAlternateSourceCommand(AlternateSourceReaderResolvingPurpose.ENTRY, explicitUserCommand = true) {
+                    alternateSourceReaderCoordinator.manualReturn(preferContinuation = false)
+                }
+                return@launchAlternateSourceCandidateWork
+            }
             if (selection.continueAfterFinished && discovery !is AlternateSourceReaderChapterDiscovery.Available) {
                 // the reader's own messages, each with Retry; never the chapter picker
                 when (discovery) {
@@ -1994,11 +2018,12 @@ class ReaderViewModel @JvmOverloads constructor(
                 is AlternateSourceReaderChapterDiscovery.Available -> {
                     val originChapter = getChapter.await(selection.request.precedingPrimaryChapterId)
                         ?: throw IllegalStateException("Reading chapter unavailable")
-                    val originNumber = originChapter.chapterNumber.toFloat()
+                    val reached = chapterReached.takeIf { selection.returnBridgeKey == null }
+                    val originNumber = reached ?: originChapter.chapterNumber.toFloat()
                     // KMK v0.8.25: at the end of a series, continuing means the chapter after the one just finished,
                     // not the same chapter again from another source.
                     val continuesAfterFinished = selection.request.followingPrimaryChapterId == null &&
-                        selection.returnBridgeKey == null
+                        selection.returnBridgeKey == null && reached == null
                     val nextAfterFinished = AlternateSourceReaderAheadPolicy
                         .nextChapterAfter(discovery.chapters, originNumber)
                         .takeIf { continuesAfterFinished }
@@ -2028,13 +2053,15 @@ class ReaderViewModel @JvmOverloads constructor(
                     }
                     if (selection.returnBridgeKey != null &&
                         originNumber.isFinite() && originNumber >= 0f &&
-                        discovery.chapters.count { it.chapterNumber == originNumber } == 1
+                        // On the way to another source, the closest chapter is enough.
+                        (chooseSourceAfterReturn || discovery.chapters.count { it.chapterNumber == originNumber } == 1) &&
+                        recommended != null
                     ) {
                         runAlternateSourceSelection(
                             AlternateSourceChapterSelection(
                                 selection.request,
                                 selection.candidate,
-                                requireNotNull(recommended).url,
+                                recommended.url,
                                 selection.returnBridgeKey,
                                 selection.returnSessionId,
                             ),
@@ -2168,6 +2195,12 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     fun requestReturnToPrimarySource() {
+        chapterReached = null
+        chooseSourceAfterReturn = false
+        returnToOriginal()
+    }
+
+    private fun returnToOriginal() {
         if (isChapterNavigationBlockedBySchedule()) return
         val session = alternateSourceReaderState.value.session ?: return
         val current = activeRoute?.viewerChapters?.currChapter?.chapter?.id ?: return
@@ -2477,6 +2510,9 @@ class ReaderViewModel @JvmOverloads constructor(
         alternateSourceReaderCandidateGateway.cancelLiveSearch()
         mutableAlternateSourcePresentation.value = AlternateSourceReaderPresentation.Hidden
         clearAlternateSourceSelectionTokens()
+        chooseSourceAfterReturn = false
+        chapterReached = null
+        sourceListBeforeChoice = null
     }
 
     fun retryAlternateSourcePresentation() {
@@ -2611,7 +2647,7 @@ class ReaderViewModel @JvmOverloads constructor(
             AlternateSourceReaderResultPresentation.Silent -> Unit
             is AlternateSourceReaderResultPresentation.ConfirmPair -> {
                 val token = retainedAlternateSourceSelection?.let { newAlternateSourceToken() } ?: return
-                mutableAlternateSourcePresentation.value = AlternateSourceReaderPresentation.ConfirmPair(token)
+                mutableAlternateSourcePresentation.value = confirmPairPresentation(token)
             }
             is AlternateSourceReaderResultPresentation.ConfirmProvisional -> {
                 val token = retainedAlternateSourceSelection?.let { newAlternateSourceToken() } ?: return
@@ -2619,6 +2655,14 @@ class ReaderViewModel @JvmOverloads constructor(
             }
             is AlternateSourceReaderResultPresentation.Completed -> {
                 mutableAlternateSourcePresentation.value = AlternateSourceReaderPresentation.Hidden
+                val chooseNext = chooseSourceAfterReturn && result == AlternateSourceReaderCommandResult.Returned
+                chooseSourceAfterReturn = false
+                if (chooseNext) {
+                    clearAlternateSourceSelectionTokens()
+                    openSourceList()
+                    return
+                }
+                if (result !is AlternateSourceReaderCommandResult.PairConfirmed) chapterReached = null
                 mapped.notice?.let { eventChannel.send(Event.AlternateSourceNotice(it)) }
                 if (
                     result is AlternateSourceReaderCommandResult.Entered &&
@@ -2652,6 +2696,38 @@ class ReaderViewModel @JvmOverloads constructor(
                 )
             }
         }
+    }
+
+    private suspend fun confirmPairPresentation(token: AlternateSourceReaderOpaqueToken): AlternateSourceReaderPresentation {
+        val selection = retainedAlternateSourceSelection
+        val origin = selection?.let { getManga.await(it.request.primaryRoute.mangaId) }
+        val evaluation = sourcePreferencesForRatingPrompt.evaluationMode().get()
+        fun version(manga: Manga) = AlternateSourceReaderPresentation.Version(
+            manga = manga,
+            sourceName = if (evaluation) EvaluationModeFormatter.sourceLabel(manga.source) else sourceManager.getOrStub(manga.source).name,
+        )
+        return AlternateSourceReaderPresentation.ConfirmPair(
+            token,
+            reading = origin?.let(::version),
+            chosen = selection?.candidate?.manga?.let(::version),
+        )
+    }
+
+    /** "No" to the same-manga question: back to the list it was chosen from. */
+    fun chooseDifferentAlternateSource() {
+        val list = sourceListBeforeChoice
+        val request = lastAlternateSourceCandidateRequest
+        if (request == null) return dismissAlternateSourcePresentation()
+        if (list == null || list.selectedToken !in alternateSourceMangaTokens) {
+            openAlternateSourceChooser(request.precedingPrimaryChapterId, request.followingPrimaryChapterId)
+            return
+        }
+        alternateSourceCommandGeneration++
+        alternateSourceChapterTokens.clear()
+        retainedAlternateSourceMangaSelection = null
+        retainedAlternateSourceSelection = null
+        selectedAlternateSourceToken = null
+        mutableAlternateSourcePresentation.value = list.copy(selectedToken = null)
     }
 
     private fun currentAlternateSourceCandidateRequest(
@@ -3078,6 +3154,7 @@ class ReaderViewModel @JvmOverloads constructor(
         shownAfter: Long?,
     ): Boolean {
         val newChapters = prepareViewerChapters(route, chapter, page)
+        newChapters.openAtStart = shownAfter == null
         var transferred = false
         try {
             return withUIContext {

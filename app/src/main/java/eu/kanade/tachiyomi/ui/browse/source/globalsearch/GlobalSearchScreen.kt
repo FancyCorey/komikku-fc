@@ -30,6 +30,8 @@ class GlobalSearchScreen(
     val searchQuery: String = "",
     private val extensionFilter: String? = null,
     private val returnSelection: Boolean = false,
+    // KMK: a manga whose group's other names are searched too
+    private val groupOf: Long? = null,
 ) : Screen() {
 
     @Composable
@@ -47,6 +49,7 @@ class GlobalSearchScreen(
                 initialQuery = searchQuery,
                 initialExtensionFilter = extensionFilter,
                 returnSelection = returnSelection,
+                groupOf = groupOf,
             )
         }
         val state by screenModel.state.collectAsState()

@@ -88,6 +88,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
+import tachiyomi.presentation.core.components.Scroller.STICKY_HEADER_KEY_PREFIX
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
@@ -120,6 +121,7 @@ fun ExtensionScreen(
     onRefresh: () -> Unit,
     // KMK -->
     onToggleExtensionSelected: (Extension) -> Unit = {},
+    onSelectExtension: (Extension) -> Unit = {},
     onRequestUninstallSelected: () -> Unit = {},
     onRequestExportSelected: () -> Unit = {},
     onExitSelectionMode: () -> Unit = {},
@@ -173,6 +175,7 @@ fun ExtensionScreen(
                     onClickUpdateAll = onClickUpdateAll,
                     // KMK -->
                     onToggleExtensionSelected = onToggleExtensionSelected,
+                    onSelectExtension = onSelectExtension,
                     onRequestUninstallSelected = onRequestUninstallSelected,
                     onRequestExportSelected = onRequestExportSelected,
                     onExitSelectionMode = onExitSelectionMode,
@@ -204,6 +207,7 @@ private fun ExtensionContent(
     onClickUpdateAll: () -> Unit,
     // KMK -->
     onToggleExtensionSelected: (Extension) -> Unit = {},
+    onSelectExtension: (Extension) -> Unit = {},
     onRequestUninstallSelected: () -> Unit = {},
     onRequestExportSelected: () -> Unit = {},
     onExitSelectionMode: () -> Unit = {},
@@ -230,6 +234,39 @@ private fun ExtensionContent(
     FastScrollLazyColumn(
         contentPadding = contentPadding + topSmallPaddingValues,
     ) {
+        // KMK -->
+        // Stays at the top while scrolling, so the buttons are always there for what's ticked
+        if (state.isExtensionSelectionMode) {
+            stickyHeader(key = "${STICKY_HEADER_KEY_PREFIX}extension-selection-controls") {
+                Surface(modifier = Modifier.fillMaxWidth()) {
+                    FlowRow(
+                        modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.extraSmall),
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    ) {
+                        Button(
+                            onClick = onRequestUninstallSelected,
+                            enabled = uninstallCount > 0 && !state.isBulkUninstallingExtensions,
+                        ) {
+                            Text(stringResource(KMR.strings.extension_uninstall_selected, uninstallCount))
+                        }
+                        // KMK v0.8.18: manual extension APK export shares this selection
+                        OutlinedButton(
+                            onClick = onRequestExportSelected,
+                            enabled = selectedCount > 0 && !state.isBulkUninstallingExtensions,
+                        ) {
+                            Text(stringResource(KMR.strings.extension_export_selected_action))
+                        }
+                        OutlinedButton(
+                            onClick = onExitSelectionMode,
+                            enabled = !state.isBulkUninstallingExtensions,
+                        ) {
+                            Text(stringResource(KMR.strings.extension_cancel_selection))
+                        }
+                    }
+                }
+            }
+        }
+        // KMK <--
         if (catalogueStatus == ExtensionCatalogueStatus.FAILED) {
             item(key = "catalogue_load_failed") {
                 Row(
@@ -384,46 +421,6 @@ private fun ExtensionContent(
                 }
             }
 
-            // Selection controls row — appears below the installed header when in selection mode.
-            if (
-                state.isExtensionSelectionMode &&
-                header is ExtensionUiModel.Header.Resource &&
-                header.textRes == MR.strings.ext_installed
-            ) {
-                item(key = "extension-selection-controls") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = MaterialTheme.padding.medium,
-                                vertical = MaterialTheme.padding.extraSmall,
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                    ) {
-                        Button(
-                            onClick = onRequestUninstallSelected,
-                            enabled = uninstallCount > 0 && !state.isBulkUninstallingExtensions,
-                        ) {
-                            Text(stringResource(KMR.strings.extension_uninstall_selected, uninstallCount))
-                        }
-                        // KMK v0.8.18: manual extension APK export -- bulk export shares the same
-                        // selection-mode UI uninstall already uses.
-                        OutlinedButton(
-                            onClick = onRequestExportSelected,
-                            enabled = selectedCount > 0 && !state.isBulkUninstallingExtensions,
-                        ) {
-                            Text(stringResource(KMR.strings.extension_export_selected_action))
-                        }
-                        OutlinedButton(
-                            onClick = onExitSelectionMode,
-                            enabled = !state.isBulkUninstallingExtensions,
-                        ) {
-                            Text(stringResource(KMR.strings.extension_cancel_selection))
-                        }
-                    }
-                }
-            }
             // KMK <--
 
             items(
@@ -459,7 +456,14 @@ private fun ExtensionContent(
                             }
                         }
                     },
-                    onLongClickItem = onLongClickItem,
+                    // KMK: press and hold an installed one, then tap others, to uninstall or export them together
+                    onLongClickItem = {
+                        when {
+                            it is Extension.Available -> onLongClickItem(it)
+                            state.isExtensionSelectionMode -> if (selectable) onToggleExtensionSelected(it)
+                            else -> onSelectExtension(it)
+                        }
+                    },
                     onClickItemSecondaryAction = {
                         when (it) {
                             is Extension.Available -> onOpenWebView(it)

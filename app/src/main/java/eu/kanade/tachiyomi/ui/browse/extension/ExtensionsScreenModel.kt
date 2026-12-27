@@ -543,6 +543,12 @@ class ExtensionsScreenModel(
         mutableState.update { it.copy(isExtensionSelectionMode = true) }
     }
 
+    /** Press and hold: starts selecting, with [extension] already ticked. */
+    fun startSelectingWith(extension: Extension) {
+        enterExtensionSelectionMode()
+        if (extension.selectionKey() !in state.value.selectedExtensionKeys) toggleExtensionSelected(extension)
+    }
+
     fun exitExtensionSelectionMode() {
         mutableState.update { it.copy(isExtensionSelectionMode = false, selectedExtensionKeys = emptySet()) }
     }
@@ -552,7 +558,9 @@ class ExtensionsScreenModel(
         val key = extension.selectionKey()
         mutableState.update { s ->
             val keys = s.selectedExtensionKeys
-            s.copy(selectedExtensionKeys = if (key in keys) keys - key else keys + key)
+            val selected = if (key in keys) keys - key else keys + key
+            // Like in the library, unticking the last one leaves selecting
+            s.copy(selectedExtensionKeys = selected, isExtensionSelectionMode = s.isExtensionSelectionMode && selected.isNotEmpty())
         }
     }
 

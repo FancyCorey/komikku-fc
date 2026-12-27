@@ -59,6 +59,8 @@ Do not assume the requested version was installed just because you pressed its b
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-extensions.png" width="280" alt="Browse Extensions shows an update button and a More menu next to each extension"></p>
 <p align="center"><em>v0.9.3 development build · Update an extension from its row, or open its More menu to manage it.</em></p>
 
+To remove several extensions at once, press and hold one in **Browse > Extensions**, tap the others, then tap **Uninstall selected**. The buttons stay at the top while you scroll. Android asks about each extension that other apps can use too.
+
 ## Exported-file cleanup
 
 <p align="center"><img src="../visual-guide/extension-export-confirmation.png" width="260" alt="Extension export confirmation"></p>

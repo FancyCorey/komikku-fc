@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.reader.bridge
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry
 import exh.recs.matching.CrossExtensionMatchQueryPlanner
+import exh.recs.matching.SameMangaCandidateEvidenceAttacher
 import exh.recs.matching.SameMangaCandidateResult
 import exh.recs.matching.SameMangaCandidateSearcher
 import exh.recs.matching.SameMangaMatchSettings
@@ -25,7 +26,7 @@ internal class AlternateSourceReaderLiveSearch(
     private val searcher: SameMangaCandidateSearcher,
     private val settings: SameMangaMatchSettings,
     private val sourceProvider: () -> List<Source>,
-    private val maxSources: Int,
+    private val maxSources: Int = Int.MAX_VALUE,
 ) {
     private data class OriginKey(val source: Long, val url: String)
 
@@ -52,6 +53,7 @@ internal class AlternateSourceReaderLiveSearch(
 
     suspend fun search(
         origin: Manga,
+        otherVersions: List<Manga> = emptyList(),
         explicitRetry: Boolean = false,
     ): List<AlternateSourceReaderLiveCandidateRead> {
         val originKey = OriginKey(origin.source, origin.url)
@@ -72,7 +74,7 @@ internal class AlternateSourceReaderLiveSearch(
                         val run = Run(originKey, sources.mapTo(mutableSetOf(), Source::id), explicitRetry)
                         activeRun = run
                         val job = scope.launch(start = CoroutineStart.LAZY) {
-                            produce(run, origin, sources)
+                            produce(run, listOf(origin) + otherVersions, sources)
                         }
                         run.job = job
                         job.invokeOnCompletion { cause -> onProducerCompleted(run, cause) }
@@ -88,7 +90,7 @@ internal class AlternateSourceReaderLiveSearch(
             is Plan.AwaitCleanup -> {
                 plan.run.job?.join()
                 currentCoroutineContext().ensureActive()
-                search(origin, explicitRetry = true)
+                search(origin, otherVersions, explicitRetry = true)
             }
         }
     }
@@ -100,7 +102,7 @@ internal class AlternateSourceReaderLiveSearch(
         job?.cancel()
     }
 
-    private suspend fun produce(run: Run, origin: Manga, sources: List<Source>) {
+    private suspend fun produce(run: Run, versions: List<Manga>, sources: List<Source>) {
         try {
             if (run.explicitRetry) {
                 currentCoroutineContext().ensureActive()
@@ -114,13 +116,22 @@ internal class AlternateSourceReaderLiveSearch(
                 }
                 if (!admitted) return
             }
-            searcher.search(
-                queries = CrossExtensionMatchQueryPlanner.buildQueries(origin),
-                settings = settings,
-                originManga = origin,
-                sources = sources,
-            ) { sourceResult ->
-                record(run, sourceResult)
+            // A source is asked for the next name only when it had nothing for the ones before, so names never mix.
+            var asked = sources
+            versions.forEachIndexed { index, version ->
+                if (asked.isEmpty()) return@forEachIndexed
+                val withoutIt = java.util.Collections.synchronizedList(mutableListOf<Source>())
+                searcher.search(
+                    queries = CrossExtensionMatchQueryPlanner.buildQueries(version),
+                    settings = settings,
+                    originManga = version,
+                    sources = asked,
+                ) { sourceResult ->
+                    val found = (sourceResult.result as? SameMangaCandidateResult.Success)?.results
+                    val hasMatch = found == null || found.any { SameMangaCandidateEvidenceAttacher.isPlausible(version, it) }
+                    if (hasMatch || index == versions.lastIndex) record(run, sourceResult) else withoutIt += sourceResult.source
+                }
+                asked = withoutIt.toList()
             }
         } catch (error: CancellationException) {
             run.terminal.completeExceptionally(error)

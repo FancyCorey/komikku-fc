@@ -553,6 +553,39 @@ class AlternateSourceReaderLiveSearchTest {
         }
     }
 
+    @Test
+    fun `a source that lacks the first name is asked for the group's other name`() = runTest {
+        val sourceDispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val lifecycleJob = SupervisorJob()
+        val asked = java.util.concurrent.ConcurrentHashMap<Long, List<String>>()
+        fun source(id: Long, vararg known: String) = FakeSource(id) { query ->
+            asked.merge(id, listOf(query), List<String>::plus)
+            page(*known.filter { it == query }.map { manga("/$id", it) }.toTypedArray())
+        }
+        val sources = listOf(source(8_816_001L, "Solo Climber"), source(8_816_002L, "The Lonely Mountain"))
+        val origin = Manga.create().copy(source = 8_816_000L, url = "/origin", ogTitle = "Solo Climber")
+        val grouped = Manga.create().copy(source = 8_816_003L, url = "/grouped", ogTitle = "The Lonely Mountain")
+        val liveSearch = newLiveSearch(
+            scope = CoroutineScope(lifecycleJob + UnconfinedTestDispatcher(testScheduler)),
+            sourceDispatcher = sourceDispatcher,
+            timeoutDispatcher = Dispatchers.Default,
+            sourceProvider = { sources },
+            maxSources = 2,
+        )
+
+        try {
+            val found = liveSearch.search(origin, listOf(grouped))
+            assertEquals(
+                setOf(8_816_001L to "Solo Climber", 8_816_002L to "The Lonely Mountain"),
+                found.map { (it as AlternateSourceReaderLiveCandidateRead.Candidate).manga }.map { it.source to it.title }.toSet(),
+            )
+            assertFalse("The Lonely Mountain" in asked.getValue(8_816_001L), "A source with a match isn't asked again")
+        } finally {
+            lifecycleJob.cancelAndJoin()
+            sourceDispatcher.close()
+        }
+    }
+
     private fun newLiveSearch(
         scope: CoroutineScope,
         sourceDispatcher: kotlinx.coroutines.CoroutineDispatcher,
@@ -613,14 +646,14 @@ class AlternateSourceReaderLiveSearchTest {
 
     private class FakeSource(
         override val id: Long,
-        private val search: suspend () -> MangasPage,
+        private val search: suspend (String) -> MangasPage,
     ) : Source {
         override val lang: String = "en"
         override val name: String = "Fixture $id"
         override val supportsLatest: Boolean = false
 
         override suspend fun getPopularManga(page: Int) = throw UnsupportedOperationException()
-        override suspend fun getSearchManga(page: Int, query: String, filters: FilterList) = search()
+        override suspend fun getSearchManga(page: Int, query: String, filters: FilterList) = search(query)
         override suspend fun getLatestUpdates(page: Int) = throw UnsupportedOperationException()
         override fun getFilterList() = FilterList()
         override suspend fun getMangaUpdate(

@@ -434,9 +434,12 @@ class MainActivity : BaseActivity() {
                             restoring = restoring,
                             syncing = syncing,
                             updating = updating,
-                            progress = updatingProgress.takeIf { updating }
-                                ?: syncingProgress.takeIf { syncing }
-                                ?: restoringProgress.takeIf { restoring },
+                            progress = when {
+                                updating -> updatingProgress
+                                syncing -> syncingProgress
+                                restoring -> restoringProgress
+                                else -> null
+                            },
                             // KMK <--
                             modifier = Modifier.windowInsetsPadding(scaffoldInsets),
                         )
@@ -984,6 +987,7 @@ class MainActivity : BaseActivity() {
                             query,
                             filter,
                             intent.getBooleanExtra(EXTRA_ALTERNATE_SOURCE_RETURN_SELECTION, false),
+                            intent.getLongExtra(INTENT_SEARCH_GROUP_OF, -1L).takeIf { it > 0L },
                         ),
                     )
                 }
@@ -1024,6 +1028,7 @@ class MainActivity : BaseActivity() {
         const val INTENT_SEARCH = "eu.kanade.tachiyomi.SEARCH"
         const val INTENT_BEST_VERSION = "eu.kanade.tachiyomi.BEST_VERSION"
         const val INTENT_SEARCH_QUERY = "query"
+        const val INTENT_SEARCH_GROUP_OF = "group_of" // KMK
         const val INTENT_SEARCH_FILTER = "filter"
         const val EXTRA_ALTERNATE_SOURCE_RETURN_SELECTION = "alternate_source_return_selection"
         const val EXTRA_ALTERNATE_SOURCE_CHAPTER_URL = "alternate_source_chapter_url"

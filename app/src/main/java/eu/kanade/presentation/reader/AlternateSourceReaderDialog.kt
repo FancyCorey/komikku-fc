@@ -1,7 +1,6 @@
 package eu.kanade.presentation.reader
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,19 +9,19 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,15 +31,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAheadChecker
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAvailability
@@ -69,6 +70,7 @@ fun AlternateSourceReaderDialog(
     onSelectChapter: (AlternateSourceReaderOpaqueToken) -> Unit,
     onConfirmChapter: () -> Unit,
     onConfirmPair: () -> Unit,
+    onDifferentManga: () -> Unit = onDismiss,
     onConfirmProvisional: () -> Unit,
     onConfirmSkip: () -> Unit,
     onRetry: () -> Unit,
@@ -130,13 +132,7 @@ fun AlternateSourceReaderDialog(
             retryAction = onRetry,
             bringSelectedIntoView = true,
         )
-        is AlternateSourceReaderPresentation.ConfirmPair -> ConfirmationDialog(
-            title = stringResource(KMR.strings.alternate_source_reader_confirm_pair_title),
-            message = stringResource(KMR.strings.alternate_source_reader_confirm_pair_message),
-            confirmLabel = stringResource(KMR.strings.wording_reader_confirm_manga),
-            onDismiss = onDismiss,
-            onConfirm = onConfirmPair,
-        )
+        is AlternateSourceReaderPresentation.ConfirmPair -> ConfirmPairDialog(presentation, onDismiss, onConfirmPair, onDifferentManga)
         is AlternateSourceReaderPresentation.ConfirmProvisional -> ConfirmationDialog(
             title = stringResource(KMR.strings.alternate_source_reader_confirm_provisional_title),
             message = stringResource(KMR.strings.alternate_source_reader_confirm_provisional_message),
@@ -228,8 +224,18 @@ private fun SelectionDialog(
     }
 
     val hasCandidates = content is AlternateSourceReaderLoadState.Content
-    val showSearchMenu = (hasCandidates || content == AlternateSourceReaderLoadState.Loading) &&
-        (extraAction != null || inAppAction != null)
+    // Below the list, however long it is. On a small screen with large text they'd leave no room for it, so they come last in it.
+    val searchStaysInView = LocalConfiguration.current.screenHeightDp / LocalDensity.current.fontScale >= 480
+    val searchActions: @Composable () -> Unit = {
+        Column {
+            extraAction?.let { search ->
+                TextButton(onClick = search) { Text(stringResource(KMR.strings.alternate_source_reader_search_more)) }
+            }
+            inAppAction?.let { search ->
+                TextButton(onClick = search) { Text(stringResource(KMR.strings.alternate_source_reader_search_in_app)) }
+            }
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -287,26 +293,11 @@ private fun SelectionDialog(
         },
         text = {
             Column {
-                if (compareAction != null || showSearchMenu) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        if (compareAction != null) {
-                            Box(Modifier.weight(1f)) {
-                                TextButton(onClick = compareAction) {
-                                    Text(stringResource(KMR.strings.alternate_source_reader_compare_versions))
-                                }
-                            }
-                        }
-                        if (showSearchMenu) {
-                            SourceSearchMenu(extraAction, inAppAction)
-                        }
-                    }
+                compareAction?.let { compare ->
+                    TextButton(onClick = compare) { Text(stringResource(KMR.strings.alternate_source_reader_compare_versions)) }
                 }
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).selectableGroup(),
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp).selectableGroup(),
                     state = selectedListState,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -352,23 +343,9 @@ private fun SelectionDialog(
                             MissingSources(missingSources, onlyChoice = content == AlternateSourceReaderLoadState.Empty, extensionsAction)
                         }
                     }
-                    if (!showSearchMenu) {
-                        extraAction?.let { search ->
-                            item {
-                                TextButton(onClick = search) {
-                                    Text(stringResource(KMR.strings.alternate_source_reader_search_more))
-                                }
-                            }
-                        }
-                        inAppAction?.let { search ->
-                            item {
-                                TextButton(onClick = search) {
-                                    Text(stringResource(KMR.strings.alternate_source_reader_search_in_app))
-                                }
-                            }
-                        }
-                    }
+                    if (!searchStaysInView) item(key = "search") { searchActions() }
                 }
+                if (searchStaysInView) searchActions()
             }
         },
     )
@@ -408,32 +385,52 @@ private fun RetryButton(onRetry: (() -> Unit)?) {
     }
 }
 
+/** Names both versions, so the question can be answered without remembering what was picked. */
 @Composable
-private fun SourceSearchMenu(onSearchMore: (() -> Unit)?, onSearchInApp: (() -> Unit)?) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { expanded = true }) {
-            Icon(Icons.Default.Search, stringResource(MR.strings.action_search))
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            onSearchMore?.let { search ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(KMR.strings.alternate_source_reader_search_more)) },
-                    onClick = {
-                        expanded = false
-                        search()
-                    },
-                )
+private fun ConfirmPairDialog(
+    presentation: AlternateSourceReaderPresentation.ConfirmPair,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    onDifferent: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(KMR.strings.alternate_source_reader_confirm_pair_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                presentation.reading?.let { VersionRow(stringResource(KMR.strings.alternate_source_reader_version_reading), it) }
+                presentation.chosen?.let { VersionRow(stringResource(KMR.strings.alternate_source_reader_version_chosen), it) }
+                Text(stringResource(KMR.strings.alternate_source_reader_confirm_pair_message))
             }
-            onSearchInApp?.let { search ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(KMR.strings.alternate_source_reader_search_in_app)) },
-                    onClick = {
-                        expanded = false
-                        search()
-                    },
-                )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text(stringResource(KMR.strings.wording_reader_confirm_manga))
             }
+        },
+        dismissButton = {
+            TextButton(onClick = onDifferent, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                Text(stringResource(KMR.strings.alternate_source_reader_pick_another))
+            }
+        },
+    )
+}
+
+@Composable
+private fun VersionRow(label: String, version: AlternateSourceReaderPresentation.Version) {
+    Row(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MangaCover.Book(data = version.manga, modifier = Modifier.width(56.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(version.manga.title, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(version.sourceName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

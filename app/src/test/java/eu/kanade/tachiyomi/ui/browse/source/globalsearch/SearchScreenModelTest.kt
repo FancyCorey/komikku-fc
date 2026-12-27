@@ -280,6 +280,29 @@ class SearchScreenModelTest {
     }
 
     @Test
+    fun `a group's other names are searched on their own and joined per source`() = runBlocking<Unit> {
+        val sources = List(2) { i ->
+            FakeSource(1_000L + i, "Source $i", "en", fails = false, throwsError = false, paths = listOf("/manga/$i"), pinned = true) {}
+        }
+        val model = object : TestSearchScreenModel(sources) {
+            override suspend fun otherNames(query: String) = listOf("other").filter { query == "query" }
+        }
+
+        model.updateSearchQuery("query")
+        model.search()
+        val both = withTimeout(10.seconds) { model.state.first { it.progress == 2 && it.total == 2 } }
+        both.alsoSearched shouldBe listOf("other")
+        both.items[sources[1]].shouldBeInstanceOf<SearchItemResult.Success>().result.map { it.url } shouldBe
+            listOf("/manga/1?q=query", "/manga/1?q=other")
+
+        model.updateSearchQuery("typed")
+        model.search()
+        val typed = withTimeout(10.seconds) { model.state.first { it.progress == 2 && it.items.hasResultFor("typed") } }
+        typed.alsoSearched shouldBe emptyList()
+        typed.items.shouldBeResultsOf(sources, "typed")
+    }
+
+    @Test
     fun `disabled sources are left out, and a pinned source counts only while it is enabled`() {
         val sources = createSources { _, _ -> }
         val pinned = sources.filter { it.pinned }

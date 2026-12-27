@@ -378,7 +378,11 @@ class SyncManager(
                 BackupNotifier(context),
                 isSync = true,
                 mangaRestorer = MangaRestorer(isSync = true, resolvedDriveState = true),
-            ).applyDrive(remote.copy(backupPreferences = changedSettings, backupSourcePreferences = changedSources), options)
+            ).applyDrive(
+                remote.copy(backupPreferences = changedSettings, backupSourcePreferences = changedSources),
+                options,
+                onProgress = Injekt.get<eu.kanade.tachiyomi.data.SyncStatus>()::updateProgress,
+            )
         }
         if (options.tasteProfile && DriveTasteMerge.liveRowsDiffer(remote, tasteRows())) throw DriveFailure(DriveIssue.APPLY)
         if (options.appSettings) {

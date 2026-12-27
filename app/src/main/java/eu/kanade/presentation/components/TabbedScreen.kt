@@ -22,6 +22,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -163,6 +164,14 @@ fun TabbedScreen(
                 state = state,
                 verticalAlignment = Alignment.Top,
             ) { page ->
+                // KMK: the pager prepares the next tab early, which froze the open one. A tab is built when it comes into view.
+                val inView by remember(state, page) {
+                    derivedStateOf {
+                        page == state.currentPage || page == state.targetPage ||
+                            state.layoutInfo.visiblePagesInfo.any { it.index == page }
+                    }
+                }
+                if (!inView) return@HorizontalPager
                 tabs.getOrNull(page)?.content(
                     PaddingValues(bottom = contentPadding.calculateBottomPadding()),
                     snackbarHostState,

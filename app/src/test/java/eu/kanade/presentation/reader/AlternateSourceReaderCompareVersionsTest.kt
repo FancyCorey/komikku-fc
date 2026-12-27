@@ -9,7 +9,6 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -98,7 +97,7 @@ class AlternateSourceReaderCompareVersionsTest {
         setChooser(searched = true, items = emptyList(), onCompareVersions = {}, onSearchInApp = { opened = true })
         composeTestRule.onNodeWithText("Compare sources").assertDoesNotExist()
         composeTestRule.onNodeWithText("Search more sources").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Search another title").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Search by title yourself").assertIsDisplayed().performClick()
         assertTrue(opened)
     }
 
@@ -112,12 +111,50 @@ class AlternateSourceReaderCompareVersionsTest {
         )
 
         composeTestRule.onNodeWithText("Compare sources").assertIsDisplayed().performClick()
-        val search = composeTestRule.onNodeWithContentDescription("Search")
-        search.assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithText("Search another title").assertIsDisplayed().performClick()
-        search.performClick()
+        composeTestRule.onNodeWithText("Search by title yourself").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithText("Search more sources").assertIsDisplayed().performClick()
         assertEquals(listOf("compare", "search title", "search sources"), calls)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h568dp-mdpi", fontScale = 2f)
+    fun `the same-manga question names both versions and offers another pick`() {
+        exh.recs.TestInjektSupport.ensureCustomMangaInfoBound()
+        fun version(title: String, source: String) = AlternateSourceReaderPresentation.Version(
+            tachiyomi.domain.manga.model.Manga.create().copy(ogTitle = title, url = "/$title"),
+            source,
+        )
+        val calls = mutableListOf<String>()
+        composeTestRule.setContent {
+            MaterialTheme {
+                AlternateSourceReaderDialog(
+                    presentation = AlternateSourceReaderPresentation.ConfirmPair(
+                        AlternateSourceReaderOpaqueToken("ask"),
+                        reading = version("Solo Climber", "Source A"),
+                        chosen = version("The Lonely Mountain", "Source B"),
+                    ),
+                    onDismiss = { calls += "dismiss" },
+                    onSearchMore = {},
+                    onSearchInApp = {},
+                    onSelectSource = {},
+                    onConfirmSource = {},
+                    onSelectChapter = {},
+                    onConfirmChapter = {},
+                    onConfirmPair = { calls += "same" },
+                    onDifferentManga = { calls += "another" },
+                    onConfirmProvisional = {},
+                    onConfirmSkip = {},
+                    onRetry = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Is this the same manga?").assertIsDisplayed()
+        listOf("Solo Climber", "Source A", "The Lonely Mountain", "Source B").forEach {
+            composeTestRule.onNodeWithText(it, substring = true).assertExists()
+        }
+        composeTestRule.onNodeWithText("No, pick another").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Yes, same manga").assertIsDisplayed().performClick()
+        assertEquals(listOf("another", "same"), calls)
     }
 
     @Test

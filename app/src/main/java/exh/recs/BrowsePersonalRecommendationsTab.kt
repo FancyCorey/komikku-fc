@@ -185,7 +185,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
             if (!network.isConnected) screenModel.onConnectionLost()
         }
     }
-    val rawState by screenModel.state.collectAsState()
+    val rawState by remember(screenModel) { screenModel.state.drawnTogetherWhileLoading() }
+        .collectAsState(screenModel.state.value)
     val exclusionRead by screenModel.feedExclusions.collectAsState()
     val retryExclusions = screenModel.exclusionReader::retry
     val exclusions = exclusionRead.keys

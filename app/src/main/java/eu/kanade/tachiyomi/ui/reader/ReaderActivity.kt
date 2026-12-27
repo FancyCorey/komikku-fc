@@ -591,6 +591,7 @@ open class ReaderActivity : BaseActivity() {
                     onSelectChapter = viewModel::selectAlternateSourceChapter,
                     onConfirmChapter = viewModel::confirmAlternateSourceChapterSelection,
                     onConfirmPair = viewModel::confirmAlternateSourcePairSelection,
+                    onDifferentManga = viewModel::chooseDifferentAlternateSource,
                     onConfirmProvisional = viewModel::confirmProvisionalAlternateSourceSelection,
                     onConfirmSkip = viewModel::confirmSkipAlternateSourceChapter,
                     onRetry = viewModel::retryAlternateSourcePresentation,
@@ -1756,6 +1757,7 @@ open class ReaderActivity : BaseActivity() {
             Intent(this@ReaderActivity, MainActivity::class.java).apply {
                 action = MainActivity.INTENT_SEARCH
                 putExtra(MainActivity.INTENT_SEARCH_QUERY, manga.title)
+                putExtra(MainActivity.INTENT_SEARCH_GROUP_OF, manga.id)
                 putExtra(MainActivity.EXTRA_ALTERNATE_SOURCE_RETURN_SELECTION, true)
             },
         )

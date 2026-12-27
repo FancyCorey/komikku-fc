@@ -56,6 +56,8 @@ class PagerViewerAdapter(
     private var doubledUp = viewer.config.doublePages
     // SY <--
 
+    private var openAtStart = false // KMK
+
     /**
      * Context that has been wrapped to use the correct theme values based on the
      * current app theme and reader background color
@@ -68,6 +70,10 @@ class PagerViewerAdapter(
      * has R2L direction.
      */
     fun setChapters(chapters: ViewerChapters, forceTransition: Boolean) {
+        // KMK: used once, so a later update of the same chapters keeps the page
+        openAtStart = chapters.openAtStart
+        chapters.openAtStart = false
+
         val newItems = mutableListOf<ReaderItem>()
 
         // Forces chapter transition if there is missing chapters
@@ -352,9 +358,11 @@ class PagerViewerAdapter(
         // We will however shift to the first page of the new chapter if the last page we were are
         // on is not in the new chapter that has loaded
         val newPage = when {
+            // KMK: someone who swiped into a chapter and is already back in the last one stays where they are.
             oldCurrent?.first is ReaderPage &&
                 (oldCurrent.first as ReaderPage).chapter != currentChapter &&
-                (oldCurrent.second as? ChapterTransition)?.from != currentChapter ->
+                (oldCurrent.second as? ChapterTransition)?.from != currentChapter &&
+                !staysOnPage(openAtStart, oldCurrent.first, joinedItems) ->
                 subItems.find { it is ReaderPage && it.chapter == currentChapter }
             useSecondPage -> oldCurrent?.second ?: oldCurrent?.first
             else -> oldCurrent?.first ?: return
@@ -376,6 +384,7 @@ class PagerViewerAdapter(
             else -> joinedItems.indexOfFirst { it.first == newPage || it.second == newPage }
         }
 
+        openAtStart = false // KMK
         viewer.pager.setCurrentItem(index, false)
     }
 
@@ -396,3 +405,10 @@ class PagerViewerAdapter(
     }
     // SY <--
 }
+
+// KMK -->
+
+/** Whether the pager keeps showing [page] once new chapters are in: it's still there, and nobody asked for another chapter. */
+internal fun staysOnPage(openAtStart: Boolean, page: Any, items: List<Pair<Any, Any?>>): Boolean =
+    !openAtStart && items.any { it.first == page || it.second == page }
+// KMK <--

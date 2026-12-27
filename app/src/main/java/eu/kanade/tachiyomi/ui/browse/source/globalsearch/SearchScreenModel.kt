@@ -23,6 +23,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
@@ -60,6 +61,9 @@ abstract class SearchScreenModel(
     // KMK -->
     /** Override in subclasses to cap results per source. Null = uncapped (normal global search). */
     protected open val perSourceResultLimit: Int? = null
+
+    /** Other names to search for along with [query], each on its own, so their results never mix. */
+    protected open suspend fun otherNames(query: String): List<String> = emptyList()
 
     // Numbers the searches, so a batch from one that a newer search replaced is never written into its items
     private var lastSearchId = 0
@@ -257,6 +261,8 @@ abstract class SearchScreenModel(
             // KMK -->
             // Sources hand their results to a single collector, which adds them to the state in batches
             launch { collectResults(results, searchId) }
+            val otherNames = otherNames(query)
+            mutableState.update { if (it.searchId == searchId) it.copy(alsoSearched = otherNames) else it }
             // KMK <--
             sources.map { source ->
                 async {
@@ -289,6 +295,7 @@ abstract class SearchScreenModel(
                                 .let { networkToLocalManga(it) }
                                 // KMK -->
                                 .let { list -> perSourceResultLimit?.let(list::take) ?: list }
+                                .let { list -> (list + searchOtherNames(source, otherNames)).distinctBy { it.url } }
                             // KMK <--
 
                             if (isActive) {
@@ -309,6 +316,24 @@ abstract class SearchScreenModel(
             // KMK <--
         }
     }
+
+    // KMK -->
+    /** What [source] has under the [names]. A name that fails adds nothing: the results of the typed one still show. */
+    private suspend fun searchOtherNames(source: Source, names: List<String>): List<Manga> = names.flatMap { name ->
+        try {
+            SourceRuntime.run(source, SourceRuntimeOperation.Search, coroutineDispatcher) {
+                getSearchManga(1, name.sanitize(), getFilterList())
+            }.getOrNull()?.mangas.orEmpty()
+                .map { it.toDomainManga(source.id) }
+                .distinctBy { it.url }
+                .let { networkToLocalManga(it) }
+        } catch (e: Throwable) {
+            currentCoroutineContext().ensureActive()
+            this@SearchScreenModel.xLogE("Search under another name failed in ${source.name}", e)
+            emptyList()
+        }
+    }
+    // KMK <--
 
     private fun updateItems(
         items: Map<Source, SearchItemResult>,
@@ -391,6 +416,8 @@ abstract class SearchScreenModel(
         val searchId: Int = 0,
         /** Set while only the sources of one source category are searched. */
         val sourceCategory: String? = null,
+        /** The group's other names, searched along with the query. */
+        val alsoSearched: List<String> = emptyList(),
         // KMK <--
     ) {
         val progress: Int = items.count { it.value !is SearchItemResult.Loading }

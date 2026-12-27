@@ -90,7 +90,7 @@ class AlternateSourceReaderPresentationPolicyTest {
                 AlternateSourceReaderMachineState(phase = AlternateSourceReaderPhase.ENDED),
             ),
         )
-        assertTrue(
+        assertFalse(
             AlternateSourceReaderPresentationPolicy.contextActions(
                 AlternateSourceReaderMachineState(
                     phase = AlternateSourceReaderPhase.PRIMARY,

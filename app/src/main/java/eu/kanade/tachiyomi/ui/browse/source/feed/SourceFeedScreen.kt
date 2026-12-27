@@ -35,6 +35,7 @@ import eu.kanade.tachiyomi.ui.browse.extension.details.SourcePreferencesScreen
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.browse.SourceFilterDialog
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import eu.kanade.tachiyomi.util.system.toast
 import exh.md.follows.MangaDexFollowsScreen
@@ -163,7 +164,7 @@ class SourceFeedScreen(val sourceId: Long) : Screen() {
                     onSourceSettingClick = {
                         when {
                             screenModel.source.isEhBasedSource() && isHentaiEnabled ->
-                                navigator.push(SettingsEhScreen)
+                                navigator.push(SettingsScreen(page = SettingsEhScreen))
                             screenModel.source.anyIs<ConfigurableSource>() ->
                                 navigator.push(SourcePreferencesScreen(screenModel.source.id))
                             else -> {}

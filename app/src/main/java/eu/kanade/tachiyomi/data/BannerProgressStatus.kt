@@ -21,6 +21,7 @@ open class BannerProgressStatus {
         .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
     suspend fun start() {
+        progress.emit(null)
         _isRunning.emit(true)
     }
 
@@ -28,7 +29,8 @@ open class BannerProgressStatus {
         _isRunning.emit(false)
     }
 
-    val progress = MutableStateFlow(0f)
+    /** Null until a real amount is known, so the banner never sits on 0%. */
+    val progress = MutableStateFlow<Float?>(null)
 
     suspend fun updateProgress(progress: Float) {
         this.progress.emit(progress)

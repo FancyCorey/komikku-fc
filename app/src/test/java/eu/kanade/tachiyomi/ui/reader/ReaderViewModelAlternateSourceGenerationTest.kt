@@ -2305,6 +2305,41 @@ class ReaderViewModelAlternateSourceGenerationTest {
     }
 
     @Test
+    fun swapButtonListsSourcesFromAnAlternateAndAgainFromTheOriginal() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        listOf(ORIGIN_SOURCE_ID, CANDIDATE_SOURCE_ID, SENTINEL_SOURCE_ID).forEach(SourceRuntimeFailureRegistry::clear)
+        try {
+            fixture = retainedFixture()
+            val current = requireNotNull(fixture)
+            coEvery { current.candidateSource.getPageList(any()) } returns listOf(Page(index = 0, url = "page://swap"))
+            assertTrue(current.viewModel.init(MANGA_ID, FIRST_CHAPTER_ID, page = null).getOrThrow())
+            chooseRetainedChapter(current)
+            current.viewModel.confirmAlternateSourceChapterSelection()
+            awaitReal(5_000) {
+                current.viewModel.alternateSourceReaderState.first { it.phase == AlternateSourceReaderPhase.ALTERNATE }
+            }
+            awaitReal(5_000) {
+                current.viewModel.alternateSourcePresentation.first { it == AlternateSourceReaderPresentation.Hidden }
+            }
+
+            repeat(2) {
+                current.viewModel.openAlternateSourceChooserForCurrentChapter()
+                val chooser = awaitReal(5_000) {
+                    current.viewModel.alternateSourcePresentation.first {
+                        (it as? AlternateSourceReaderPresentation.ChoosingSource)?.content is AlternateSourceReaderLoadState.Content
+                    }
+                } as AlternateSourceReaderPresentation.ChoosingSource
+                assertEquals(1, (chooser.content as AlternateSourceReaderLoadState.Content).items.size)
+                assertEquals(MANGA_ID, current.viewModel.manga?.id)
+                current.viewModel.dismissAlternateSourcePresentation()
+            }
+        } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
     fun chapterChooserConfirmationAcceptsProvisionalAlignmentWithoutSecondPrompt() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         var fixture: Fixture? = null
