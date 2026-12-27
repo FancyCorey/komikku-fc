@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -40,6 +41,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.CategoryChoices
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.interactor.GetHistory
@@ -126,7 +128,7 @@ class HistoryScreenModel(
                     prefs.filterUnfinishedChapter,
                     prefs.filterNonLibraryManga,
                 )
-                    .any { it != TriState.DISABLED }
+                    .any { it != TriState.DISABLED } || prefs.categories.isActive
             }
             .distinctUntilChanged()
             .onEach {
@@ -448,14 +450,32 @@ class HistoryScreenModel(
             historyPreferences.filterUnfinishedManga.changes(),
             historyPreferences.filterUnfinishedChapter.changes(),
             historyPreferences.filterNonLibraryManga.changes(),
-        ) { unfinishedManga, unfinishedChapter, nonLibraryManga ->
+            categoryFilterFlow(),
+        ) { unfinishedManga, unfinishedChapter, nonLibraryManga, categories ->
             ItemPreferences(
                 filterUnfinishedManga = unfinishedManga,
                 filterUnfinishedChapter = unfinishedChapter,
                 filterNonLibraryManga = nonLibraryManga,
+                categories = categories,
             )
         }
     }
+
+    /** The chosen categories that still exist, with the sub-categories that follow them. */
+    private fun categoryFilterFlow(): Flow<CategoryFilter> = combine(
+        libraryPreferences.historyCategoriesInclude.changes(),
+        libraryPreferences.historyCategoriesExclude.changes(),
+        ::Pair,
+    )
+        .flatMapLatest { (include, exclude) ->
+            if (include.isEmpty() && exclude.isEmpty()) return@flatMapLatest flowOf(CategoryFilter())
+            getCategories.subscribe().map { categories ->
+                fun existing(ids: Set<String>) = categories.map { it.id }.filterTo(hashSetOf()) { it.toString() in ids }
+                val choices = CategoryChoices(categories, included = existing(include), excluded = existing(exclude))
+                CategoryFilter(included = choices.allIncluded, excluded = choices.allExcluded)
+            }
+        }
+        .distinctUntilChanged()
 
     private fun subscribeHistory(query: String?, pref: ItemPreferences): Flow<List<HistoryWithRelations>> {
         return getHistory.subscribe(
@@ -463,6 +483,8 @@ class HistoryScreenModel(
             unfinishedManga = pref.filterUnfinishedManga.toBooleanOrNull(),
             unfinishedChapter = pref.filterUnfinishedChapter.toBooleanOrNull(),
             nonLibraryEntries = pref.filterNonLibraryManga.toBooleanOrNull(),
+            includedCategories = pref.categories.included,
+            excludedCategories = pref.categories.excluded,
         )
     }
 
@@ -475,7 +497,12 @@ class HistoryScreenModel(
         val filterUnfinishedManga: TriState,
         val filterUnfinishedChapter: TriState,
         val filterNonLibraryManga: TriState,
+        val categories: CategoryFilter,
     )
+
+    private data class CategoryFilter(val included: Set<Long> = emptySet(), val excluded: Set<Long> = emptySet()) {
+        val isActive: Boolean get() = included.isNotEmpty() || excluded.isNotEmpty()
+    }
     // KMK <--
 
     @Immutable

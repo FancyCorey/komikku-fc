@@ -65,6 +65,13 @@ object SettingsMangadexScreen : SearchableSettings {
     @Composable
     override fun getTitleRes() = SYMR.strings.pref_category_mangadex
 
+    // KMK -->
+    private fun loginTitle(mdex: MangaDex) = mdex.name + " Login"
+
+    /** The sign-in row's title, for the notification that says the session expired. */
+    internal fun loginTitle(): String? = MdUtil.getEnabledMangaDex()?.let(::loginTitle)
+    // KMK <--
+
     override fun isEnabled(): Boolean = MdUtil.getEnabledMangaDexs(Injekt.get()).isNotEmpty()
 
     @Composable
@@ -153,10 +160,10 @@ object SettingsMangadexScreen : SearchableSettings {
             )
         }
         return Preference.PreferenceItem.CustomPreference(
-            title = mdex.name + " Login",
+            title = loginTitle(mdex),
             content = {
                 BasePreferenceWidget(
-                    title = mdex.name + " Login",
+                    title = loginTitle(mdex),
                     widget = {
                         Icon(
                             imageVector = Icons.Outlined.PeopleAlt,

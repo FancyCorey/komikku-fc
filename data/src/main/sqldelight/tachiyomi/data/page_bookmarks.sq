@@ -1,0 +1,30 @@
+CREATE TABLE page_bookmarks(
+    chapter_id INTEGER NOT NULL,
+    -- Counts from 0, like in the reader.
+    page INTEGER NOT NULL,
+    PRIMARY KEY(chapter_id, page),
+    FOREIGN KEY(chapter_id) REFERENCES chapters (_id)
+    ON DELETE CASCADE
+);
+
+add:
+INSERT OR IGNORE INTO page_bookmarks(chapter_id, page)
+VALUES (:chapterId, :page);
+
+remove:
+DELETE FROM page_bookmarks
+WHERE chapter_id = :chapterId
+AND page = :page;
+
+getByChapterId:
+SELECT page
+FROM page_bookmarks
+WHERE chapter_id = :chapterId;
+
+getByMangaId:
+SELECT C._id AS chapter_id, C.manga_id, C.url, C.name, PB.page
+FROM page_bookmarks PB
+JOIN chapters C
+ON C._id = PB.chapter_id
+WHERE C.manga_id = :mangaId OR C.manga_id IN (SELECT manga_id FROM merged WHERE merge_id = :mangaId)
+ORDER BY C.chapter_number, C.source_order DESC, PB.page;

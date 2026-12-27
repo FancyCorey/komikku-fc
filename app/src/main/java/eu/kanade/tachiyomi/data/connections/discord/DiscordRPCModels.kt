@@ -23,7 +23,7 @@ internal const val RICH_PRESENCE_APPLICATION_ID = "1424627741256585271"
 val DOWNLOAD_BUTTON_LABEL_RES = KMR.strings.discord_download_button
 const val DOWNLOAD_BUTTON_URL = "https://github.com/FancyCorey/komikku-fc/releases"
 const val DISCORD_BUTTON_LABEL = "Discord"
-const val DISCORD_BUTTON_URL = "https://discord.gg/85jB7V5AJR"
+const val DISCORD_BUTTON_URL = "https://discord.gg/TCPj3wSswr"
 
 @Serializable
 data class Activity(

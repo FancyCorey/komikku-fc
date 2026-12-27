@@ -2,6 +2,7 @@ package mihon.domain.chapter.interactor
 
 import exh.source.MERGED_SOURCE_ID
 import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.model.CategoryChoices
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.GetMergedChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
@@ -71,16 +72,12 @@ class FilterChaptersForDownload(
         val includedCategories = downloadPreferences.downloadNewChapterCategories.get().map { it.toLong() }
         val excludedCategories = downloadPreferences.downloadNewChapterCategoriesExclude.get().map { it.toLong() }
 
-        return when {
-            // Default Download from all categories
-            includedCategories.isEmpty() && excludedCategories.isEmpty() -> true
-            // In excluded category
-            categories.any { it in excludedCategories } -> false
-            // Included category not selected
-            includedCategories.isEmpty() -> true
-            // In included category
-            else -> categories.any { it in includedCategories }
-        }
+        // Default Download from all categories
+        if (includedCategories.isEmpty() && excludedCategories.isEmpty()) return true
+        // KMK -->
+        return CategoryChoices(getCategories.await(), includedCategories.toSet(), excludedCategories.toSet())
+            .allows(categories)
+        // KMK <--
     }
 
     companion object {

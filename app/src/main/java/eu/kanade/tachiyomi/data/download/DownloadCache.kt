@@ -133,7 +133,14 @@ class DownloadCache(
     init {
         scope.launch {
             try {
-                if (!diskCacheFile.exists()) return@launch
+                if (!diskCacheFile.exists()) {
+                    // KMK: Android may clear the saved list. When it's only renewed by hand, downloads would seem gone.
+                    if (renewInterval < 0L) {
+                        provider.sourceFolderRegistration.filterNotNull().first()
+                        renewCache(force = true)
+                    }
+                    return@launch
+                }
                 val registration = provider.sourceFolderRegistration.filterNotNull().first()
                 val diskCache = diskCacheFile.inputStream().use {
                     ProtoBuf.decodeFromByteArray<RootDirectory>(it.readBytes())
@@ -441,6 +448,13 @@ class DownloadCache(
     fun cleanInvalidDownloads() {
         resetRenewal()
         renewCache()
+    }
+
+    /** KMK: waits for a listing that is under way, so downloads aren't taken for missing before they were looked at. */
+    suspend fun awaitListed() {
+        withTimeoutOrNull(30.seconds) { provider.sourceFolderRegistration.filterNotNull().first() }
+        renewCache(force = lastRenew == 0L)
+        synchronized(this) { renewalJob }?.join()
     }
 
     private fun resetRenewal() {

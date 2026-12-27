@@ -63,12 +63,18 @@ class LinkGroupManagementScreenModelTest {
         val synchronizer: exh.recs.matching.ConfirmedGroupJoinSynchronizer,
     )
 
+    private fun mangaRepository() = mockk<MangaRepository>(relaxed = true) {
+        coEvery { getMangaByUrlAndSourceId(any(), any()) } returns null
+        coEvery { getFavorites() } returns emptyList()
+    }
+
     private fun model(
         initialLinks: List<CrossSourceMangaLink>,
         restore: RestoreCrossSourceGroupState,
         initialPrimaries: List<tachiyomi.domain.taste.model.CrossSourceGroupPrimary> = emptyList(),
         preferences: SourcePreferences = SourcePreferences(exh.util.FakePreferenceStore()),
         runner: SameNameMergeRunner = SameNameMergeRunner(CoroutineScope(Dispatchers.Main.immediate)),
+        manga: MangaRepository = mangaRepository(),
     ): Fixture {
         val links = initialLinks.toMutableList()
         val primaries = initialPrimaries.toMutableList()
@@ -79,9 +85,6 @@ class LinkGroupManagementScreenModelTest {
         coEvery { linkReader.awaitByGroupId(any()) } answers { links.filter { it.groupId == firstArg<String>() } }
         coEvery { primaryReader.awaitAll() } answers { primaries.toList() }
         coEvery { primaryReader.awaitByGroupId(any()) } answers { primaries.singleOrNull { it.groupId == firstArg<String>() } }
-        val manga = mockk<MangaRepository>(relaxed = true)
-        coEvery { manga.getMangaByUrlAndSourceId(any(), any()) } returns null
-        coEvery { manga.getFavorites() } returns emptyList()
         val confirmations = mockk<exh.recs.matching.GroupJoinConfirmations>(relaxed = true)
         val setPrimary = mockk<tachiyomi.domain.taste.interactor.SetCrossSourceGroupPrimary>(relaxed = true)
         coEvery { confirmations.rejectedAmong(any(), any()) } returns emptyList()
@@ -110,6 +113,57 @@ class LinkGroupManagementScreenModelTest {
             newGroupTrackingRepository = lazy { tracker },
         )
         return Fixture(screen, links, primaries, confirmations, setPrimary, tracker, synchronizer)
+    }
+
+    @Test
+    fun `sources with many linked manga are read in one go`() = runTest {
+        val many = (1..40).map { link("many-$it", 1L, "/$it") }
+        val unreadable = (1..40).map { link("unreadable-$it", 2L, "/$it") }
+        val few = link("few", 3L, "/1")
+        val repository = mangaRepository()
+        // One linked manga is no longer in the database, and the source has others that aren't linked
+        coEvery { repository.getMangaBySourceId(1L) } returns (2..60).map { manga(1L, "/$it") }
+        coEvery { repository.getMangaBySourceId(2L) } throws IllegalStateException("unreadable")
+        coEvery { repository.getMangaByUrlAndSourceId(any(), 2L) } answers { manga(2L, firstArg()) }
+        coEvery { repository.getMangaByUrlAndSourceId("/1", 3L) } returns manga(3L, "/1")
+
+        val fixture = model(many + unreadable + few, mockk(relaxed = true), manga = repository)
+        advanceUntilIdle()
+
+        val groups = (fixture.model.state.value as LinkGroupManagementScreenModel.State.Success).allGroups
+        val members = groups.flatMap { it.members }.associateBy { it.link.source to it.link.url }
+        assertEquals(81, members.size)
+        assertEquals(listOf(1L to "/1"), members.filterValues { it.manga == null }.keys.toList())
+        assertTrue(members.all { (key, member) -> member.manga == null || member.manga.let { it?.source to it?.url } == key })
+        coVerify(exactly = 0) { repository.getMangaByUrlAndSourceId(any(), 1L) }
+        coVerify(exactly = 0) { repository.getMangaBySourceId(3L) }
+    }
+
+    @Test
+    fun `many edits read the groups again once and keep their own checks`() = runTest {
+        val restore = mockk<RestoreCrossSourceGroupState>(relaxed = true)
+        val repository = mangaRepository()
+        val fixture = model(listOf(link("group", 1L, "anchor")), restore, manga = repository)
+        persistGroupChanges(restore, fixture)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { repository.getFavorites() }
+
+        val results = mutableListOf<LinkGroupMutationResult>()
+        fixture.model.saveMany {
+            (2L..5L).forEach { source -> fixture.model.addMangaToGroup("group", manga(source, "joiner")) { results += it } }
+            fixture.model.addMangaToGroup("gone", manga(9L, "joiner")) { results += it }
+            advanceUntilIdle()
+        }
+        advanceUntilIdle()
+
+        assertEquals(listOf(true, true, true, true, false), results.map { it.succeeded })
+        coVerify(exactly = 2) { repository.getFavorites() }
+        assertEquals(5, (fixture.model.state.value as LinkGroupManagementScreenModel.State.Success).allGroups.single().links.size)
+
+        // an edit on its own still shows right away
+        fixture.model.addMangaToGroup("group", manga(6L, "joiner"))
+        advanceUntilIdle()
+        coVerify(exactly = 3) { repository.getFavorites() }
     }
 
     @Test

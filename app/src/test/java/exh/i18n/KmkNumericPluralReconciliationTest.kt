@@ -108,6 +108,7 @@ class KmkNumericPluralReconciliationTest {
             "track_locally_batch_title",
             "download_failed_http",
             "bulk_group_apply",
+            "bulk_group_applying",
             "bulk_group_done",
             "bulk_group_partial",
             "eval_undo_diagnostic_counts",

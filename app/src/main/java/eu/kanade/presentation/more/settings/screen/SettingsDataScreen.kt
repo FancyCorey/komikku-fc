@@ -56,6 +56,7 @@ import eu.kanade.presentation.components.SafArtifactCleanupDialog
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SettingsSecurityScreen.PasswordDialog
 import eu.kanade.presentation.more.settings.screen.data.CreateBackupScreen
+import eu.kanade.presentation.more.settings.screen.data.DownloadSpaceScreen
 import eu.kanade.presentation.more.settings.screen.data.RestoreBackupScreen
 import eu.kanade.presentation.more.settings.screen.data.StorageInfo
 import eu.kanade.presentation.more.settings.screen.data.SyncSettingsSelector
@@ -396,11 +397,16 @@ object SettingsDataScreen : SearchableSettings {
 
     @Composable
     private fun getDataGroup(): Preference.PreferenceGroup {
+        val navigator = LocalNavigator.currentOrThrow // KMK
         return storageCleanupGroup(
             libraryPreferences = remember { Injekt.get<LibraryPreferences>() },
             chapterCache = remember { lazy { Injekt.get<ChapterCache>() } },
             pagePreviewCache = remember { lazy { Injekt.get<PagePreviewCache>() } },
             onDeleteOutsideLibrary = { Injekt.get<DownloadManager>().startOutsideLibraryCleanup() },
+            // KMK -->
+            // Full width on tablets: manga open from it
+            onOpenDownloadSpace = { (navigator.parent ?: navigator).push(DownloadSpaceScreen()) },
+            // KMK <--
         )
     }
 
@@ -410,6 +416,9 @@ object SettingsDataScreen : SearchableSettings {
         chapterCache: Lazy<ChapterCache>,
         pagePreviewCache: Lazy<PagePreviewCache>,
         onDeleteOutsideLibrary: () -> Unit,
+        // KMK -->
+        onOpenDownloadSpace: () -> Unit = {},
+        // KMK <--
     ): Preference.PreferenceGroup {
         return Preference.PreferenceGroup(
             title = androidx.compose.ui.res.stringResource(R.string.kmk_cleanup_storage),
@@ -426,6 +435,13 @@ object SettingsDataScreen : SearchableSettings {
                     )
                 },
 
+                // KMK -->
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.download_space_title),
+                    subtitle = stringResource(KMR.strings.download_space_summary),
+                    onClick = onOpenDownloadSpace,
+                ),
+                // KMK <--
                 Preference.PreferenceItem.TextPreference(
                     title = androidx.compose.ui.res.stringResource(R.string.kmk_cleanup_delete_outside),
                     onClick = onDeleteOutsideLibrary,
@@ -634,6 +650,14 @@ object SettingsDataScreen : SearchableSettings {
                 navigator.push(exh.recs.share.RecommendationBundleImportScreen(uri.toString()))
             }
         }
+        val importMangaBakaLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.GetContent(),
+        ) { uri ->
+            // Full width on tablets: manga open from it
+            if (uri != null) {
+                (navigator.parent ?: navigator).push(exh.mangabaka.MangaBakaImportScreen(uri.toString()))
+            }
+        }
         // KMK <--
 
         return Preference.PreferenceGroup(
@@ -658,6 +682,12 @@ object SettingsDataScreen : SearchableSettings {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(KMR.strings.rec_bundle_import_settings_title),
                     onClick = { importBundleLauncher.launch("application/json") },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.mangabaka_import_title),
+                    subtitle = stringResource(KMR.strings.mangabaka_import_summary),
+                    // Not every file app knows a .json file as one
+                    onClick = { importMangaBakaLauncher.launch("*/*") },
                 ),
                 // KMK <--
             ),

@@ -46,6 +46,8 @@ fun GlobalSearchScreen(
     // KMK -->
     bulkFavoriteScreenModel: BulkFavoriteScreenModel,
     hasPinnedSources: Boolean,
+    sourceCategories: List<String> = emptyList(),
+    onChangeSourceCategory: (String) -> Unit = {},
     onCompareVersions: (() -> Unit)? = null,
     // KMK <--
 ) {
@@ -94,6 +96,9 @@ fun GlobalSearchScreen(
                     toggleSelectionMode = bulkFavoriteScreenModel::toggleSelectionMode,
                     isRunning = bulkFavoriteState.isRunning,
                     hasPinnedSources = hasPinnedSources,
+                    sourceCategories = sourceCategories,
+                    sourceCategory = state.sourceCategory,
+                    onChangeSourceCategory = onChangeSourceCategory,
                     // KMK <--
                 )
             }

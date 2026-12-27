@@ -12,11 +12,11 @@ import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import androidx.compose.ui.util.fastAny
 import androidx.core.content.ContextCompat
 import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.connections.ConnectionsManager
+import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -27,11 +27,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
+import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category.Companion.UNCATEGORIZED_ID
+import tachiyomi.domain.category.model.CategoryChoices
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
@@ -172,6 +174,7 @@ class DiscordRPCService : Service() {
             setAutoCancel(false)
             setOngoing(true)
             setUsesChronometer(true)
+            setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.OPEN_DISCORD_SETTINGS))
         }
 
         startForeground(Notifications.ID_DISCORD_RPC, builder.build())
@@ -448,10 +451,16 @@ class DiscordRPCService : Service() {
                 .map { it.id.toString() }
                 .ifEmpty { listOf(UNCATEGORIZED_ID.toString()) }
 
-        private fun isIncognito(categories: List<String>, incognitoMode: Boolean): Boolean {
+        private suspend fun isIncognito(categories: List<String>, incognitoMode: Boolean): Boolean {
             val discordIncognitoMode = connectionsPreferences.discordRPCIncognito.get()
             val incognitoCategories = connectionsPreferences.discordRPCIncognitoCategories.get()
-            val incognitoCategory = categories.fastAny { it in incognitoCategories }
+            // KMK: a sub-category without its own choice follows its main category
+            val incognitoCategory = CategoryChoices(
+                Injekt.get<GetCategories>().await(),
+                included = emptySet(),
+                excluded = incognitoCategories.mapNotNull(String::toLongOrNull).toSet(),
+            )
+                .isExcluded(categories.mapNotNull(String::toLongOrNull))
             return discordIncognitoMode || incognitoMode || incognitoCategory
         }
 

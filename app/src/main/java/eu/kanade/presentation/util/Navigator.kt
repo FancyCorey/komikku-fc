@@ -11,6 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.ScreenModelStore
 import cafe.adriel.voyager.core.screen.Screen
@@ -81,6 +82,7 @@ fun DefaultNavigatorScreenTransition(
     )
 }
 
+@OptIn(InternalVoyagerApi::class)
 @Composable
 fun ScreenTransition(
     navigator: Navigator,
@@ -110,7 +112,9 @@ fun ScreenTransition(
         // The page sliding out stays composed, so a quick second tap would open the same page twice.
         val leaving = screen.key != navigator.lastItem.key
         Box(modifier = Modifier.ignoreTouches(leaving), propagateMinConstraints = true) {
-            navigator.saveableState("transition", screen) {
+            // Nested navigators share one state holder, and settings pages are single objects. Without the
+            // navigator's own key, the same page open in two navigators crashes with "used multiple times".
+            navigator.saveableState("transition:${navigator.key}", screen) {
                 content(screen)
             }
         }

@@ -23,11 +23,15 @@ class GetApplicationRelease(
         // Thrown so the callers' error handling reports it, instead of never finding an update
         val currentVersion = arguments.currentVersion()
             ?: throw IllegalStateException("Can't parse the installed version name: ${arguments.versionName}")
+        // Versions up to a skipped one aren't offered, unless the user checks by hand
+        val skippedVersion = arguments.skippedVersion
+            ?.takeUnless { arguments.forceCheck || arguments.peek }
+            ?.let { parseReleaseVersion(arguments.isPreview, it, allowDebugSuffix = false) }
         val newerReleases = service.releaseNotes(arguments)
             .filter { !it.preRelease && !it.draft }
             .mapNotNull { release ->
                 parseReleaseVersion(arguments.isPreview, release.version, allowDebugSuffix = false)
-                    ?.takeIf { it > currentVersion }
+                    ?.takeIf { it > currentVersion && (skippedVersion == null || it > skippedVersion) }
                     ?.let { release to it }
             }
         if (newerReleases.isEmpty()) return Result.NoNewUpdate
@@ -99,6 +103,8 @@ class GetApplicationRelease(
          * instead of the next one
          */
         val peek: Boolean = false,
+        /** The version the user chose not to be asked about again */
+        val skippedVersion: String? = null,
         // KMK <--
     )
 

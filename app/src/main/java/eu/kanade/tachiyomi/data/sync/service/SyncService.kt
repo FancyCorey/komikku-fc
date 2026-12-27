@@ -20,6 +20,8 @@ import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.models.BackupTagAlias
 import eu.kanade.tachiyomi.data.backup.models.BackupTagTaste
+import eu.kanade.tachiyomi.data.backup.models.alignCategories
+import eu.kanade.tachiyomi.data.backup.models.key
 import eu.kanade.tachiyomi.data.backup.restore.restorers.AlternateSourceBridgeBackupPolicy
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CrossSourceGroupPrimaryRestorePolicy
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CrossSourceIdentityBackupPolicy
@@ -84,7 +86,11 @@ abstract class SyncService(
         return SyncBackupPolicy.withRemoteSections(ordinary, remote, taste, tasteProfile)
     }
 
-    private fun mergeOrdinaryData(local: Backup, remote: Backup): Backup {
+    private fun mergeOrdinaryData(localBackup: Backup, remoteBackup: Backup): Backup {
+        // KMK: agree on where each category belongs, then match them by main category and name
+        val aligned = alignCategories(null, localBackup, remoteBackup)
+        val local = aligned.local
+        val remote = aligned.remote
         val mergedCategoriesList =
             mergeCategoriesLists(local.backupCategories, remote.backupCategories)
 
@@ -225,12 +231,12 @@ abstract class SyncService(
 
         val localCategoriesMapByOrder = localCategories.associateBy { it.order }
         val remoteCategoriesMapByOrder = remoteCategories.associateBy { it.order }
-        val mergedCategoriesMapByName = mergedCategories.associateBy { it.name }
+        val mergedCategoriesMapByName = mergedCategories.associateBy { it.key }
 
         fun updateCategories(theManga: BackupManga, theMap: Map<Long, BackupCategory>) {
             theManga.categories = theManga.categories.mapNotNull {
                 theMap[it]?.let { category ->
-                    mergedCategoriesMapByName[category.name]?.order
+                    mergedCategoriesMapByName[category.key]?.order
                 }
             }
         }
@@ -397,8 +403,8 @@ abstract class SyncService(
     ): List<BackupCategory> {
         if (localCategoriesList == null) return remoteCategoriesList ?: emptyList()
         if (remoteCategoriesList == null) return localCategoriesList
-        val localCategoriesMap = localCategoriesList.associateBy { it.name }
-        val remoteCategoriesMap = remoteCategoriesList.associateBy { it.name }
+        val localCategoriesMap = localCategoriesList.associateBy { it.key }
+        val remoteCategoriesMap = remoteCategoriesList.associateBy { it.key }
 
         val mergedCategoriesMap = mutableMapOf<String, BackupCategory>()
 

@@ -30,10 +30,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import dev.icerock.moko.resources.StringResource
-import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.category.components.CategoryFilterDialog
 import eu.kanade.presentation.components.TabbedDialog
 import eu.kanade.presentation.components.TabbedDialogPaddings
-import eu.kanade.presentation.more.settings.widget.TriStateListDialog
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.library.LibrarySettingsScreenModel
 import kotlinx.collections.immutable.persistentListOf
@@ -473,26 +472,13 @@ private fun CategoriesFilter(
 ) {
     val filterCategories by libraryPreferences.filterCategories.collectAsState()
 
-    val filterCategoriesInclude = libraryPreferences.filterCategoriesInclude
-    val filterCategoriesExclude = libraryPreferences.filterCategoriesExclude
-    val included by filterCategoriesInclude.collectAsState()
-    val excluded by filterCategoriesExclude.collectAsState()
-
     var showCategoriesDialog by rememberSaveable { mutableStateOf(false) }
     if (showCategoriesDialog) {
-        TriStateListDialog(
-            title = stringResource(MR.strings.categories),
-            message = stringResource(KMR.strings.pref_library_filter_categories_details),
-            items = categories,
-            initialChecked = included.mapNotNull { id -> categories.find { it.id.toString() == id } },
-            initialInversed = excluded.mapNotNull { id -> categories.find { it.id.toString() == id } },
-            itemLabel = { it.visualName },
+        CategoryFilterDialog(
+            categories = categories,
+            include = libraryPreferences.filterCategoriesInclude,
+            exclude = libraryPreferences.filterCategoriesExclude,
             onDismissRequest = { showCategoriesDialog = false },
-            onValueChanged = { newIncluded, newExcluded ->
-                filterCategoriesInclude.set(newIncluded.map { it.id.toString() }.toSet())
-                filterCategoriesExclude.set(newExcluded.map { it.id.toString() }.toSet())
-                showCategoriesDialog = false
-            },
         )
     }
 

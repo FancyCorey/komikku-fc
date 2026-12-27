@@ -69,7 +69,11 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.CategoryChoices
+import tachiyomi.domain.category.model.CategoryScope
+import tachiyomi.domain.category.model.CategoryUpdateSchedule
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.chapter.repository.ChapterRepository
@@ -142,6 +146,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private val notifier = LibraryUpdateNotifier(context)
 
     // KMK -->
+    private val getCategories: GetCategories = Injekt.get()
     private val libraryUpdateStatus: LibraryUpdateStatus = Injekt.get()
     private val deleteLibraryUpdateErrors: DeleteLibraryUpdateErrors = Injekt.get()
     private val insertLibraryUpdateErrors: InsertLibraryUpdateErrors = Injekt.get()
@@ -150,6 +155,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     // KMK <--
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
+
+    // KMK -->
+    private var categorySchedule: CategoryUpdateSchedule? = null
+    // KMK <--
 
     override suspend fun doWork(): Result {
         if (tags.contains(WORK_NAME_AUTO)) {
@@ -205,17 +214,29 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                 libraryPreferences.lastUpdatedTimestamp.set(Instant.now().toEpochMilli())
             }
 
-            val categoryId = inputData.getLong(KEY_CATEGORY, -1L)
+            // KMK -->
+            val scope = inputData.getLongArray(KEY_CATEGORIES)?.let { categories ->
+                CategoryScope(categories.toSet(), inputData.getLongArray(KEY_NOT_CATEGORIES)?.toSet().orEmpty())
+            }
+            // KMK <--
             // SY -->
             val group = inputData.getInt(KEY_GROUP, LibraryGroup.BY_DEFAULT)
             val groupExtra = inputData.getString(KEY_GROUP_EXTRA)
             // SY <--
-            addMangaToQueue(categoryId, group, groupExtra, targetMangaIds)
+            addMangaToQueue(scope, group, groupExtra, targetMangaIds)
 
             // KMK <--
             withIOContext {
                 when (target) {
-                    Target.CHAPTERS -> updateChapterList()
+                    // KMK -->
+                    Target.CHAPTERS -> {
+                        updateChapterList()
+                        // Not remembered when the update was stopped, so the next one checks them again
+                        categorySchedule?.let {
+                            libraryPreferences.categoriesLastChecked.set(CategoryUpdateSchedule.encode(it.checked()))
+                        }
+                    }
+                    // KMK <--
                     // SY -->
                     Target.SYNC_FOLLOWS -> syncFollows()
                     Target.PUSH_FAVORITES -> pushFavorites()
@@ -249,13 +270,24 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         )
     }
 
+    // KMK -->
+    private fun categorySchedule(categories: List<Category>) = CategoryUpdateSchedule(
+        categories = categories,
+        chosen = libraryPreferences.categoriesByUpdateInterval.flatMap { (interval, preference) ->
+            preference.get().mapNotNull { id -> id.toLongOrNull()?.let { it to interval } }
+        }.toMap(),
+        lastChecked = CategoryUpdateSchedule.decode(libraryPreferences.categoriesLastChecked.get()),
+        now = Instant.now().toEpochMilli(),
+    )
+    // KMK <--
+
     /**
      * Adds list of manga to be updated.
      *
-     * @param categoryId the ID of the category to update, or -1 if no category specified.
+     * @param scope the categories to update, or null if no category specified.
      */
     private suspend fun addMangaToQueue(
-        categoryId: Long,
+        scope: CategoryScope?,
         group: Int,
         groupExtra: String?,
         targetMangaIds: Set<Long>?,
@@ -285,8 +317,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         }
         // KMK <--
 
-        val listToUpdate = if (categoryId != -1L) {
-            libraryManga.filter { categoryId in it.categories }
+        val listToUpdate = if (/* KMK --> */ scope != null /* KMK <-- */) {
+            libraryManga.filter {
+                /* KMK --> */ scope.includes(it.categories) /* KMK <-- */
+            }
             // SY -->
         } else if (
             group == LibraryGroup.BY_DEFAULT ||
@@ -297,11 +331,16 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             val includedCategories = libraryPreferences.updateCategories.get().map { it.toLong() }.toSet()
             val excludedCategories = libraryPreferences.updateCategoriesExclude.get().map { it.toLong() }.toSet()
 
+            // KMK -->
+            val categories = getCategories.await()
+            val choices = CategoryChoices(categories, includedCategories, excludedCategories)
+            // Only automatic updates wait for a category's own interval
+            val schedule = if (tags.contains(WORK_NAME_AUTO)) categorySchedule(categories) else null
+            categorySchedule = schedule
             libraryManga.filter {
-                val included = includedCategories.isEmpty() || it.categories.intersect(includedCategories).isNotEmpty()
-                val excluded = it.categories.intersect(excludedCategories).isNotEmpty()
-                included && !excluded
+                choices.allows(it.categories) && schedule?.isDue(it.categories, choices.allIncluded) != false
             }
+            // KMK <--
             // SY -->
         } else {
             when (group) {
@@ -806,9 +845,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         private const val ERROR_LOG_HELP_URL = "https://komikku-app.github.io/docs/guides/troubleshooting/"
 
         /**
-         * Key for category to update.
+         * Keys for the categories to update: in any of the first, and in none of the second.
          */
-        private const val KEY_CATEGORY = "category"
+        // KMK -->
+        private const val KEY_CATEGORIES = "categories"
+        private const val KEY_NOT_CATEGORIES = "not_categories"
+        // KMK <--
 
         /**
          * Key that defines what should be updated.
@@ -885,7 +927,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
         fun startNow(
             context: Context,
-            category: Category? = null,
+            scope: CategoryScope? = null,
             target: Target = Target.CHAPTERS,
             // SY -->
             group: Int = LibraryGroup.BY_DEFAULT,
@@ -900,7 +942,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             }
 
             val inputData = workDataOf(
-                KEY_CATEGORY to category?.id,
+                // KMK -->
+                KEY_CATEGORIES to scope?.anyOf?.toLongArray(),
+                KEY_NOT_CATEGORIES to scope?.noneOf?.toLongArray(),
+                // KMK <--
                 KEY_TARGET to target.name,
                 // SY -->
                 KEY_GROUP to group,

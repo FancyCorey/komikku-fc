@@ -31,8 +31,10 @@ class CategoryPreferencesCleanupMigration : Migration {
             // KMK -->
             libraryPreferences.filterCategoriesInclude,
             libraryPreferences.filterCategoriesExclude,
+            libraryPreferences.historyCategoriesInclude,
+            libraryPreferences.historyCategoriesExclude,
             // KMK <--
-        )
+        ) + /* KMK --> */ libraryPreferences.categoryChoices /* KMK <-- */
         categoryPreferences.forEach { preference ->
             val ids = preference.get()
             val garbageIds = ids.minus(allCategories)

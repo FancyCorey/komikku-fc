@@ -53,9 +53,11 @@ class ReaderScheduleNavigationSourceTest {
         val source = File("src/main/java/eu/kanade/tachiyomi/ui/main/MainActivity.kt").readText()
 
         assertTrue(source.contains("Constants.OPEN_READER_SCHEDULE_SETTINGS"))
-        assertTrue(source.contains("SearchableSettings.highlightKey"))
-        assertTrue(source.contains("KMR.strings.reading_schedule_configure"))
-        assertTrue(source.contains("navigator.push(SettingsReaderScreen)"))
+        assertTrue(
+            source.contains(
+                "navigator.showSettingsPage(SettingsReaderScreen, stringResource(KMR.strings.reading_schedule_configure))",
+            ),
+        )
     }
 
     @Test

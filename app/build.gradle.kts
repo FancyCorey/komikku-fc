@@ -327,7 +327,7 @@ android {
                 "libandroidx.graphics.path",
                 "libarchive-jni",
                 "libconscrypt_jni",
-                "libimagedecoder",
+                // KMK: not libimagedecoder, which this project builds itself. Its debugging data is about 30 MB.
                 "libquickjs",
                 "libsqlite3x",
             )

@@ -52,6 +52,16 @@ class SavedSearchRepositoryImpl(
         }
     }
 
+    // KMK -->
+    override suspend fun rename(savedSearchId: Long, name: String) {
+        handler.await { saved_searchQueries.rename(name, savedSearchId) }
+    }
+
+    override suspend fun replace(savedSearchId: Long, query: String?, filtersJson: String?) {
+        handler.await { saved_searchQueries.replace(query, filtersJson, savedSearchId) }
+    }
+    // KMK <--
+
     override suspend fun insertAll(savedSearch: List<SavedSearch>) {
         handler.await(true) {
             savedSearch.forEach {

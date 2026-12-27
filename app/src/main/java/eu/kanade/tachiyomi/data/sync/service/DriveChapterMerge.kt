@@ -30,7 +30,7 @@ internal object DriveChapterMerge {
             else -> maxOf(a.lastPageRead, b.lastPageRead)
         }
         val bookmark = mergeFlag(base?.bookmark, a.bookmark, b.bookmark)
-        val memo = mergeMemo(base, a, b)
+        val memo = mergeMemo(base, a, b, metadata)
 
         // Sync skips equal counters. Advance past any replica at the ceiling that
         // needs this state, but keep a replay of an already winning revision stable.
@@ -63,12 +63,18 @@ internal object DriveChapterMerge {
     private fun mergeFlag(base: Boolean?, a: Boolean, b: Boolean): Boolean =
         if (base == true) a && b else a || b
 
-    private fun mergeMemo(base: BackupChapter?, a: BackupChapter, b: BackupChapter): ByteArray = when {
+    private fun mergeMemo(
+        base: BackupChapter?,
+        a: BackupChapter,
+        b: BackupChapter,
+        metadata: BackupChapter,
+    ): ByteArray = when {
         a.memo.contentEquals(b.memo) || b.memo.contentEquals(base?.memo) -> a.memo
         a.memo.contentEquals(base?.memo) -> b.memo
         // Only bootstrap can treat an empty memo as missing. With a base it can be an explicit clear.
         base == null && (a.memo.isEmpty() || a.memo.contentEquals(JsonObjectEmptyBytes)) -> b.memo
         base == null && (b.memo.isEmpty() || b.memo.contentEquals(JsonObjectEmptyBytes)) -> a.memo
-        else -> throw DriveFailure(DriveIssue.CONFLICT)
+        // The extension owns this data and can fetch it again. Keep it with the metadata it came with.
+        else -> metadata.memo
     }
 }

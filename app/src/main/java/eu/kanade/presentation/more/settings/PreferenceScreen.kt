@@ -30,8 +30,10 @@ fun PreferenceScreen(
 ) {
     val state = rememberLazyListState()
     val highlightKey = SearchableSettings.highlightKey
+    // KMK: read even with nothing to highlight, so a request reaches a page that's already open
+    val highlightRequest = SearchableSettings.highlightRequest
     if (highlightKey != null) {
-        LaunchedEffect(Unit) {
+        LaunchedEffect(highlightRequest) {
             val i = items.findHighlightedIndex(highlightKey)
             if (i >= 0) {
                 delay(0.5.seconds)

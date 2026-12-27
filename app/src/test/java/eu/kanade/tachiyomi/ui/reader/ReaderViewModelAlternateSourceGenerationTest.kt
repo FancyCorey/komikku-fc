@@ -87,6 +87,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.storage.UniFileTempFileManager
+import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.CategoryReadingMode
+import tachiyomi.domain.category.model.chooseReadingMode
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.GetMergedChaptersByMangaId
@@ -450,6 +454,28 @@ class ReaderViewModelAlternateSourceGenerationTest {
             assertEquals(2, chapter.requestedPage)
         } finally {
             closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun categoryReadingModeAppliesUnlessTheMangaHasItsOwn() = runTest {
+        val category = Category(id = 7, name = "Manhwa", order = 1, flags = 0, hidden = false)
+        val categories = mockk<GetCategories> { coEvery { await(any<Long>()) } returns listOf(category) }
+        listOf(0L to 4, 2L to 2).forEach { (own, expected) ->
+            // Closing a reader puts the real one back
+            Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+            var fixture: Fixture? = null
+            try {
+                fixture = fixture(incognito = true, viewerFlags = own, getCategories = categories) {
+                    it.chooseReadingMode(category.id, CategoryReadingMode.LONG_STRIP)
+                }
+                val model = requireNotNull(fixture).viewModel
+                assertTrue(model.init(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+                assertEquals(expected, model.getMangaReadingMode())
+                assertEquals(own.toInt(), model.getMangaReadingMode(resolveDefault = false))
+            } finally {
+                closeRetainedFixture(fixture)
+            }
         }
     }
 
@@ -2743,10 +2769,13 @@ class ReaderViewModelAlternateSourceGenerationTest {
         downloadAhead: Int = 0,
         incognito: Boolean = false,
         chapterSorting: Long = Manga.CHAPTER_SORTING_SOURCE,
+        viewerFlags: Long = 0,
         savedState: SavedStateHandle = SavedStateHandle(),
         updateChapter: UpdateChapter = mockk(relaxed = true),
         pageCount: Int = 1,
         syncPreferences: (FakePreferenceStore) -> SyncPreferences = ::SyncPreferences,
+        getCategories: GetCategories = mockk { coEvery { await(any<Long>()) } returns emptyList() },
+        prepareLibrary: (LibraryPreferences) -> Unit = {},
     ): Fixture {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val preferenceStore = FakePreferenceStore()
@@ -2760,6 +2789,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             url = ORIGIN_MANGA_URL,
             ogTitle = CANDIDATE_TITLE,
             chapterFlags = chapterSorting,
+            viewerFlags = viewerFlags,
         )
         val chapters = listOf(
             Chapter.create().copy(
@@ -2858,7 +2888,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             updateChapter = updateChapter,
             setMangaViewerFlags = flags,
             getIncognitoState = incognitoState,
-            libraryPreferences = LibraryPreferences(preferenceStore),
+            libraryPreferences = LibraryPreferences(preferenceStore).also(prepareLibrary),
             syncPreferences = syncPreferences(preferenceStore),
             uiPreferences = UiPreferences(preferenceStore),
             getFlatMetadataById = mockk<GetFlatMetadataById>(relaxed = true),
@@ -2870,6 +2900,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             sourcePreferencesForRatingPrompt = sourcePreferences,
             getMangaTasteForRatingPrompt = mockk<GetMangaTaste>(relaxed = true),
             confirmedMangaGroupTargets = mockk<ConfirmedMangaGroupTargets>(relaxed = true),
+            getCategories = getCategories,
             localTrackerRepository = mockk<LocalTrackerRepository>(relaxed = true),
             confirmedGroupLocalTrackingPropagator = mockk<ConfirmedGroupLocalTrackingPropagator>(relaxed = true),
         )

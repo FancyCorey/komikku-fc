@@ -52,6 +52,9 @@ fun GlobalSearchToolbar(
     toggleSelectionMode: () -> Unit,
     isRunning: Boolean,
     hasPinnedSources: Boolean,
+    sourceCategories: List<String> = emptyList(),
+    sourceCategory: String? = null,
+    onChangeSourceCategory: (String) -> Unit = {},
     // KMK <--
 ) {
     Column(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
@@ -95,7 +98,7 @@ fun GlobalSearchToolbar(
                 if (hasPinnedSources) {
                     // KMK <--
                     FilterChip(
-                        selected = sourceFilter == SourceFilter.PinnedOnly,
+                        selected = sourceFilter == SourceFilter.PinnedOnly && sourceCategory == null,
                         onClick = { onChangeSearchFilter(SourceFilter.PinnedOnly) },
                         leadingIcon = {
                             Icon(
@@ -111,7 +114,7 @@ fun GlobalSearchToolbar(
                     )
                 }
                 FilterChip(
-                    selected = sourceFilter == SourceFilter.All,
+                    selected = sourceFilter == SourceFilter.All && sourceCategory == null,
                     onClick = { onChangeSearchFilter(SourceFilter.All) },
                     leadingIcon = {
                         Icon(
@@ -125,6 +128,16 @@ fun GlobalSearchToolbar(
                         Text(text = stringResource(MR.strings.all))
                     },
                 )
+
+                // KMK -->
+                sourceCategories.forEach { category ->
+                    FilterChip(
+                        selected = category == sourceCategory,
+                        onClick = { onChangeSourceCategory(category) },
+                        label = { Text(text = category) },
+                    )
+                }
+                // KMK <--
 
                 VerticalDivider()
             }

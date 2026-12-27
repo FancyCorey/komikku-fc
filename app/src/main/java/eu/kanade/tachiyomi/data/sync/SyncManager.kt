@@ -12,6 +12,8 @@ import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
+import eu.kanade.tachiyomi.data.backup.models.key
+import eu.kanade.tachiyomi.data.backup.models.matchBackupCategories
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
@@ -328,11 +330,11 @@ class SyncManager(
             val saved = sources[source.sourceKey]?.prefs.orEmpty().associateBy { it.key }
             source.copy(prefs = source.prefs.filter { it != saved[it.key] }).takeIf { it.prefs.isNotEmpty() }
         }
-        val categoryNames = local.backupCategories.mapTo(hashSetOf()) { it.name }
+        val categoryNames = local.backupCategories.mapTo(hashSetOf()) { it.key }
         val options = RestoreOptions(
             libraryEntries = remote.backupManga.isNotEmpty(),
             categories = settings.categories && (
-                changedSettings.isNotEmpty() || remote.backupManga.isNotEmpty() || remote.backupCategories.any { it.name !in categoryNames }
+                changedSettings.isNotEmpty() || remote.backupManga.isNotEmpty() || remote.backupCategories.any { it.key !in categoryNames }
                 ),
             appSettings = settings.appSettings && changedSettings.isNotEmpty(),
             sourceSettings = settings.sourceSettings && changedSources.isNotEmpty(),
@@ -395,8 +397,8 @@ class SyncManager(
             }
         }
         if (options.categories) {
-            val names = backupCreator.backupCategories(capture).mapTo(hashSetOf()) { it.name }
-            if (remote.backupCategories.any { it.name !in names }) throw DriveFailure(DriveIssue.APPLY)
+            val names = backupCreator.backupCategories(capture).mapTo(hashSetOf()) { it.key }
+            if (remote.backupCategories.any { it.key !in names }) throw DriveFailure(DriveIssue.APPLY)
         }
         if (changes.second.isNotEmpty()) updateNonFavorites(changes.second, local.backupManga.associateBy { it.source to it.url })
         if (affected.isNotEmpty()) {
@@ -598,8 +600,10 @@ class SyncManager(
 internal fun driveChanges(local: Backup, remote: Backup, settings: SyncSettings): Pair<List<BackupManga>, List<BackupManga>> {
     if (!settings.libraryEntries) return emptyList<BackupManga>() to emptyList()
     val previous = local.backupManga.associateBy { it.source to it.url }
-    val here = local.backupCategories.associate { it.order to it.name }
-    val there = remote.backupCategories.associate { it.order to it.name }
+    // Moving a category into a main category doesn't change which manga are in it.
+    val matches = matchBackupCategories(local.backupCategories, remote.backupCategories)
+    val here = local.backupCategories.associate { it.order to (matches[it] ?: it).key }
+    val there = remote.backupCategories.associate { it.order to it.key }
     val updates = mutableListOf<BackupManga>()
     val removals = mutableListOf<BackupManga>()
     for (row in remote.backupManga) {
@@ -615,7 +619,9 @@ internal fun driveChanges(local: Backup, remote: Backup, settings: SyncSettings)
             (settings.categories && saved.categories.mapNotNull { here[it] }.toSet() != row.categories.mapNotNull { there[it] }.toSet()) ||
             (settings.tracking && !tracksApplied(saved, row)) ||
             (settings.history && saved.history != row.history) ||
-            (settings.chapters && driveChaptersChanged(saved.chapters, row.chapters))
+            (settings.chapters && driveChaptersChanged(saved.chapters, row.chapters)) ||
+            (settings.chapters && row.savesChapterMarks && saved.hiddenChapters.toSet() != row.hiddenChapters.toSet()) ||
+            (settings.chapters && row.savesChapterMarks && saved.bookmarkedPages.toSet() != row.bookmarkedPages.toSet())
         ) {
             updates.add(row)
         }
@@ -636,8 +642,8 @@ private fun driveChaptersChanged(saved: List<BackupChapter>, incoming: List<Back
 internal fun sameDriveState(actual: Backup, expected: Backup, settings: SyncSettings): Boolean {
     val rows = actual.backupManga.associateBy { it.source to it.url }
     if (rows.size != expected.backupManga.size) return false
-    val here = actual.backupCategories.associate { it.order to it.name }
-    val there = expected.backupCategories.associate { it.order to it.name }
+    val here = actual.backupCategories.associate { it.order to it.key }
+    val there = expected.backupCategories.associate { it.order to it.key }
     for (row in expected.backupManga) {
         val saved = rows[row.source to row.url] ?: return false
         if (saved.favorite != row.favorite) return false

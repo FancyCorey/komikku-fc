@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.IntPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.matchBackupCategories
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
 
@@ -17,9 +18,9 @@ internal object DrivePreferences {
         from: List<BackupCategory>,
         to: List<BackupCategory>,
     ): List<BackupPreference> {
-        val names = from.groupBy { it.id }.mapValues { it.value.singleOrNull()?.name }
-        val ids = to.associate { it.name to it.id }
-        fun target(id: Long) = names[id]?.let { ids[it] }
+        val categories = from.groupBy { it.id }.mapValues { it.value.singleOrNull() }
+        val matches = matchBackupCategories(from, to)
+        fun target(id: Long) = categories[id]?.let { matches[it]?.id }
         return rows.mapNotNull { row ->
             if (row.key !in keys) return@mapNotNull row
             when (val value = row.value) {

@@ -713,4 +713,16 @@
         <item quantity="one">%1$d saved source isn’t installed</item>
         <item quantity="other">%1$d saved sources aren’t installed</item>
     </plurals>
+    <plurals name="category_status_will_add">
+        <item quantity="one">%d manga in your library will be added now.</item>
+        <item quantity="other">%d manga in your library will be added now.</item>
+    </plurals>
+    <plurals name="category_status_added">
+        <item quantity="one">Added %d manga</item>
+        <item quantity="other">Added %d manga</item>
+    </plurals>
+    <plurals name="chapters_hidden">
+        <item quantity="one">%1$d chapter hidden</item>
+        <item quantity="other">%1$d chapters hidden</item>
+    </plurals>
 </resources>

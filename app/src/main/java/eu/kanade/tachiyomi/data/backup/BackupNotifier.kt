@@ -8,12 +8,14 @@ import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
+import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
+import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.displayablePath
@@ -60,6 +62,7 @@ class BackupNotifier(private val context: Context) {
     fun showBackupProgress(): NotificationCompat.Builder {
         val builder = with(progressNotificationBuilder) {
             setContentTitle(context.stringResource(MR.strings.creating_backup))
+            setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.OPEN_BACKUP_SETTINGS))
 
             setProgress(0, 0, true)
         }
@@ -79,6 +82,8 @@ class BackupNotifier(private val context: Context) {
         with(completeNotificationBuilder) {
             setContentTitle(context.stringResource(MR.strings.creating_backup_error))
             setContentText(error)
+            setAutoCancel(true)
+            setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.OPEN_BACKUP_SETTINGS))
 
             show(Notifications.ID_BACKUP_COMPLETE)
         }
@@ -90,6 +95,8 @@ class BackupNotifier(private val context: Context) {
         with(completeNotificationBuilder) {
             setContentTitle(context.stringResource(MR.strings.backup_created))
             setContentText(file.displayablePath)
+            setAutoCancel(true)
+            setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.OPEN_BACKUP_SETTINGS))
 
             clearActions()
             addAction(
@@ -115,6 +122,8 @@ class BackupNotifier(private val context: Context) {
                 context.stringResource(MR.strings.restoring_backup)
             }
             setContentTitle(contentTitle)
+            val page = if (sync) Constants.OPEN_SYNC_SETTINGS else Constants.OPEN_BACKUP_SETTINGS
+            setContentIntent(NotificationHandler.openPagePendingActivity(context, page))
 
             if (!preferences.hideNotificationContent.get()) {
                 setContentText(content)
@@ -149,6 +158,8 @@ class BackupNotifier(private val context: Context) {
         with(completeNotificationBuilder) {
             setContentTitle(context.stringResource(MR.strings.restoring_backup_error))
             setContentText(error)
+            setAutoCancel(true)
+            setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.OPEN_BACKUP_SETTINGS))
 
             show(Notifications.ID_RESTORE_COMPLETE)
         }
@@ -192,12 +203,16 @@ class BackupNotifier(private val context: Context) {
             )
 
             clearActions()
+            setAutoCancel(true)
+            setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.SHORTCUT_LIBRARY))
             if (errorCount > 0 && !path.isNullOrEmpty() && !file.isNullOrEmpty()) {
                 val destFile = File(path, file)
                 val uri = destFile.getUriCompat(context)
 
                 val errorLogIntent = NotificationReceiver.openErrorLogPendingActivity(context, uri)
                 setContentIntent(errorLogIntent)
+                // Keep it, so the errors can be opened again.
+                setAutoCancel(false)
                 addAction(
                     R.drawable.ic_folder_24dp,
                     context.stringResource(MR.strings.action_show_errors),

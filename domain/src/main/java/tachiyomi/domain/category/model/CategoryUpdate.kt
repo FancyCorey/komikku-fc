@@ -7,5 +7,7 @@ data class CategoryUpdate(
     val flags: Long? = null,
     // KMK -->
     val hidden: Boolean? = null,
+    /** [Category.NO_PARENT] makes it a main category; null leaves it where it is. */
+    val parentId: Long? = null,
     // KMK <--
 )

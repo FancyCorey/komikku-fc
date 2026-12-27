@@ -96,6 +96,7 @@ import tachiyomi.domain.storage.service.StorageManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektScope
 import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.api.get
 import uy.kohesive.injekt.registry.default.DefaultRegistrar
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -323,6 +324,34 @@ class SharedSourceDownloadTest {
         fixture.registerFolders(listOf(alpha))
         runCurrent()
         assertEquals(2, root.scans)
+    }
+
+    @Test
+    fun `a missing index is built once even when it is only renewed by hand`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        Injekt.get<DownloadPreferences>().downloadCacheRenewInterval.set(-1)
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        writeCbz(downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle), chapter(manga, 1), "page", null, null)
+        val root = fixture.countedRoot(downloads)
+        runCurrent()
+        assertEquals(0, root.scans)
+
+        fixture.registerFolders(listOf(alpha))
+        runCurrent()
+        assertEquals(1, fixture.cache.getDownloadCount(manga))
+        fixture.cache.awaitListed()
+        runCurrent()
+        assertEquals(1, root.scans)
+    }
+
+    @Test
+    fun `waiting for the list only returns once the downloads were looked at`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        writeCbz(downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle), chapter(manga, 1), "page", null, null)
+        fixture.registerFolders(listOf(alpha))
+        fixture.cache.awaitListed()
+        assertEquals(1, fixture.cache.getDownloadCount(manga))
     }
 
     @Test

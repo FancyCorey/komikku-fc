@@ -19,6 +19,10 @@ class GetHistory(
         unfinishedManga: Boolean?,
         unfinishedChapter: Boolean?,
         nonLibraryEntries: Boolean?,
+        /** Only library manga in one of these categories, or everything when empty. */
+        includedCategories: Set<Long> = emptySet(),
+        /** Never library manga in one of these categories. */
+        excludedCategories: Set<Long> = emptySet(),
         // KMK <--
     ): Flow<List<HistoryWithRelations>> {
         return repository.getHistory(
@@ -27,6 +31,8 @@ class GetHistory(
             unfinishedManga,
             unfinishedChapter,
             nonLibraryEntries,
+            includedCategories,
+            excludedCategories,
             // KMK <--
         )
     }

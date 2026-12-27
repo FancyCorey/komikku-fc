@@ -47,7 +47,10 @@ LEFT JOIN(
     LEFT JOIN excluded_scanlators
     ON chapters.manga_id = excluded_scanlators.manga_id
     AND coalesce(chapters.scanlator, '') = excluded_scanlators.scanlator
+    LEFT JOIN hidden_chapters
+    ON hidden_chapters.chapter_id = chapters._id
     WHERE ex_scanlator IS NULL
+    AND hidden_chapters.chapter_id IS NULL
     GROUP BY chapters.manga_id
 ) AS C
 ON mangas._id = C.manga_id;
@@ -90,6 +93,31 @@ AND (
 )
 AND (:unfinishedChapter IS NULL OR read != :unfinishedChapter)
 AND (:nonLibraryEntries IS NULL OR favorite != :nonLibraryEntries)
+-- What is read in a merged manga is saved under the manga it was merged from, so that one counts as in the category too.
+AND (:anyCategory = 1 OR mangaId IN (
+    SELECT MC.manga_id
+    FROM mangas_categories MC
+    JOIN mangas M ON M._id = MC.manga_id
+    WHERE M.favorite = 1 AND MC.category_id IN :includedCategories
+    UNION
+    SELECT merged.manga_id
+    FROM merged
+    JOIN mangas_categories MC ON MC.manga_id = merged.merge_id
+    JOIN mangas M ON M._id = MC.manga_id
+    WHERE M.favorite = 1 AND merged.manga_id IS NOT NULL AND MC.category_id IN :includedCategories
+))
+AND mangaId NOT IN (
+    SELECT MC.manga_id
+    FROM mangas_categories MC
+    JOIN mangas M ON M._id = MC.manga_id
+    WHERE M.favorite = 1 AND MC.category_id IN :excludedCategories
+    UNION
+    SELECT merged.manga_id
+    FROM merged
+    JOIN mangas_categories MC ON MC.manga_id = merged.merge_id
+    JOIN mangas M ON M._id = MC.manga_id
+    WHERE M.favorite = 1 AND merged.manga_id IS NOT NULL AND MC.category_id IN :excludedCategories
+)
 -- KMK <--
 AND maxReadAtChapterId = historyView.chapterId
 AND lower(historyView.title) LIKE ('%' || :query || '%')

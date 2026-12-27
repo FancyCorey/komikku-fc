@@ -773,6 +773,11 @@ open class ReaderActivity : BaseActivity() {
                 }
 
                 is ReaderViewModel.Dialog.PageActions -> {
+                    // KMK -->
+                    val actions = state.dialog as? ReaderViewModel.Dialog.PageActions
+                    val bookmarkedPages by remember(actions) { viewModel.bookmarkedPages(actions?.page) }
+                        .collectAsState(emptySet())
+                    // KMK <--
                     ReaderPageActionsDialog(
                         onDismissRequest = onDismissRequest,
                         onSetAsCover = viewModel::setAsCover,
@@ -798,6 +803,16 @@ open class ReaderActivity : BaseActivity() {
                             }
                         },
                         hasExtraPage = (state.dialog as? ReaderViewModel.Dialog.PageActions)?.extraPage != null,
+                        // KMK -->
+                        pageBookmarked = actions?.page?.index in bookmarkedPages,
+                        extraPageBookmarked = actions?.extraPage?.index in bookmarkedPages,
+                        onBookmark = { extra, bookmarked ->
+                            (if (extra) actions?.extraPage else actions?.page)?.let { page ->
+                                viewModel.bookmarkPage(page, bookmarked)
+                                toast(if (bookmarked) KMR.strings.page_bookmark_added else KMR.strings.page_bookmark_removed)
+                            }
+                        },
+                        // KMK <--
                     )
                 }
 
@@ -1680,6 +1695,7 @@ open class ReaderActivity : BaseActivity() {
             manga.mangaType(sourceName = sourceManager.get(manga.source)?.name),
         )
         if (
+            viewModel.state.value.categoryReadingMode == null && // KMK
             readerPreferences.useAutoWebtoon.get() &&
             (manga?.readingMode?.toInt() ?: ReadingMode.DEFAULT.flagValue) == ReadingMode.DEFAULT.flagValue &&
             defaultReaderType != null &&

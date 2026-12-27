@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.model.CategoryChoices
 import tachiyomi.domain.history.interactor.GetTotalReadDuration
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -39,6 +41,9 @@ class StatsScreenModel(
     // SY -->
     private val getReadMangaNotInLibraryView: GetReadMangaNotInLibraryView = Injekt.get(),
     // SY <--
+    // KMK -->
+    private val getCategories: GetCategories = Injekt.get(),
+    // KMK <--
 ) : StateScreenModel<StatsScreenState>(StatsScreenState.Loading) {
 
     private val loggedInTrackers by lazy { trackerManager.loggedInTrackers() }
@@ -105,15 +110,16 @@ class StatsScreenModel(
         // SY <--
     }
 
-    private fun getGlobalUpdateItemCount(libraryManga: List<LibraryManga>): Int {
+    private suspend fun getGlobalUpdateItemCount(libraryManga: List<LibraryManga>): Int {
         val includedCategories = preferences.updateCategories.get().map { it.toLong() }.toSet()
         val excludedCategories = preferences.updateCategoriesExclude.get().map { it.toLong() }.toSet()
+        // KMK -->
+        val choices = CategoryChoices(getCategories.await(), includedCategories, excludedCategories)
+        // KMK <--
         val updateRestrictions = preferences.autoUpdateMangaRestrictions.get()
 
         return libraryManga.filter {
-            val included = includedCategories.isEmpty() || it.categories.intersect(includedCategories).isNotEmpty()
-            val excluded = it.categories.intersect(excludedCategories).isNotEmpty()
-            included && !excluded
+            /* KMK --> */ choices.allows(it.categories) /* KMK <-- */
         }
             .fastCountNot {
                 (MANGA_NON_COMPLETED in updateRestrictions && it.manga.status.toInt() == SManga.COMPLETED) ||

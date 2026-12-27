@@ -4,6 +4,8 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.inTreeOrder
+import tachiyomi.domain.category.model.orderUpdates
 import tachiyomi.domain.category.repository.CategoryRepository
 import tachiyomi.domain.library.service.LibraryPreferences
 
@@ -18,7 +20,7 @@ class CreateCategoryWithName(
             return sort.type.flag or sort.direction.flag
         }
 
-    suspend fun await(name: String): Result = withNonCancellableContext {
+    suspend fun await(name: String, /* KMK --> */ parentId: Long? = null /* KMK <-- */): Result = withNonCancellableContext {
         val categories = categoryRepository.getAll()
         val nextOrder = categories.maxOfOrNull { it.order }?.plus(1) ?: 0
         val newCategory = Category(
@@ -28,11 +30,17 @@ class CreateCategoryWithName(
             flags = initialFlags,
             // KMK -->
             hidden = false,
+            parentId = parentId,
             // KMK <--
         )
 
         try {
             categoryRepository.insert(newCategory)
+            // KMK -->
+            if (parentId != null) {
+                categoryRepository.updatePartial(categoryRepository.getAll().inTreeOrder().orderUpdates())
+            }
+            // KMK <--
             Result.Success(/* SY --> */newCategory/* SY <-- */)
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)

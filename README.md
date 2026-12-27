@@ -110,7 +110,8 @@ When reporting a bug, include:
 - what you expected and what happened instead; and
 - a screenshot or crash log when it helps explain the issue.
 
-GitHub Issues is currently disabled for this fork.
+Open a [GitHub issue](https://github.com/FancyCorey/komikku-fc/issues/new/choose) or ask in the
+[Komikku FC Discord](https://discord.gg/TCPj3wSswr).
 
 <p align="center"><img src="docs/kmk/visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Help and Bug Reports — Locate diagnostics when a source fails"></p>
 <p align="center"><em>v0.8.25 development build · Locate diagnostics when a source fails.</em></p>
@@ -126,7 +127,8 @@ draft pull request. Participation is governed by the
 
 Komikku FC is built from the work of contributors to
 [Komikku](https://github.com/komikku-app/komikku),
-[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY), and
+[TachiyomiSY](https://github.com/jobobby04/TachiyomiSY),
+[TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K), and
 [Mihon](https://github.com/mihonapp/mihon).
 
 The application does not host or provide manga, and its developers are not

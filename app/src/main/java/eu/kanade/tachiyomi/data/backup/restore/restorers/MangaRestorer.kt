@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.data.backup.restore.restorers
 
+import eu.kanade.domain.chapter.interactor.HiddenChapters
+import eu.kanade.domain.chapter.interactor.PageBookmarks
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
@@ -7,7 +9,9 @@ import eu.kanade.tachiyomi.data.backup.models.BackupFlatMetadata
 import eu.kanade.tachiyomi.data.backup.models.BackupHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupMergedMangaReference
+import eu.kanade.tachiyomi.data.backup.models.BackupPageBookmark
 import eu.kanade.tachiyomi.data.backup.models.BackupTracking
+import eu.kanade.tachiyomi.data.backup.models.matchCategories
 import exh.EXHMigrations
 import exh.source.MERGED_SOURCE_ID
 import tachiyomi.data.DatabaseHandler
@@ -136,6 +140,11 @@ class MangaRestorer(
                 history = backupManga.history,
                 tracks = backupManga.tracking,
                 excludedScanlators = backupManga.excludedScanlators,
+                // KMK -->
+                hiddenChapters = backupManga.hiddenChapters,
+                bookmarkedPages = backupManga.bookmarkedPages,
+                savesChapterMarks = backupManga.savesChapterMarks,
+                // KMK <--
                 // SY -->
                 mergedMangaReferences = backupManga.mergedMangaReferences,
                 flatMetadata = backupManga.flatMetadata,
@@ -156,7 +165,18 @@ class MangaRestorer(
 
     private suspend fun restoreExistingManga(manga: Manga, dbManga: Manga): Manga {
         // KMK: sync already chose the library event independently of the metadata version.
-        val merged = if (manga.version > dbManga.version) dbManga.copyFrom(manga) else manga.copyFrom(dbManga)
+        val newer = if (manga.version > dbManga.version) dbManga.copyFrom(manga) else manga.copyFrom(dbManga)
+        // The Drive merge already decided these, and can do so without raising the version.
+        val merged = if (resolvedDriveState) {
+            newer.copy(
+                notes = manga.notes,
+                memo = manga.memo,
+                chapterFlags = manga.chapterFlags,
+                viewerFlags = manga.viewerFlags,
+            )
+        } else {
+            newer
+        }
         val date = if (isSync && manga.favorite && manga.dateAdded > 0) manga.dateAdded else merged.dateAdded
         return updateManga(merged.copy(id = dbManga.id, dateAdded = date))
     }
@@ -397,6 +417,11 @@ class MangaRestorer(
         history: List<BackupHistory>,
         tracks: List<BackupTracking>,
         excludedScanlators: List<String>,
+        // KMK -->
+        hiddenChapters: List<String>,
+        bookmarkedPages: List<BackupPageBookmark>,
+        savesChapterMarks: Boolean,
+        // KMK <--
         // SY -->
         mergedMangaReferences: List<BackupMergedMangaReference>,
         flatMetadata: BackupFlatMetadata?,
@@ -408,6 +433,10 @@ class MangaRestorer(
         restoreTracking(manga, tracks)
         restoreHistory(manga, history)
         restoreExcludedScanlators(manga, excludedScanlators)
+        // KMK -->
+        HiddenChapters(handler).restore(manga.id, hiddenChapters, exact = resolvedDriveState && savesChapterMarks)
+        PageBookmarks(handler).restore(manga.id, bookmarkedPages, exact = resolvedDriveState && savesChapterMarks)
+        // KMK <--
         updateManga.awaitUpdateFetchInterval(manga, now, currentFetchWindow)
         // SY -->
         restoreMergedMangaReferencesForManga(manga.id, mergedMangaReferences)
@@ -431,15 +460,21 @@ class MangaRestorer(
         backupCategories: List<BackupCategory>,
     ) {
         val dbCategories = getCategories.await()
-        val dbCategoriesByName = dbCategories.associateBy { it.name }
+        // KMK -->
+        val matches = matchCategories(backupCategories, dbCategories)
+        // KMK <--
 
         val backupCategoriesByOrder = backupCategories.associateBy { it.order }
 
         val mangaCategoriesToUpdate = categories.mapNotNull { backupCategoryOrder ->
             backupCategoriesByOrder[backupCategoryOrder]?.let { backupCategory ->
-                dbCategoriesByName[backupCategory.name]?.let { dbCategory ->
-                    Pair(manga.id, dbCategory.id)
-                }
+                // KMK -->
+                val match = matches[backupCategory] ?: return@mapNotNull null
+                // An older backup can't tell two sub-categories with the same name apart. Leave the manga where it is.
+                val sameName = if (backupCategory.parent == null) dbCategories.filter { it.name == match.name } else emptyList()
+                val current = if (sameName.size > 1) getCategories.await(manga.id).mapTo(hashSetOf()) { it.id } else emptySet()
+                Pair(manga.id, (sameName.find { it.id in current } ?: match).id)
+                // KMK <--
             }
         }
 
@@ -449,7 +484,7 @@ class MangaRestorer(
         if (mangaCategoriesToUpdate.isNotEmpty() || (resolvedDriveState && backupCategories.isNotEmpty())) {
             handler.await(true) {
                 mangas_categoriesQueries.deleteMangaCategoryByMangaId(manga.id)
-                mangaCategoriesToUpdate.forEach { (mangaId, categoryId) ->
+                mangaCategoriesToUpdate/* KMK --> */.distinct()/* KMK <-- */.forEach { (mangaId, categoryId) ->
                     mangas_categoriesQueries.insert(mangaId, categoryId)
                 }
             }

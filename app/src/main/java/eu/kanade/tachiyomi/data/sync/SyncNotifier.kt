@@ -7,11 +7,13 @@ import androidx.core.content.ContextCompat
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.SyncStatus
+import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
+import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.sy.SYMR
@@ -36,6 +38,7 @@ class SyncNotifier(private val context: Context) {
         setAutoCancel(false)
         setOngoing(true)
         setOnlyAlertOnce(true)
+        setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.OPEN_SYNC_SETTINGS))
     }
 
     private val completeNotificationBuilder = context.notificationBuilder(
@@ -44,7 +47,8 @@ class SyncNotifier(private val context: Context) {
         setSmallIcon(R.drawable.ic_launcher_fc_monochrome)
         setColor(ContextCompat.getColor(context, R.color.ic_launcher))
         setLargeIcon(BitmapFactory.decodeResource(context.resources, R.drawable.ic_launcher_fc_full))
-        setAutoCancel(false)
+        setAutoCancel(true)
+        setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.OPEN_SYNC_SETTINGS))
     }
 
     private fun NotificationCompat.Builder.show(id: Int) {

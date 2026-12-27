@@ -343,6 +343,7 @@ class MigrateMangaFinalUpdateTest {
         getHistory = mockk { coEvery { await(any()) } returns emptyList() },
         upsertHistory = history,
         localTrackerRepository = localTracker,
+        pageBookmarks = mockk(relaxed = true),
     )
 
     private suspend fun withManga(

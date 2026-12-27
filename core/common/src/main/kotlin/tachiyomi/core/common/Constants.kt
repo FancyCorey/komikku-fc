@@ -28,6 +28,13 @@ object Constants {
 
     // KMK v0.9.0: opens Data and storage with Storage location highlighted
     const val OPEN_STORAGE_LOCATION_SETTINGS = "eu.kanade.tachiyomi.OPEN_STORAGE_LOCATION_SETTINGS"
+
+    // Pages that notifications open. Each one opens on the setting the notification is about.
+    const val OPEN_SYNC_SETTINGS = "eu.kanade.tachiyomi.OPEN_SYNC_SETTINGS"
+    const val OPEN_BACKUP_SETTINGS = "eu.kanade.tachiyomi.OPEN_BACKUP_SETTINGS"
+    const val OPEN_DISCORD_SETTINGS = "eu.kanade.tachiyomi.OPEN_DISCORD_SETTINGS"
+    const val OPEN_ABOUT = "eu.kanade.tachiyomi.OPEN_ABOUT"
+
     // KMK v0.8.8: chapter-completion rating prompt's "rate other versions" step. Extras carry only
     // primitives (manga id + rating int) — never a screen or match-mode object — through the Intent.
     const val OPEN_CROSS_EXTENSION_MATCH_FOR_RATING = "eu.kanade.tachiyomi.OPEN_CROSS_EXTENSION_MATCH_FOR_RATING"

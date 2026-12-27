@@ -1,10 +1,12 @@
 package tachiyomi.presentation.core.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -28,6 +30,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -97,6 +100,8 @@ fun LazyInfoScreen(
     canAccept: Boolean = true,
     rejectText: String? = null,
     onRejectClick: (() -> Unit)? = null,
+    skipText: String? = null,
+    onSkipClick: (() -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
     acceptButtonTestTag: String? = null,
     content: LazyListScope.() -> Unit,
@@ -133,11 +138,23 @@ fun LazyInfoScreen(
                     Text(text = acceptText)
                 }
                 if (rejectText != null && onRejectClick != null) {
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = onRejectClick,
-                    ) {
-                        Text(text = rejectText)
+                    // KMK -->
+                    Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
+                        if (skipText != null && onSkipClick != null) {
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = onSkipClick,
+                            ) {
+                                Text(text = skipText, textAlign = TextAlign.Center)
+                            }
+                        }
+                        // KMK <--
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = onRejectClick,
+                        ) {
+                            Text(text = rejectText)
+                        }
                     }
                 }
             }

@@ -1,7 +1,13 @@
 package eu.kanade.domain
 
 import eu.kanade.domain.extension.interactor.RefreshExtensionStores
+import eu.kanade.domain.track.interactor.FillCategoriesByStatus
+import eu.kanade.domain.track.interactor.GetSequelsAndPrequels
+import eu.kanade.domain.track.interactor.ReadAgain
+import eu.kanade.tachiyomi.data.track.TrackStatus
+import eu.kanade.tachiyomi.data.track.TrackerManager
 import exh.ocr.OcrIndexRepository
+import exh.recs.anilist.GetAniListChart
 import exh.recs.discovery.GetNonInstalledSourceSuggestions
 import exh.recs.evaluation.GetSourceEvaluationCandidates
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
@@ -117,6 +123,22 @@ import uy.kohesive.injekt.api.get
 class KMKDomainModule : InjektModule {
 
     override fun InjektRegistrar.registerInjectables() {
+        addFactory {
+            val trackerManager = get<TrackerManager>()
+            FillCategoriesByStatus(get(), get(), get(), get(), get()) { trackerId, status ->
+                TrackStatus.parseTrackerStatus(trackerManager, trackerId, status)
+            }
+        }
+        addFactory {
+            val trackerManager = get<TrackerManager>()
+            ReadAgain(get(), trackerManager::get, get(), get(), get(), get(), get())
+        }
+        // A singleton, so what AniList answered is kept between manga pages
+        addSingletonFactory {
+            val aniList = get<TrackerManager>().aniList
+            GetSequelsAndPrequels(get(), get(), aniList.id, { aniList.isLoggedIn }, load = aniList::getStoryRelations)
+        }
+        addSingletonFactory { GetAniListChart(get(), get(), get(), load = get<TrackerManager>().aniList::getChart) }
         addSingletonFactory<LibraryUpdateErrorWithRelationsRepository> {
             LibraryUpdateErrorWithRelationsRepositoryImpl(get())
         }

@@ -14,6 +14,7 @@ import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.model.ExtensionNotLoaded
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.extension.util.ExtensionApkExporter
 import eu.kanade.tachiyomi.source.getHomeUrlOrNull
@@ -286,6 +287,12 @@ class ExtensionsScreenModel(
         findAvailableExtensions()
 
         // KMK -->
+        extensionManager.notLoadedExtensionsFlow
+            .onEach { found ->
+                val sorted = found.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.extension.name })
+                mutableState.update { it.copy(notLoaded = sorted) }
+            }
+            .launchIn(screenModelScope)
         combine(
             preferences.lovedRecommendationSourceKeys().changes(),
             preferences.likedRecommendationSourceKeys().changes(),
@@ -603,9 +610,10 @@ class ExtensionsScreenModel(
         val dismissedSuggestions: Set<String> = emptySet(),
         val suggestionFreshness: SuggestionFreshness? = null,
         val hasSuggestions: Boolean = false,
+        val notLoaded: List<ExtensionNotLoaded> = emptyList(),
         // KMK <--
     ) {
-        val isEmpty = items.isEmpty()
+        val isEmpty = items.isEmpty() && /* KMK --> */ notLoaded.isEmpty() /* KMK <-- */
 
         internal val selectedUninstallTargets: List<Extension>
             get() = items.values.asSequence().flatten()

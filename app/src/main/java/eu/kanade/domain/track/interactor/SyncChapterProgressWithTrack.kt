@@ -13,6 +13,7 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
+import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.toChapterUpdate
 import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.domain.track.model.Track
@@ -21,6 +22,22 @@ import tachiyomi.domain.tracker.model.TrackerChapterProgressMappingPolicy
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import kotlin.math.max
+
+/**
+ * Chapters to update to follow tracker: only continuous incremental chapters
+ * any abnormal chapter number will stop it from updating read status further.
+ * Some mangas has name such as Volume 2 Chapter 1 which will corrupt the order
+ * if we sort by chapterNumber.
+ *
+ * Expects the chapters in reading order.
+ */
+internal fun List<Chapter>.unreadUpTo(target: Chapter): List<Chapter> {
+    var previous = 0.0
+    return takeWhile { chapter ->
+        (chapter.chapterNumber >= previous && chapter.chapterNumber <= target.chapterNumber)
+            .also { previous = chapter.chapterNumber }
+    }.filterNot { it.read }
+}
 
 class SyncChapterProgressWithTrack(
     private val updateChapter: UpdateChapter,
@@ -77,15 +94,6 @@ class SyncChapterProgressWithTrack(
             .sortedBy { it.chapterNumber }
 
         // KMK -->
-        var lastCheckChapter: Double
-        var checkingChapter = 0.0
-
-        /**
-         * Chapters to update to follow tracker: only continuous incremental chapters
-         * any abnormal chapter number will stop it from updating read status further.
-         * Some mangas has name such as Volume 2 Chapter 1 which will corrupt the order
-         * if we sort by chapterNumber.
-         */
         val sourceTarget = if (applyRemoteToLocal) {
             TrackerChapterProgressMappingPolicy.resolve(
                 chapters = dbChapters,
@@ -96,13 +104,7 @@ class SyncChapterProgressWithTrack(
             null
         }
         val chapterUpdates = sourceTarget?.let { target ->
-            dbChapters
-                .takeWhile { chapter ->
-                    lastCheckChapter = checkingChapter
-                    checkingChapter = chapter.chapterNumber
-                    chapter.chapterNumber >= lastCheckChapter && chapter.chapterNumber <= target.chapterNumber
-                }
-                .filter { chapter -> !chapter.read }
+            dbChapters.unreadUpTo(target)
                 .map { it.copy(read = true).toChapterUpdate() }
         }.orEmpty()
         // KMK <--

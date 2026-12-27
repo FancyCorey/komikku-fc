@@ -1,11 +1,14 @@
 package eu.kanade.tachiyomi.data.sync.service
 
 import eu.kanade.domain.sync.models.SyncSettings
+import eu.kanade.tachiyomi.data.backup.models.AlignedCategories
 import eu.kanade.tachiyomi.data.backup.models.Backup
-import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
+import eu.kanade.tachiyomi.data.backup.models.alignCategories
+import eu.kanade.tachiyomi.data.backup.models.copy
+import eu.kanade.tachiyomi.data.backup.models.key
 import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
 import tachiyomi.domain.track.model.hasSameRemoteEntry
 
@@ -46,12 +49,15 @@ internal fun BackupManga.snapshotRow() = BackupManga(
     customAuthor = customAuthor,
     customDescription = customDescription,
     customGenre = customGenre,
+    hiddenChapters = hiddenChapters,
+    savesChapterMarks = savesChapterMarks,
+    bookmarkedPages = bookmarkedPages,
 )
 
 private class Library(snapshot: Backup?) {
     val rows = snapshot?.backupManga.orEmpty().associateBy { it.source to it.url }
     val categories = snapshot?.backupCategories.orEmpty().associateBy { it.order }
-    fun memberships(row: BackupManga?) = row?.categories.orEmpty().mapNotNull { categories[it]?.name }.toSet()
+    fun memberships(row: BackupManga?) = row?.categories.orEmpty().mapNotNull { categories[it]?.key }.toSet()
 }
 
 internal object DriveMerge {
@@ -102,6 +108,11 @@ internal object DriveMerge {
         sections: Backup,
         options: SyncSettings,
     ): Backup {
+        // KMK: agree on where each category belongs, then match them by main category and name
+        val aligned = if (options.categories) alignCategories(base, local, remote) else AlignedCategories(base, local, remote)
+        val base = aligned.base
+        val local = aligned.local
+        val remote = aligned.remote
         val old = Library(base)
         val a = Library(local)
         val b = Library(remote)
@@ -112,7 +123,7 @@ internal object DriveMerge {
             var nextId = 1L
             val used = mutableSetOf<Long>()
             var next = 0L
-            (remote.backupCategories + local.backupCategories).distinctBy { it.name }.map { category ->
+            (remote.backupCategories + local.backupCategories).distinctBy { it.key }.map { category ->
                 val order = if (used.add(category.order)) {
                     category.order
                 } else {
@@ -125,13 +136,13 @@ internal object DriveMerge {
                     while (!ids.add(nextId)) nextId++
                     nextId
                 }
-                BackupCategory(category.name, order, id, category.flags, category.hidden)
+                category.copy(order = order, id = id)
             }
         }
         // A missing category can be a local deletion or rename. Never recreate it locally or
         // use its absence to erase the other device's memberships.
-        val absent = base?.backupCategories.orEmpty().map { it.name }.toSet() - local.backupCategories.map { it.name }.toSet()
-        val orders = categories.associate { it.name to it.order }
+        val absent = base?.backupCategories.orEmpty().map { it.key }.toSet() - local.backupCategories.map { it.key }.toSet()
+        val orders = categories.associate { it.key to it.order }
         val rows = if (!options.libraryEntries) {
             remote.backupManga
         } else {
@@ -163,7 +174,8 @@ internal object DriveMerge {
                         row.memo = when {
                             left.memo.contentEquals(right.memo) || right.memo.contentEquals(prior.memo) -> left.memo
                             left.memo.contentEquals(prior.memo) -> right.memo
-                            else -> throw DriveFailure(DriveIssue.CONFLICT)
+                            // The extension owns this data and can fetch it again.
+                            else -> row.memo
                         }
                         if (listOf(left, right).any {
                                 it.version >= row.version && (
@@ -198,6 +210,27 @@ internal object DriveMerge {
                     !options.chapters -> right?.chapters.orEmpty()
                     right == null -> left.chapters
                     else -> DriveChapterMerge.merge(prior?.chapters.orEmpty(), left.chapters, right.chapters)
+                }
+                if (right != null) {
+                    if (options.chapters) {
+                        // Hiding a chapter, bookmarking a page or undoing that on one device counts for both. An older version says nothing.
+                        fun <T> merged(marks: (BackupManga) -> List<T>): Set<T> {
+                            val before = prior?.let(marks).orEmpty().toSet()
+                            val here = if (left.savesChapterMarks) marks(left).toSet() else before
+                            val there = if (right.savesChapterMarks) marks(right).toSet() else before
+                            return (here + there).filterTo(linkedSetOf()) { it !in before || (it in here && it in there) }
+                        }
+                        val urls = row.chapters.map { it.url }
+                        val hidden = merged { it.hiddenChapters }
+                        row.hiddenChapters = urls.filter { it in hidden }
+                        val known = urls.toSet()
+                        row.bookmarkedPages = merged { it.bookmarkedPages }.filter { it.url in known }
+                        row.savesChapterMarks = left.savesChapterMarks || right.savesChapterMarks
+                    } else {
+                        row.hiddenChapters = right.hiddenChapters
+                        row.bookmarkedPages = right.bookmarkedPages
+                        row.savesChapterMarks = right.savesChapterMarks
+                    }
                 }
                 row.history = if (!options.history) {
                     right?.history.orEmpty()
@@ -241,11 +274,13 @@ internal object DriveMerge {
 
     fun forDevice(snapshot: Backup, previous: Set<String>, local: Backup): Backup {
         if (previous.isEmpty()) return snapshot
-        val removed = previous - local.backupCategories.map { it.name }.toSet()
+        val deleted = previous - local.backupCategories.map { it.key }.toSet()
+        // A main category comes back if another device put something new in it
+        val removed = deleted - snapshot.backupCategories.filterNot { it.key in deleted }.mapNotNull { it.parent }.toSet()
         if (removed.isEmpty()) return snapshot
-        val hiddenOrders = snapshot.backupCategories.filter { it.name in removed }.mapTo(hashSetOf()) { it.order }
+        val hiddenOrders = snapshot.backupCategories.filter { it.key in removed }.mapTo(hashSetOf()) { it.order }
         return snapshot.copy(
-            backupCategories = snapshot.backupCategories.filterNot { it.name in removed },
+            backupCategories = snapshot.backupCategories.filterNot { it.key in removed },
             backupManga = snapshot.backupManga.map { row ->
                 if (row.categories.none { it in hiddenOrders }) {
                     row

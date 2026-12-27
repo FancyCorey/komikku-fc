@@ -1,6 +1,6 @@
 # Contributing to Komikku FC
 
-GitHub Issues is currently disabled for this fork. The [troubleshooting guide](docs/kmk/feature-guides/troubleshooting.md) covers common problems and what information to collect.
+Report bugs and suggest features through [GitHub Issues](https://github.com/FancyCorey/komikku-fc/issues/new/choose) or the [Komikku FC Discord](https://discord.gg/TCPj3wSswr). The [troubleshooting guide](docs/kmk/feature-guides/troubleshooting.md) covers common problems and what information to collect.
 
 ---
 

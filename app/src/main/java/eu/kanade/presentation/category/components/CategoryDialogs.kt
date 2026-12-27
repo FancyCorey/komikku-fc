@@ -1,7 +1,9 @@
 package eu.kanade.presentation.category.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,9 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.core.preference.asToggleableState
 import eu.kanade.presentation.category.visualName
+import eu.kanade.tachiyomi.R
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
@@ -37,6 +41,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Duration.Companion.seconds
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 @Composable
 fun CategoryCreateDialog(
@@ -299,7 +304,10 @@ fun ChangeCategoryDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onChange(checkbox) },
+                            .clickable { onChange(checkbox) }
+                            // KMK -->
+                            .padding(start = if (checkbox.value.parentId != null) 32.dp else 0.dp),
+                        // KMK <--
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         when (checkbox) {
@@ -317,13 +325,48 @@ fun ChangeCategoryDialog(
                             }
                         }
 
-                        Text(
-                            text = checkbox.value.visualName,
+                        // KMK -->
+                        val shownThrough = selection.filter {
+                            it.value.parentId == checkbox.value.id && it.isPicked
+                        }
+                        NameWithNote(
+                            name = checkbox.value.visualName,
+                            note = shownThrough.takeIf { it.isNotEmpty() && !checkbox.isPicked }?.let { subs ->
+                                androidStringResource(
+                                    R.string.sub_categories_shown_through,
+                                    subs.joinToString { it.value.name },
+                                )
+                            },
                             modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
                         )
+                        // KMK <--
                     }
                 }
             }
         },
     )
 }
+
+// KMK -->
+private val CheckboxState<Category>.isPicked
+    get() = this is CheckboxState.State.Checked || this is CheckboxState.TriState.Include
+
+/** The note goes at the end of the line, or under the name when there is no room beside it. */
+@Composable
+internal fun NameWithNote(name: String, note: String?, modifier: Modifier = Modifier) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = name)
+        if (note != null) {
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+// KMK <--

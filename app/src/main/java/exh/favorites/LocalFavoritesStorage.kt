@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.toList
 import mihon.domain.manga.model.toDomainManga
 import tachiyomi.domain.category.interactor.GetCategories
-import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.mainCategories
 import tachiyomi.domain.manga.interactor.DeleteFavoriteEntries
 import tachiyomi.domain.manga.interactor.GetFavoriteEntries
 import tachiyomi.domain.manga.interactor.GetFavorites
@@ -101,14 +101,17 @@ class LocalFavoritesStorage(
         list.find { it.urlEquals(entry) && it.category == entry.category }
 
     private suspend fun Flow<Manga>.loadDbCategories(): Flow<Pair<Int, Manga>> {
-        val dbCategories = getCategories.await()
-            .filterNot(Category::isSystemCategory)
+        // KMK: E-Hentai has a flat list, so a sub-category counts as its main category
+        val dbCategories = getCategories.await().mainCategories().map { it.id }
 
         return filter(::validateDbManga).mapNotNull {
             val category = getCategories.await(it.id)
 
             dbCategories.indexOf(
                 category.firstOrNull()
+                    // KMK -->
+                    ?.let { inCategory -> inCategory.parentId ?: inCategory.id }
+                    // KMK <--
                     ?: return@mapNotNull null,
             ) to it
         }

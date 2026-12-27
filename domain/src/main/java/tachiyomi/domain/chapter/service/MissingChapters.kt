@@ -37,6 +37,18 @@ fun List<Double>.missingChaptersCount(): Int {
     return missingChaptersCount
 }
 
+// KMK -->
+/** The missing chapters, without those the user hid. */
+fun List<Double>.missingChaptersCount(hiddenByUser: List<Double>): Int {
+    val last = maxOrNull() ?: return 0
+    return (this + hiddenByUser.filter { it <= last }).missingChaptersCount()
+}
+
+/** How many of the chapters between these two the user hid. */
+fun List<Double>.countBetween(lower: Double, higher: Double): Int =
+    map { floor(it) }.distinct().count { it > floor(lower) && it < floor(higher) }
+// KMK <--
+
 fun calculateChapterGap(higherChapter: Chapter?, lowerChapter: Chapter?): Int {
     if (higherChapter == null || lowerChapter == null) return 0
     if (!higherChapter.isRecognizedNumber || !lowerChapter.isRecognizedNumber) return 0

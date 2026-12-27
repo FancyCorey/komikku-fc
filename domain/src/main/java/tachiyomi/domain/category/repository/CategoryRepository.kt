@@ -26,5 +26,18 @@ interface CategoryRepository {
 
     suspend fun updateAllFlags(flags: Long?)
 
-    suspend fun delete(categoryId: Long)
+    suspend fun delete(
+        categoryId: Long,
+        // KMK -->
+        /** Put its manga in this category first. */
+        moveMangaTo: Long? = null,
+        /** Applied together with the deletion. */
+        updates: List<CategoryUpdate> = emptyList(),
+        // KMK <--
+    )
+
+    // KMK -->
+    /** Library manga in this category. [onlyThere] leaves out the ones that are also in another category. */
+    suspend fun countManga(categoryId: Long, onlyThere: Boolean): Int
+    // KMK <--
 }

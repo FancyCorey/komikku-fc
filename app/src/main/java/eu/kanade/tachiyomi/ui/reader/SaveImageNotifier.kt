@@ -78,6 +78,8 @@ class SaveImageNotifier(private val context: Context) {
             setContentTitle(context.stringResource(MR.strings.download_notifier_title_error))
             setContentText(error ?: context.stringResource(MR.strings.unknown_error))
             setSmallIcon(android.R.drawable.ic_menu_report_image)
+            setAutoCancel(true)
+            setContentIntent(NotificationHandler.returnToAppPendingActivity(context))
         }
         updateNotification()
     }

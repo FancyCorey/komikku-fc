@@ -90,6 +90,7 @@ abstract class SearchScreenModel(
 
     private var lastQuery: String? = null
     private var lastSourceFilter: SourceFilter? = null
+    private var lastSourceCategory: String? = null // KMK
 
     protected var extensionFilter: String? = null
 
@@ -150,7 +151,7 @@ abstract class SearchScreenModel(
     }
 
     // KMK -->
-    fun hasPinnedSources(): Boolean = getEnabledSources().any { it.isPinned }
+    open fun hasPinnedSources(): Boolean = getEnabledSources().any { it.isPinned }
 
     fun shouldPinnedSourcesHidden() {
         if (!hasPinnedSources()) {
@@ -184,10 +185,19 @@ abstract class SearchScreenModel(
         // Update the local state before searching. The preference flow is asynchronous, so
         // searching immediately after only writing the preference can otherwise reuse the old
         // filter and return without issuing the requested source search.
+        mutableState.update { it.copy(sourceCategory = null) } // KMK
         mutableState.update { it.copy(sourceFilter = if (forceAllSources) SourceFilter.All else filter) }
         preferences.globalSearchPinnedState.set(filter)
         search()
     }
+
+    // KMK -->
+    /** Searches only the sources in this source category. It isn't remembered: the next search starts as usual. */
+    fun setSourceCategory(category: String) {
+        mutableState.update { it.copy(sourceCategory = category) }
+        search()
+    }
+    // KMK <--
 
     fun toggleFilterResults() {
         preferences.globalSearchFilterState.toggle()
@@ -196,16 +206,18 @@ abstract class SearchScreenModel(
     fun search() {
         val query = state.value.searchQuery
         val sourceFilter = state.value.sourceFilter
+        val sourceCategory = state.value.sourceCategory // KMK
 
         if (query.isNullOrBlank()) return
 
         val sameQuery = this.lastQuery == query
-        if (sameQuery && this.lastSourceFilter == sourceFilter) return
+        if (sameQuery && this.lastSourceFilter == sourceFilter && lastSourceCategory == sourceCategory) return
         // KMK: a search the user runs gives sources that kept failing another chance
         eu.kanade.tachiyomi.source.SourceRuntimeFailureRegistry.releaseHeld()
 
         this.lastQuery = query
         this.lastSourceFilter = sourceFilter
+        lastSourceCategory = sourceCategory // KMK
 
         searchJob?.cancel()
         // KMK -->
@@ -377,6 +389,8 @@ abstract class SearchScreenModel(
         // KMK -->
         // The search the items belong to
         val searchId: Int = 0,
+        /** Set while only the sources of one source category are searched. */
+        val sourceCategory: String? = null,
         // KMK <--
     ) {
         val progress: Int = items.count { it.value !is SearchItemResult.Loading }

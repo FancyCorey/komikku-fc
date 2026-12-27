@@ -13,6 +13,11 @@ class BackupCategory(
     @ProtoNumber(100) var flags: Long = 0,
     // KMK -->
     @ProtoNumber(900) var hidden: Boolean = false,
+    /**
+     * The name of its main category, or empty for a main category. Null means the backup doesn't say, because it
+     * comes from an older version or another app.
+     */
+    @ProtoNumber(901) var parent: String? = null,
     // KMK <--
     // SY specific values
     /*@ProtoNumber(600) var mangaOrder: List<Long> = emptyList(),*/
@@ -29,7 +34,7 @@ class BackupCategory(
     )
 }
 
-val backupCategoryMapper = { category: Category ->
+fun backupCategoryMapper(category: Category, /* KMK --> */ parent: Category? /* KMK <-- */) =
     BackupCategory(
         id = category.id,
         name = category.name,
@@ -37,6 +42,6 @@ val backupCategoryMapper = { category: Category ->
         flags = category.flags,
         // KMK -->
         hidden = category.hidden,
+        parent = parent?.name.orEmpty(),
         // KMK <--
     )
-}

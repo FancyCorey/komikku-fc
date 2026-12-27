@@ -26,6 +26,7 @@ import tachiyomi.domain.history.interactor.RemoveHistory
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.domain.history.repository.HistoryRepository
 import tachiyomi.domain.history.service.HistoryPreferences
+import tachiyomi.domain.library.service.LibraryPreferences
 
 @OptIn(ExperimentalCoroutinesApi::class, InternalVoyagerApi::class)
 class HistoryCleanupScreenModelTest {
@@ -107,7 +108,7 @@ class HistoryCleanupScreenModelTest {
                     getChapter = mockk(),
                     getManga = mockk(),
                     getNextChapters = mockk(),
-                    libraryPreferences = mockk(),
+                    libraryPreferences = LibraryPreferences(FakePreferenceStore()),
                     removeHistory = RemoveHistory(repository),
                     setMangaCategories = mockk(),
                     updateManga = mockk(),

@@ -65,16 +65,7 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         return listOf(READING, COMPLETED, PAUSED, DROPPED, PLAN_TO_READ, REREADING, CONSIDERING)
     }
 
-    override fun getStatus(status: Long): StringResource? = when (status) {
-        CONSIDERING -> MR.strings.considering
-        COMPLETED -> MR.strings.completed
-        DROPPED -> MR.strings.dropped
-        PAUSED -> MR.strings.paused
-        PLAN_TO_READ -> MR.strings.plan_to_read
-        READING -> MR.strings.reading
-        REREADING -> MR.strings.repeating
-        else -> null
-    }
+    override fun getStatus(status: Long): StringResource? = statusNames[status]
 
     override fun getReadingStatus(): Long = READING
 
@@ -276,6 +267,16 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         const val PLAN_TO_READ = 5L
         const val REREADING = 6L
         const val CONSIDERING = 7L
+
+        val statusNames = mapOf(
+            CONSIDERING to MR.strings.considering,
+            COMPLETED to MR.strings.completed,
+            DROPPED to MR.strings.dropped,
+            PAUSED to MR.strings.paused,
+            PLAN_TO_READ to MR.strings.plan_to_read,
+            READING to MR.strings.reading,
+            REREADING to MR.strings.repeating,
+        )
 
         // KMK: marks the account as signed in. Never a token.
         internal const val SIGNED_IN_MARKER = "oauth"

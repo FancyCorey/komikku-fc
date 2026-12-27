@@ -11,6 +11,7 @@ import android.os.IBinder
 import androidx.core.content.ContextCompat
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.extension.installer.Installer
 import eu.kanade.tachiyomi.extension.installer.PackageInstallerInstaller
@@ -41,6 +42,7 @@ class ExtensionInstallService : Service() {
             setShowWhen(false)
             setContentTitle(stringResource(MR.strings.ext_install_service_notif))
             setProgress(100, 100, true)
+            setContentIntent(NotificationReceiver.openExtensionsPendingActivity(applicationContext))
         }.build()
         // KMK -->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

@@ -39,5 +39,6 @@ enum class MangaScreenItem {
 
     // KMK -->
     RELATED_MANGAS,
+    RELATED_STORIES,
     // KMK <--
 }

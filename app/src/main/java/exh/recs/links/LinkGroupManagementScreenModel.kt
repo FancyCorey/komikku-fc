@@ -123,6 +123,8 @@ internal data class NewGroupTrackingPlan(
     }.keys
 }
 
+private const val MANY_LINKS = 10
+
 internal data class ReviewedDestination(
     val name: CatalogueName,
     val members: Set<CrossSourceRecordKey>,
@@ -245,7 +247,7 @@ class LinkGroupManagementScreenModel(
             } else if (revision == null) {
                 loadLatest()
             } else {
-                revision.collect { loadLatest(it) }
+                revision.collect { if (!savingMany) loadLatest(it) }
             }
         }
     }
@@ -267,9 +269,11 @@ class LinkGroupManagementScreenModel(
             val primaries = getCrossSourceGroupPrimary.awaitAll().associateBy { it.groupId }
             val names = readManagedSourceNames()
             fun displaySource(id: Long) = (names[id] ?: fallbackSourceName(id)).orEmpty()
+            val read = readManyAtOnce(links)
             val members = links.map { link ->
                 val manga = try {
-                    mangaRepository.getMangaByUrlAndSourceId(link.url, link.source)
+                    val ofSource = read[link.source]
+                    if (ofSource != null) ofSource[link.url] else mangaRepository.getMangaByUrlAndSourceId(link.url, link.source)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -301,7 +305,25 @@ class LinkGroupManagementScreenModel(
         }
     }
 
+    /** Sources with many linked manga are read in one go. Looking those up one by one took seconds before anything showed. */
+    private suspend fun readManyAtOnce(links: List<CrossSourceMangaLink>): Map<Long, Map<String, Manga>> = buildMap {
+        for ((source, sourceLinks) in links.groupBy { it.source }) {
+            if (sourceLinks.size < MANY_LINKS) continue
+            val urls = sourceLinks.mapTo(HashSet()) { it.url }
+            try {
+                put(source, mangaRepository.getMangaBySourceId(source).filter { it.url in urls }.associateBy { it.url })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // these are then looked up one by one
+            }
+        }
+    }
+
     internal suspend fun detail(id: String) = reader.detail(id, getCrossSourceMangaLinks, getCrossSourceGroupPrimary)
+
+    internal fun sameNameSets(groups: List<LinkGroup>, names: List<LibraryGroupSuggestionPlanner.GroupNames>): Int =
+        countSameNameSets(groups.associate { it.groupId to it.links }, names.associateBy { it.groupId }, sourcePreferences.value)
 
     // KMK v0.9.0: what the Tidy up card offers, read with this screen's own repositories
     internal suspend fun tidyCounts(): ManageGroupTidyCounts =
@@ -786,12 +808,25 @@ class LinkGroupManagementScreenModel(
         }
     }
 
+    private var savingMany = false
+
+    /** Runs many edits and reads the groups again once, at the end. Every edit checks the saved groups by itself. */
+    internal suspend fun saveMany(edits: suspend () -> Unit) {
+        savingMany = true
+        try {
+            edits()
+        } finally {
+            savingMany = false
+            screenModelScope.launch { loadLatest() }.join()
+        }
+    }
+
     private fun <T> launchEdit(onResult: (T) -> Unit, action: suspend () -> T) {
         mutablePendingEdits.update { it + 1 }
         screenModelScope.launch {
             try {
                 val result = action()
-                loadLatest()
+                if (!savingMany) loadLatest()
                 onResult(result)
             } finally {
                 mutablePendingEdits.update { it - 1 }

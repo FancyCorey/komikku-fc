@@ -1,7 +1,9 @@
 package tachiyomi.domain.category.interactor
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.inTreeOrder
 import tachiyomi.domain.category.repository.CategoryRepository
 
 class GetCategories(
@@ -9,7 +11,7 @@ class GetCategories(
 ) {
 
     fun subscribe(): Flow<List<Category>> {
-        return categoryRepository.getAllAsFlow()
+        return categoryRepository.getAllAsFlow()/* KMK --> */.map { it.inTreeOrder() } /* KMK <-- */
     }
 
     fun subscribe(mangaId: Long): Flow<List<Category>> {
@@ -17,7 +19,7 @@ class GetCategories(
     }
 
     suspend fun await(): List<Category> {
-        return categoryRepository.getAll()
+        return categoryRepository.getAll()/* KMK --> */.inTreeOrder()/* KMK <-- */
     }
 
     suspend fun await(mangaId: Long): List<Category> {

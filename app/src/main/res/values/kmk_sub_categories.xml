@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sub_categories_all">All</string>
+    <string name="sub_categories_other">Other</string>
+    <string name="sub_categories_show_row">Show sub-categories</string>
+    <string name="sub_categories_hide_row">Hide sub-categories</string>
+    <string name="sub_categories_no_match">Nothing in %1$s matches “%2$s”.</string>
+    <string name="sub_categories_search_all">Search all of %1$s</string>
+    <string name="sub_categories_path">%1$s › %2$s</string>
+    <string name="sub_categories_shown_through">Shown through %1$s</string>
+    <string name="sub_categories_follows">Follows %1$s</string>
+    <string name="sub_categories_follow_info">Sub-categories follow their main category unless you set them.</string>
+    <string name="sub_categories_main">Main category</string>
+    <string name="sub_categories_none">None</string>
+    <string name="sub_categories_edit">Edit category</string>
+    <string name="sub_categories_choose_main">Choose one to make this a sub-category.</string>
+    <string name="sub_categories_choose_none">Choose None to make this a main category.</string>
+    <string name="sub_categories_stays_main">%1$s has sub-categories, so it stays a main category.</string>
+    <string name="sub_categories_move_in">Move other categories in here</string>
+    <string name="sub_categories_move">Move</string>
+    <string name="sub_categories_move_title">Move into %1$s</string>
+    <string name="sub_categories_name_taken">%1$s already has a “%2$s”.</string>
+    <string name="sub_categories_delete">Delete “%1$s”?</string>
+    <plurals name="sub_categories_delete_manga_stay">
+        <item quantity="one">Its %1$d manga stays in %2$s.</item>
+        <item quantity="other">Its %1$d manga stay in %2$s.</item>
+    </plurals>
+    <plurals name="sub_categories_delete_become_main">
+        <item quantity="one">%1$s becomes a main category.</item>
+        <item quantity="other">%1$s become main categories.</item>
+    </plurals>
+    <string name="sub_categories_delete_renamed">%1$s becomes “%2$s”, because you already have a “%1$s”.</string>
+    <plurals name="sub_categories_delete_to_default">
+        <item quantity="one">The %1$d manga that isn’t in any of these goes to Default.</item>
+        <item quantity="other">The %1$d manga that aren’t in any of these go to Default.</item>
+    </plurals>
+    <string name="sub_categories_list_two">%1$s and %2$s</string>
+</resources>

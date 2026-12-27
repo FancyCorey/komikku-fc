@@ -222,6 +222,10 @@ class ReaderPreferences(
 
     val preloadSize: Preference<Int> = preferenceStore.getInt("eh_preload_size", 10)
 
+    // KMK -->
+    val saveMobileData: Preference<Boolean> = preferenceStore.getBoolean("pref_reader_save_mobile_data", false)
+    // KMK <--
+
     val useAutoWebtoon: Preference<Boolean> = preferenceStore.getBoolean("eh_use_auto_webtoon", true)
 
     val continuousVerticalTappingByPage: Preference<Boolean> = preferenceStore.getBoolean("continuous_vertical_tapping_by_page", false)

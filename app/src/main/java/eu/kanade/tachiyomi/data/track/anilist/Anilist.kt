@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.StoryRelation
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
 import eu.kanade.tachiyomi.data.track.checkAutomaticBind
 import eu.kanade.tachiyomi.data.track.lookupBeforeBind
@@ -260,6 +261,12 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {
         return api.getMangaMetadata(track)
     }
+
+    // KMK -->
+    suspend fun getChart(sort: String): List<eu.kanade.tachiyomi.data.track.anilist.dto.AniListTitle> = api.getChart(sort)
+
+    suspend fun getStoryRelations(remoteId: Long): List<StoryRelation> = api.getStoryRelations(remoteId)
+    // KMK <--
 
     // SY -->
     override suspend fun searchById(id: String): TrackSearch? {

@@ -9,6 +9,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.chapter.interactor.PageBookmarks
 import eu.kanade.domain.chapter.interactor.SyncChaptersWithSource
 import eu.kanade.domain.chapter.model.toDbChapter
 import eu.kanade.domain.manga.interactor.SetMangaViewerFlags
@@ -134,6 +135,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -141,6 +143,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -162,6 +165,9 @@ import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.decoder.ImageDecoder
+import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.model.CategoryReadingMode
+import tachiyomi.domain.category.model.readingModeFor
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.GetMergedChaptersByMangaId
@@ -250,6 +256,7 @@ class ReaderViewModel @JvmOverloads constructor(
     // previously bypassed the journal entirely, so its writes never appeared in Action History.
     private val getMangaTasteForRatingPrompt: tachiyomi.domain.taste.interactor.GetMangaTaste = Injekt.get(),
     private val confirmedMangaGroupTargets: ConfirmedMangaGroupTargets = Injekt.get(),
+    private val getCategories: GetCategories = Injekt.get(),
     private val localTrackerRepository: LocalTrackerRepository = Injekt.get(),
     private val confirmedGroupLocalTrackingPropagator: ConfirmedGroupLocalTrackingPropagator =
         ConfirmedGroupLocalTrackingPropagator(localTrackerRepository),
@@ -1577,6 +1584,7 @@ class ReaderViewModel @JvmOverloads constructor(
             // KMK v0.8.25: a preview from Best Version is read like incognito: nothing is recorded
             incognitoMode = preview || getIncognitoState.await(manga.source),
             preview = preview,
+            categoryReadingMode = libraryPreferences.readingModeFor(getCategories.await(manga.id)),
             selectedChapterId = selectedChapter.id,
             dateRelativeTime = uiPreferences.relativeTime.get(),
             autoScrollFrequency = readerPreferences.autoscrollInterval.get(),
@@ -1618,6 +1626,7 @@ class ReaderViewModel @JvmOverloads constructor(
         mutableState.update {
             it.copy(
                 manga = candidate.manga,
+                categoryReadingMode = candidate.categoryReadingMode, // KMK
                 viewerChapters = candidate.viewerChapters,
                 bookmarked = candidate.viewerChapters?.currChapter?.chapter?.bookmark ?: false,
                 meta = candidate.metadata,
@@ -3805,6 +3814,10 @@ class ReaderViewModel @JvmOverloads constructor(
         val readingMode = ReadingMode.fromPreference(manga.readingMode.toInt())
         // SY -->
         return when {
+            // KMK -->
+            resolveDefault && readingMode == ReadingMode.DEFAULT && state.value.categoryReadingMode != null ->
+                state.value.categoryReadingMode?.flagValue ?: default
+            // KMK <--
             resolveDefault && readingMode == ReadingMode.DEFAULT && readerPreferences.useAutoWebtoon.get() -> {
                 manga.defaultReaderType(manga.mangaType(sourceName = sourceManager.get(manga.source)?.name))
                     ?: default
@@ -3974,6 +3987,18 @@ class ReaderViewModel @JvmOverloads constructor(
     fun openPageDialog(page: ReaderPage/* SY --> */, extraPage: ReaderPage? = null/* SY <-- */) {
         mutableState.update { it.copy(dialog = Dialog.PageActions(page, extraPage)) }
     }
+
+    // KMK -->
+    private val pageBookmarks: PageBookmarks by lazy { Injekt.get() }
+
+    fun bookmarkedPages(page: ReaderPage?): Flow<Set<Int>> =
+        page?.chapter?.chapter?.id?.let(pageBookmarks::subscribeToChapter) ?: flowOf(emptySet())
+
+    fun bookmarkPage(page: ReaderPage, bookmarked: Boolean) {
+        val chapterId = page.chapter.chapter.id ?: return
+        viewModelScope.launchNonCancellable { pageBookmarks.set(chapterId, page.index, bookmarked) }
+    }
+    // KMK <--
 
     fun openSettingsDialog() {
         mutableState.update { it.copy(dialog = Dialog.Settings) }
@@ -4501,6 +4526,7 @@ class ReaderViewModel @JvmOverloads constructor(
     @Immutable
     data class State(
         val manga: Manga? = null,
+        val categoryReadingMode: CategoryReadingMode? = null, // KMK
         val viewerChapters: ViewerChapters? = null,
         val bookmarked: Boolean = false,
         val isLoadingAdjacentChapter: Boolean = false,

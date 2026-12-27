@@ -82,6 +82,7 @@ import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.components.KmkEmptyStateArtwork
 import eu.kanade.presentation.components.KmkEmptyStateIllustration
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
+import eu.kanade.presentation.more.settings.widget.flashRow
 import exh.recs.discovery.SourceDiscoveryEvidenceText
 import exh.recs.settings.RecommendationSettingsDetailActions
 import exh.recs.settings.RecommendationSettingsSearchScreen
@@ -380,7 +381,7 @@ class SourceEvaluationScreen(
                 LazyColumn(
                     state = lazyListState,
                     contentPadding = listContentPadding,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).flashRow(lazyListState, resolvedAnchor, fromNotification, focus),
                 ) {
                     // KMK --> v0.6.16: screen error from crash recovery or candidate load failure
                     // KMK --> v0.7.18: typed ScreenErrorKey replaces hardcoded String

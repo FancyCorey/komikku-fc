@@ -53,6 +53,7 @@ import eu.kanade.tachiyomi.data.library.MetadataUpdateJob
 import eu.kanade.tachiyomi.data.updater.AppUpdateDownloadJob
 import eu.kanade.tachiyomi.data.updater.AppUpdateJob
 import eu.kanade.tachiyomi.extension.ExtensionManager
+import eu.kanade.tachiyomi.extension.util.SilentExtensionUpdates
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.network.PREF_DOH_360
@@ -591,6 +592,10 @@ object SettingsAdvancedScreen : SearchableSettings {
         val uriHandler = LocalUriHandler.current
         val extensionInstallerPref = basePreferences.extensionInstaller
         var shizukuMissing by rememberSaveable { mutableStateOf(false) }
+        // KMK -->
+        val installer by extensionInstallerPref.collectAsState()
+        val canUpdateSilently = remember(installer) { SilentExtensionUpdates(context).isPossibleWith(installer) }
+        // KMK <--
         val trustExtension = remember { Injekt.get<TrustExtension>() }
 
         if (shizukuMissing) {
@@ -645,6 +650,16 @@ object SettingsAdvancedScreen : SearchableSettings {
                     },
                 ),
                 // KMK -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = basePreferences.updateExtensionsAutomatically,
+                    enabled = canUpdateSilently,
+                    title = stringResource(KMR.strings.pref_update_extensions_automatically),
+                    subtitle = if (canUpdateSilently) {
+                        stringResource(KMR.strings.pref_update_extensions_automatically_summary)
+                    } else {
+                        stringResource(KMR.strings.pref_update_extensions_automatically_unavailable, stringResource(installer.titleRes))
+                    },
+                ),
                 Preference.PreferenceItem.InfoPreference(stringResource(KMR.strings.pref_private_installer_warning)),
                 // KMK <--
                 Preference.PreferenceItem.TextPreference(

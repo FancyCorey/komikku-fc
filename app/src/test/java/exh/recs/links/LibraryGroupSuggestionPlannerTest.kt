@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.manga.model.Manga
+import kotlin.random.Random
 
 class LibraryGroupSuggestionPlannerTest {
 
@@ -83,5 +84,42 @@ class LibraryGroupSuggestionPlannerTest {
         val list = listOf(manga(1, "Tower of God Season 2"), manga(2, "Kami no Tou"), manga(3, "Something Else"))
         val s = LibraryGroupSuggestionPlanner.plan(list, listOf(solo, tower))
         assertEquals(listOf(2L, 1L), s.map { it.manga.id })
+    }
+
+    @Test
+    fun `looking only at names that can match finds the same groups as comparing every name`() {
+        val words = listOf(
+            "tower", "god", "of", "the", "level", "leveling", "solo", "academy", "academys", "undercover", "professor", "return",
+            "returner", "mage", "magic", "s", "2", "11", "season", "official", "나", "혼자만", "레벨업", "神之塔", "reincarnated", "a",
+        )
+        val random = Random(26)
+        fun title(): String {
+            val title = List(random.nextInt(1, 6)) { words.random(random) }.joinToString(if (random.nextInt(8) == 0) "" else " ")
+            // some names are cut in the middle of a word
+            return if (random.nextInt(4) == 0) title.drop(random.nextInt(4)).ifBlank { title } else title
+        }
+        val groups = List(400) { index -> List(random.nextInt(1, 5)) { title() }.let { GroupNames("g-$index", it.first(), it.toSet()) } }
+        val library = List(500) { manga(it.toLong(), title()) }
+
+        val normalized = groups.map { group -> group to group.names.map(LibraryGroupSuggestionPlanner::normalize).filter { it.isNotEmpty() } }
+        val expected = library.associate { manga ->
+            val name = LibraryGroupSuggestionPlanner.normalize(manga.title)
+            val exact = normalized.filter { (_, names) -> name in names }.map { it.first.groupId }
+            val close = normalized
+                .filter { (group, names) -> group.groupId !in exact && names.any { LibraryGroupSuggestionPlanner.close(name, it) } }
+                .map { it.first.groupId }
+                .take(4)
+            manga.id to (exact to close)
+        }
+        val found = LibraryGroupSuggestionPlanner.plan(library, groups).associateBy { it.manga.id }
+
+        assertTrue(expected.values.count { it.second.isNotEmpty() } > 100)
+        expected.forEach { (id, groupsOfTitle) ->
+            val (exact, close) = groupsOfTitle
+            val wanted = if (exact.size > 1) (exact + close).take(4) else close
+            val actual = found[id]?.alternatives.orEmpty().map { it.groupId }
+            val shown = if (found[id]?.confidence == Confidence.EXACT) 3 else 4
+            assertEquals(wanted.take(shown), actual, library.first { it.id == id }.title)
+        }
     }
 }

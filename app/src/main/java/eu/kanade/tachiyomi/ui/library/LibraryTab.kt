@@ -56,6 +56,7 @@ import eu.kanade.presentation.library.components.LibraryToolbar
 import eu.kanade.presentation.library.components.SyncFavoritesConfirmDialog
 import eu.kanade.presentation.library.components.SyncFavoritesProgressDialog
 import eu.kanade.presentation.library.components.SyncFavoritesWarningDialog
+import eu.kanade.presentation.library.components.sectionTitle
 import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.presentation.util.Tab
@@ -78,6 +79,7 @@ import exh.recs.RecommendsScreen
 import exh.recs.batch.RecommendationSearchBottomSheetDialog
 import exh.recs.batch.RecommendationSearchProgressDialog
 import exh.recs.batch.SearchStatus
+import exh.recs.links.BulkGroupSuggestionsScreen
 import exh.recs.links.LinkGroupManagementScreen
 import exh.recs.loved.LovedMangaScreen
 import exh.recs.loved.RatedMangaScreen
@@ -196,7 +198,9 @@ data object LibraryTab : Tab {
             // SY -->
             val started = LibraryUpdateJob.startNow(
                 context = context,
-                category = if (state.groupType == LibraryGroup.BY_DEFAULT) category else null,
+                // KMK -->
+                scope = state.activeScope.takeIf { category != null && state.groupType == LibraryGroup.BY_DEFAULT },
+                // KMK <--
                 group = state.groupType,
                 groupExtra = when (state.groupType) {
                     LibraryGroup.BY_DEFAULT -> null
@@ -224,10 +228,18 @@ data object LibraryTab : Tab {
                     defaultCategoryTitle = stringResource(MR.strings.label_default),
                     page = state.coercedActiveCategoryIndex,
                 )
+                // KMK: without tabs the title names the open category, so it also has the arrow
+                val titleCategory = state.displayedCategories.getOrNull(state.coercedActiveCategoryIndex)
+                    ?.takeIf { !state.showCategoryTabs && state.getSections(it).isNotEmpty() }
                 LibraryToolbar(
                     hasActiveFilters = state.hasActiveFilters,
                     selectedCount = state.selection.size,
-                    title = title,
+                    title = /* KMK --> */ titleCategory?.let { state.getFoldedSection(it) }?.let { folded ->
+                        title.copy(
+                            text = sectionTitle(title.text, folded),
+                            numberOfManga = title.numberOfManga?.let { folded.mangaIds.size },
+                        )
+                    } ?: /* KMK <-- */ title,
                     onClickUnselectAll = screenModel::clearSelection,
                     onClickSelectAll = screenModel::selectAll,
                     onClickInvertSelection = screenModel::invertSelection,
@@ -259,10 +271,13 @@ data object LibraryTab : Tab {
                     // SY <--
                     searchQuery = state.searchQuery,
                     // KMK --> v0.7.36: Library toolbar shortcuts for Loved/Liked/Disliked manga
+                    onClickFindDuplicates = { navigator.push(BulkGroupSuggestionsScreen(findDuplicates = true)) },
                     onClickLovedManga = { navigator.push(LovedMangaScreen()) },
                     onClickLikedManga = { navigator.push(RatedMangaScreen(MangaRating.LIKE.value)) },
                     onClickDislikedManga = { navigator.push(RatedMangaScreen(MangaRating.DISLIKE.value)) },
                     onClickNotInterestedManga = { navigator.push(RatedMangaScreen(MangaRating.NOT_INTERESTED.value)) },
+                    showSectionRow = state.showSectionRow,
+                    onToggleSectionRow = screenModel::toggleSectionRow.takeIf { titleCategory != null },
                     // KMK <--
                     onSearchQueryChange = screenModel::search,
                     onInvalidateDownloadCache = { context ->
@@ -485,6 +500,15 @@ data object LibraryTab : Tab {
                             getDisplayMode = { screenModel.getDisplayMode() },
                             getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
                             getItemsForCategory = { state.getItemsForCategory(it) },
+                            // KMK -->
+                            showCounts = state.showMangaCount || !state.searchQuery.isNullOrEmpty(),
+                            getSections = { state.getSections(it) },
+                            getShownSection = { state.getShownSection(it) },
+                            onPickSection = screenModel::pickSection,
+                            showSectionRow = state.showSectionRow,
+                            getFoldedSection = { state.getFoldedSection(it) },
+                            onToggleSectionRow = screenModel::toggleSectionRow,
+                            // KMK <--
                         )
                     }
                 }

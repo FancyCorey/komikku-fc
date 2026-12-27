@@ -6,6 +6,7 @@ import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.taste.interactor.GetCrossSourceMangaLinks
+import tachiyomi.domain.taste.model.CrossSourceMangaLink
 import tachiyomi.domain.taste.model.CrossSourceRecordKey
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -63,20 +64,29 @@ internal class ManageGroupTidyCountsLoader(
             it.confidence == LibraryGroupSuggestionPlanner.Confidence.EXACT && it.target is LibraryGroupSuggestionPlanner.Target.Group
         }
         val namesById = names.associateBy { it.groupId }
-        val facts = byGroup.map { (groupId, groupLinks) ->
-            val known = namesById.getValue(groupId)
-            SameNameGroupPlanner.GroupFacts(
-                groupId = groupId,
-                label = known.label,
-                names = known.names,
-                members = groupLinks.map { CrossSourceRecordKey(it.source, it.url) },
-                ratedVersions = 0,
-                tracked = false,
-                createdAt = groupLinks.minOf { it.createdAt },
-            )
-        }
-        val sets = SameNameGroupPlanner.plan(facts, emptySet(), preferences.sameNameGroupsKeptApart().get()).sets.size
+        val sets = countSameNameSets(byGroup, namesById, preferences)
         ManageGroupTidyCounts(sure, suggestions.size - sure, sets)
     }
+}
+
+/** Sets of groups that share a name, without the sets the user kept apart. */
+internal fun countSameNameSets(
+    linksByGroup: Map<String, List<CrossSourceMangaLink>>,
+    namesByGroup: Map<String, LibraryGroupSuggestionPlanner.GroupNames>,
+    preferences: SourcePreferences,
+): Int {
+    val facts = linksByGroup.map { (groupId, groupLinks) ->
+        val known = namesByGroup.getValue(groupId)
+        SameNameGroupPlanner.GroupFacts(
+            groupId = groupId,
+            label = known.label,
+            names = known.names,
+            members = groupLinks.map { CrossSourceRecordKey(it.source, it.url) },
+            ratedVersions = 0,
+            tracked = false,
+            createdAt = groupLinks.minOf { it.createdAt },
+        )
+    }
+    return SameNameGroupPlanner.plan(facts, emptySet(), preferences.sameNameGroupsKeptApart().get()).sets.size
 }
 // KMK <--

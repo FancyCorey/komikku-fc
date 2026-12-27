@@ -21,6 +21,10 @@ class BasePreferences(
 
     val extensionInstaller: ExtensionInstallerPreference = ExtensionInstallerPreference(context, preferenceStore)
 
+    // KMK -->
+    val updateExtensionsAutomatically: Preference<Boolean> = preferenceStore.getBoolean("pref_update_extensions_automatically", false)
+    // KMK <--
+
     val shownOnboardingFlow: Preference<Boolean> = preferenceStore.getBoolean(
         Preference.appStateKey("onboarding_complete"),
         false,

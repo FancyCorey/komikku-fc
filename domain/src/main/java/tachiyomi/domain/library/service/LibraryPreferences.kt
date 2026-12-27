@@ -4,6 +4,9 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.getEnum
+import tachiyomi.domain.category.model.CategoryReadingMode
+import tachiyomi.domain.category.model.CategoryReadingStatus
+import tachiyomi.domain.category.model.CategoryUpdateInterval
 import tachiyomi.domain.library.model.GroupLibraryMode
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryGroup
@@ -136,6 +139,11 @@ class LibraryPreferences(
     val filterCategoriesInclude: Preference<Set<String>> = preferenceStore.getStringSet(FILTER_LIBRARY_CATEGORIES_INCLUDE_PREF_KEY, emptySet())
 
     val filterCategoriesExclude: Preference<Set<String>> = preferenceStore.getStringSet(FILTER_LIBRARY_CATEGORIES_EXCLUDE_PREF_KEY, emptySet())
+
+    /** The categories History shows. Kept here with the other category choices, so deleting, backup and sync treat them alike. */
+    val historyCategoriesInclude: Preference<Set<String>> = preferenceStore.getStringSet(FILTER_HISTORY_CATEGORIES_INCLUDE_PREF_KEY, emptySet())
+
+    val historyCategoriesExclude: Preference<Set<String>> = preferenceStore.getStringSet(FILTER_HISTORY_CATEGORIES_EXCLUDE_PREF_KEY, emptySet())
     // KMK <--
 
     fun filterTracking(id: Int): Preference<TriState> = preferenceStore.getEnum(
@@ -182,10 +190,47 @@ class LibraryPreferences(
     val categorizedDisplaySettings: Preference<Boolean> = preferenceStore.getBoolean("categorized_display", false)
 
     // KMK -->
+    /** The button last picked in the row under each main category, as "mainCategoryId:pick". */
+    val lastUsedSubCategories: Preference<Set<String>> = preferenceStore.getStringSet(
+        Preference.appStateKey("last_used_sub_categories"),
+        emptySet(),
+    )
+
+    /** Whether the row of sub-categories is unfolded. Tapping the open tab changes it. */
+    val showSubCategoryRow: Preference<Boolean> = preferenceStore.getBoolean(
+        Preference.appStateKey("show_sub_category_row"),
+        true,
+    )
+
     val showHiddenCategories: Preference<Boolean> = preferenceStore.getBoolean("hide_hidden_categories", false)
     // KMK <--
 
+    val sortIgnoringArticles: Preference<Boolean> = preferenceStore.getBoolean("library_sort_ignoring_articles", false) // KMK
+
     val updateCategories: Preference<Set<String>> = preferenceStore.getStringSet(LIBRARY_UPDATE_CATEGORIES_PREF_KEY, emptySet())
+
+    // KMK -->
+    /** The categories that chose each interval. One set each, so backups and sync translate the IDs like the others. */
+    val categoriesByUpdateInterval: Map<CategoryUpdateInterval, Preference<Set<String>>> =
+        CategoryUpdateInterval.entries.associateWith { preferenceStore.getStringSet(updateIntervalKey(it), emptySet()) }
+
+    /** The categories that manga with each reading status go into by themselves. */
+    val categoriesByReadingStatus: Map<CategoryReadingStatus, Preference<Set<String>>> =
+        CategoryReadingStatus.entries.associateWith { preferenceStore.getStringSet(readingStatusKey(it), emptySet()) }
+
+    /** The categories whose manga open in each reading mode. */
+    val categoriesByReadingMode: Map<CategoryReadingMode, Preference<Set<String>>> =
+        CategoryReadingMode.entries.associateWith { preferenceStore.getStringSet(readingModeKey(it), emptySet()) }
+
+    /** Every choice made per category, for when a category is gone. */
+    val categoryChoices: List<Preference<Set<String>>>
+        get() = categoriesByUpdateInterval.values + categoriesByReadingStatus.values + categoriesByReadingMode.values
+
+    val categoriesLastChecked: Preference<Set<String>> = preferenceStore.getStringSet(
+        Preference.appStateKey("library_update_categories_last_checked"),
+        emptySet(),
+    )
+    // KMK <--
 
     val updateCategoriesExclude: Preference<Set<String>> = preferenceStore.getStringSet(
         LIBRARY_UPDATE_CATEGORIES_EXCLUDE_PREF_KEY,
@@ -308,6 +353,16 @@ class LibraryPreferences(
         // KMK -->
         private const val FILTER_LIBRARY_CATEGORIES_INCLUDE_PREF_KEY = "pref_filter_library_categories_include"
         private const val FILTER_LIBRARY_CATEGORIES_EXCLUDE_PREF_KEY = "pref_filter_library_categories_exclude"
+        private const val FILTER_HISTORY_CATEGORIES_INCLUDE_PREF_KEY = "pref_filter_history_categories_include"
+        private const val FILTER_HISTORY_CATEGORIES_EXCLUDE_PREF_KEY = "pref_filter_history_categories_exclude"
+        // KMK <--
+
+        // KMK -->
+        private fun readingStatusKey(status: CategoryReadingStatus) = "categories_filled_by_status_${status.key}"
+
+        private fun readingModeKey(mode: CategoryReadingMode) = "categories_reading_mode_${mode.key}"
+
+        private fun updateIntervalKey(interval: CategoryUpdateInterval) = "library_update_categories_${interval.key}"
         // KMK <--
 
         val categoryPreferenceKeys = setOf(
@@ -317,7 +372,10 @@ class LibraryPreferences(
             // KMK -->
             FILTER_LIBRARY_CATEGORIES_INCLUDE_PREF_KEY,
             FILTER_LIBRARY_CATEGORIES_EXCLUDE_PREF_KEY,
+            FILTER_HISTORY_CATEGORIES_INCLUDE_PREF_KEY,
+            FILTER_HISTORY_CATEGORIES_EXCLUDE_PREF_KEY,
             // KMK <--
-        )
+        ) + /* KMK --> */ CategoryUpdateInterval.entries.map(::updateIntervalKey) +
+            CategoryReadingStatus.entries.map(::readingStatusKey) + CategoryReadingMode.entries.map(::readingModeKey) /* KMK <-- */
     }
 }

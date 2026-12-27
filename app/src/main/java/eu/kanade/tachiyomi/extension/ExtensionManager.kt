@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.extension.api.ExtensionApi
 import eu.kanade.tachiyomi.extension.api.ExtensionUpdateNotifier
 import eu.kanade.tachiyomi.extension.model.AvailableExtensionVersionComparator
 import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.model.ExtensionNotLoaded
 import eu.kanade.tachiyomi.extension.model.InstallStep
 import eu.kanade.tachiyomi.extension.model.LoadResult
 import eu.kanade.tachiyomi.extension.model.findAvailable
@@ -135,6 +136,10 @@ class ExtensionManager(
     private val untrustedExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Untrusted>())
     val untrustedExtensionsFlow = untrustedExtensionMapFlow.mapExtensions(scope)
 
+    // KMK: installed, but unusable. An older version of the same extension can still be running.
+    private val notLoadedExtensionMapFlow = MutableStateFlow(emptyMap<String, ExtensionNotLoaded>())
+    val notLoadedExtensionsFlow: Flow<List<ExtensionNotLoaded>> = notLoadedExtensionMapFlow.map { it.values.toList() }
+
     private var subLanguagesEnabledOnFirstRun = preferences.enabledLanguages.isSet()
 
     internal val extensionCatalogueForSourceOwnership = availableExtensionMapFlow.asStateFlow()
@@ -237,6 +242,13 @@ class ExtensionManager(
 
         installedExtensionMapFlow.value = installed
         untrustedExtensionMapFlow.value = untrusted
+        // KMK -->
+        notLoadedExtensionMapFlow.value = extensions
+            .filterIsInstance<LoadResult.NotLoaded>()
+            .map { it.details }
+            .filterNot { it.extension.isBlacklisted() }
+            .associateBy { it.extension.pkgName }
+        // KMK <--
     }
 
     // EXH -->
@@ -523,10 +535,23 @@ class ExtensionManager(
 
         untrustedExtensionMapFlow.value -= extension.pkgName
 
-        ExtensionLoader.loadExtensionFromPkgName(context, extension.pkgName)
-            .let { it as? LoadResult.Success }
-            ?.let { registerNewExtension(it.extension) }
+        // KMK -->
+        when (val result = ExtensionLoader.loadExtensionFromPkgName(context, extension.pkgName)) {
+            is LoadResult.Success -> registerNewExtension(result.extension)
+            is LoadResult.NotLoaded -> registerNotLoaded(result.details)
+            else -> Unit
+        }
+        // KMK <--
     }
+
+    // KMK -->
+    private suspend fun registerNotLoaded(details: ExtensionNotLoaded) {
+        if (details.extension.isBlacklisted()) return
+        untrustedExtensionMapFlow.value -= details.extension.pkgName
+        notLoadedExtensionMapFlow.value += details.extension.pkgName to details
+        withUIContext { context.toast(KMR.strings.ext_not_loaded_toast, Toast.LENGTH_LONG) }
+    }
+    // KMK <--
 
     /**
      * Registers the given extension in this and the source managers.
@@ -542,6 +567,7 @@ class ExtensionManager(
         // SY <--
 
         iconMap.remove(extension.pkgName) // KMK: a reinstall or update may ship a new icon.
+        notLoadedExtensionMapFlow.value -= extension.pkgName // KMK
         installedExtensionMapFlow.value += extension
     }
 
@@ -560,6 +586,7 @@ class ExtensionManager(
         // SY <--
 
         iconMap.remove(extension.pkgName) // KMK: a reinstall or update may ship a new icon.
+        notLoadedExtensionMapFlow.value -= extension.pkgName // KMK
         installedExtensionMapFlow.value += extension
     }
 
@@ -573,6 +600,7 @@ class ExtensionManager(
         iconMap.remove(pkgName) // KMK: release the removed package's icon.
         installedExtensionMapFlow.value -= pkgName
         untrustedExtensionMapFlow.value -= pkgName
+        notLoadedExtensionMapFlow.value -= pkgName // KMK
     }
 
     /**
@@ -590,8 +618,15 @@ class ExtensionManager(
             updatePendingUpdatesCount()
         }
 
+        // KMK -->
+        override fun onExtensionNotLoaded(details: ExtensionNotLoaded) {
+            scope.launch { registerNotLoaded(details) }
+        }
+        // KMK <--
+
         override fun onExtensionUntrusted(extension: Extension.Untrusted) {
             installedExtensionMapFlow.value -= extension.pkgName
+            notLoadedExtensionMapFlow.value -= extension.pkgName // KMK
             untrustedExtensionMapFlow.value += extension
             updatePendingUpdatesCount()
         }

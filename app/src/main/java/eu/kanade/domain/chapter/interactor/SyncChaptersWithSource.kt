@@ -37,6 +37,10 @@ class SyncChaptersWithSource(
     private val getChaptersByMangaId: GetChaptersByMangaId,
     private val getExcludedScanlators: GetExcludedScanlators,
     private val libraryPreferences: LibraryPreferences,
+    // KMK -->
+    private val hiddenChapters: HiddenChapters,
+    private val pageBookmarks: PageBookmarks,
+    // KMK <--
 ) {
 
     /**
@@ -231,6 +235,7 @@ class SyncChaptersWithSource(
         }
         // <-- EXH
 
+        val bookmarkedPages = pageBookmarks.of(removedChapters) // KMK
         if (removedChapters.isNotEmpty()) {
             val toDeleteIds = removedChapters.map { it.id }
             chapterRepository.removeChaptersWithIds(toDeleteIds)
@@ -238,6 +243,7 @@ class SyncChaptersWithSource(
 
         if (updatedToAdd.isNotEmpty()) {
             updatedToAdd = chapterRepository.addAll(updatedToAdd)
+            pageBookmarks.carryOver(bookmarkedPages, updatedToAdd) // KMK
         }
 
         if (updatedChapters.isNotEmpty()) {
@@ -252,6 +258,12 @@ class SyncChaptersWithSource(
 
         val excludedScanlators = getExcludedScanlators.await(manga.id).toHashSet()
 
-        return updatedToAdd.filterNot { it.url in changedOrDuplicateReadUrls || it.scanlator in excludedScanlators }
+        // KMK -->
+        val hidden = hiddenChapters.refreshCopies(manga.id)
+        // KMK <--
+
+        return updatedToAdd.filterNot {
+            it.url in changedOrDuplicateReadUrls || it.scanlator in excludedScanlators || /* KMK --> */ it.id in hidden /* KMK <-- */
+        }
     }
 }

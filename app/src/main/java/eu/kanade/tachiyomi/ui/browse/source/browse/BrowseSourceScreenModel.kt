@@ -791,6 +791,7 @@ open class BrowseSourceScreenModel(
 
         // SY -->
         data class DeleteSavedSearch(val idToDelete: Long, val name: String) : Dialog
+        data class EditSavedSearch(val id: Long, val name: String, val currentSavedSearches: ImmutableList<String>) : Dialog // KMK
         data class CreateSavedSearch(val currentSavedSearches: ImmutableList<String>) : Dialog
         // SY <--
     }
@@ -882,7 +883,20 @@ open class BrowseSourceScreenModel(
 
     /** Show dialog to delete saved search */
     fun onSavedSearchPress(search: EXHSavedSearch) {
-        mutableState.update { it.copy(dialog = Dialog.DeleteSavedSearch(search.id, search.name)) }
+        // KMK -->
+        mutableState.update { state ->
+            val names = state.savedSearches.map { it.name }.toImmutableList()
+            state.copy(dialog = Dialog.EditSavedSearch(search.id, search.name, names))
+        }
+    }
+
+    fun askDeleteSearch(savedSearchId: Long, name: String) {
+        mutableState.update { it.copy(dialog = Dialog.DeleteSavedSearch(savedSearchId, name)) }
+    }
+
+    fun renameSearch(savedSearchId: Long, name: String) {
+        screenModelScope.launchNonCancellable { insertSavedSearch.rename(savedSearchId, name) }
+        // KMK <--
     }
 
     /** Save a search */
@@ -898,17 +912,23 @@ open class BrowseSourceScreenModel(
                 it.isBlank() || it == GetRemoteManga.QUERY_POPULAR || it == GetRemoteManga.QUERY_LATEST
             }?.trim()
             val filterList = state.value.filters.ifEmpty { safeFilterList(source) }
-            insertSavedSearch.await(
-                SavedSearch(
-                    id = -1,
-                    source = source.id,
-                    name = name.trim(),
-                    query = query,
-                    filtersJson = runCatching {
-                        filterSerializer.serialize(filterList).ifEmpty { null }?.let { Json.encodeToString(it) }
-                    }.getOrNull(),
-                ),
+            // KMK -->
+            val search = SavedSearch(
+                id = -1,
+                source = source.id,
+                name = name.trim(),
+                query = query,
+                filtersJson = runCatching {
+                    filterSerializer.serialize(filterList).ifEmpty { null }?.let { Json.encodeToString(it) }
+                }.getOrNull(),
             )
+            val sameName = state.value.savedSearches.find { it.name == search.name }
+            if (sameName != null) {
+                insertSavedSearch.replace(sameName.id, search)
+            } else {
+                insertSavedSearch.await(search)
+            }
+            // KMK <--
         }
     }
 

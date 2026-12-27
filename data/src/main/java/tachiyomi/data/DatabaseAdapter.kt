@@ -31,7 +31,15 @@ object UpdateStrategyColumnAdapter : ColumnAdapter<UpdateStrategy, Long> {
 }
 
 object MemoColumnAdapter : ColumnAdapter<JsonObject, ByteArray> {
+    // KMK -->
+    private val empty = JsonObject(emptyMap())
+    // KMK <--
+
     override fun decode(databaseValue: ByteArray): JsonObject {
+        // KMK -->
+        // Nearly every row holds "{}". Reading that as JSON took half the time of loading a long list.
+        if (databaseValue.size == 2 && databaseValue[0] == '{'.code.toByte() && databaseValue[1] == '}'.code.toByte()) return empty
+        // KMK <--
         return Json.decodeFromString<JsonObject>(databaseValue.decodeToString())
     }
 

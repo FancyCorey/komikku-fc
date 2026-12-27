@@ -7,6 +7,9 @@ import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.category.model.CategoryUpdate
+import tachiyomi.domain.category.model.inTreeOrder
+import tachiyomi.domain.category.model.mainCategories
+import tachiyomi.domain.category.model.subCategoriesOf
 import tachiyomi.domain.category.repository.CategoryRepository
 
 class ReorderCategory(
@@ -14,11 +17,21 @@ class ReorderCategory(
 ) {
     private val mutex = Mutex()
 
+    // KMK -->
+    /**
+     * @param newIndex the place among the main categories, or among the sub-categories of the same main category.
+     * A main category takes its sub-categories along.
+     */
+    // KMK <--
     suspend fun await(category: Category, newIndex: Int) = withNonCancellableContext {
         mutex.withLock {
-            val categories = categoryRepository.getAll()
-                .filterNot(Category::isSystemCategory)
+            // KMK -->
+            val allCategories = categoryRepository.getAll().inTreeOrder()
+            val parentId = allCategories.find { it.id == category.id }?.parentId
+            val categories = allCategories
+                .filter { it.parentId == parentId && !it.isSystemCategory }
                 .toMutableList()
+            // KMK <--
 
             val currentIndex = categories.indexOfFirst { it.id == category.id }
             if (currentIndex == -1) {
@@ -28,7 +41,16 @@ class ReorderCategory(
             try {
                 categories.add(newIndex, categories.removeAt(currentIndex))
 
-                val updates = categories.mapIndexed { index, category ->
+                // KMK -->
+                val reordered = if (parentId == null) {
+                    categories.flatMap { listOf(it) + allCategories.subCategoriesOf(it.id) }
+                } else {
+                    allCategories.mainCategories().flatMap { main ->
+                        listOf(main) + if (main.id == parentId) categories else allCategories.subCategoriesOf(main.id)
+                    }
+                }
+                // KMK <--
+                val updates = /* KMK --> */ reordered /* KMK <-- */.mapIndexed { index, category ->
                     CategoryUpdate(
                         id = category.id,
                         order = index.toLong(),

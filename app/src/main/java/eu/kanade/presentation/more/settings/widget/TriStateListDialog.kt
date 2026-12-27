@@ -28,8 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.category.components.NameWithNote
+import eu.kanade.tachiyomi.R
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 private enum class State {
     CHECKED,
@@ -47,6 +50,10 @@ fun <T> TriStateListDialog(
     itemLabel: @Composable (T) -> String,
     onDismissRequest: () -> Unit,
     onValueChanged: (newIncluded: List<T>, newExcluded: List<T>) -> Unit,
+    // KMK -->
+    /** The item that this one follows while it has no choice of its own. It is set in underneath. */
+    parentOf: (T) -> T? = { null },
+    // KMK <--
 ) {
     val selected = remember {
         items
@@ -70,12 +77,23 @@ fun <T> TriStateListDialog(
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
+                // KMK -->
+                if (items.any { parentOf(it) != null }) {
+                    Text(
+                        text = androidStringResource(R.string.sub_categories_follow_info),
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                // KMK <--
 
                 Box {
                     val listState = rememberLazyListState()
                     LazyColumn(state = listState) {
                         itemsIndexed(items = items) { index, item ->
                             val state = selected[index]
+                            // KMK -->
+                            val parent = parentOf(item)
+                            // KMK <--
                             Row(
                                 modifier = Modifier
                                     .clip(MaterialTheme.shapes.small)
@@ -87,7 +105,10 @@ fun <T> TriStateListDialog(
                                         }
                                     }
                                     .defaultMinSize(minHeight = 48.dp)
-                                    .fillMaxWidth(),
+                                    .fillMaxWidth()
+                                    // KMK -->
+                                    .padding(start = if (parent != null) 32.dp else 0.dp),
+                                // KMK <--
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
@@ -110,7 +131,13 @@ fun <T> TriStateListDialog(
                                         },
                                     ),
                                 )
-                                Text(text = itemLabel(item))
+                                // KMK -->
+                                NameWithNote(
+                                    name = itemLabel(item),
+                                    note = parent?.takeIf { state == State.UNCHECKED }
+                                        ?.let { androidStringResource(R.string.sub_categories_follows, itemLabel(it)) },
+                                )
+                                // KMK <--
                             }
                         }
                     }

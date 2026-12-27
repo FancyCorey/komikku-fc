@@ -3,8 +3,11 @@ package eu.kanade.presentation.reader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.Save
@@ -20,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AdaptiveSheet
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -39,6 +43,11 @@ fun ReaderPageActionsDialog(
     onSaveCombined: () -> Unit,
     hasExtraPage: Boolean,
     // SY <--
+    // KMK -->
+    pageBookmarked: Boolean,
+    extraPageBookmarked: Boolean,
+    onBookmark: (useExtraPage: Boolean, bookmarked: Boolean) -> Unit,
+    // KMK <--
 ) {
     var showSetCoverDialog by remember { mutableStateOf(false) }
     // SY -->
@@ -194,6 +203,30 @@ fun ReaderPageActionsDialog(
                     )
                 }
             }
+            // KMK -->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            ) {
+                BookmarkPageButton(
+                    title = if (hasExtraPage) KMR.strings.page_bookmark_first else KMR.strings.page_bookmark,
+                    bookmarked = pageBookmarked,
+                    onClick = {
+                        onBookmark(false, !pageBookmarked)
+                        onDismissRequest()
+                    },
+                )
+                if (hasExtraPage) {
+                    BookmarkPageButton(
+                        title = KMR.strings.page_bookmark_second,
+                        bookmarked = extraPageBookmarked,
+                        onClick = {
+                            onBookmark(true, !extraPageBookmarked)
+                            onDismissRequest()
+                        },
+                    )
+                }
+            }
+            // KMK <--
         }
     }
 
@@ -210,6 +243,18 @@ fun ReaderPageActionsDialog(
         )
     }
 }
+
+// KMK -->
+@Composable
+private fun RowScope.BookmarkPageButton(title: StringResource, bookmarked: Boolean, onClick: () -> Unit) {
+    ActionButton(
+        modifier = Modifier.weight(1f),
+        title = stringResource(if (bookmarked) KMR.strings.page_bookmark_remove else title),
+        icon = if (bookmarked) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+        onClick = onClick,
+    )
+}
+// KMK <--
 
 @Composable
 private fun SetCoverDialog(

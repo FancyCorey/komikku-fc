@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import exh.metadata.metadata.RaisedSearchMetadata
+import tachiyomi.domain.category.model.CategoryReadingMode
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.model.Manga
 
@@ -25,6 +26,8 @@ internal class ReaderRouteState(
     val archiveDegradations: List<ArchiveReaderDegradation>,
     private val restoreQueuedDownload: (Download) -> Unit,
     val preview: Boolean = false,
+    /** The mode this manga's categories chose, for a manga without a reading mode of its own. */
+    val categoryReadingMode: CategoryReadingMode? = null,
 ) {
     private val releaseLock = Any()
 

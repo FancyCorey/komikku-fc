@@ -9,6 +9,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.service.missingChaptersCount
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
@@ -39,6 +41,19 @@ class MangaChapterListPerformanceTest {
         assertSame(state.processedChapters, updated.processedChapters)
         assertSame(state.chapterListItems, updated.chapterListItems)
         assertSame(state.chapterPresentation, updated.chapterPresentation)
+    }
+
+    @Test
+    fun `a chapter the user hid isn't counted as missing`() = withPreferences {
+        val state = state()
+        val hidden = state.chapters.first().chapter.copy(id = 2L, chapterNumber = 2.0)
+        val updated = state.copy(hiddenChapters = persistentListOf(hidden)).reuseChapterListFrom(state)
+
+        assertEquals(1, state.chapterListItems.filterIsInstance<ChapterList.MissingCount>().size)
+        assertEquals(0, updated.chapterListItems.filterIsInstance<ChapterList.MissingCount>().size)
+        assertEquals(1, listOf(1.0, 3.0).missingChaptersCount())
+        assertEquals(0, listOf(1.0, 3.0).missingChaptersCount(listOf(2.0, 2.5)))
+        assertEquals(1, listOf(1.0, 3.0).missingChaptersCount(listOf(9.0)))
     }
 
     @Test

@@ -8,7 +8,9 @@ CREATE TABLE categories(
     flags INTEGER NOT NULL,
     manga_order TEXT AS List<Long> NOT NULL,
     -- KMK -->
-    hidden INTEGER NOT NULL DEFAULT 0
+    hidden INTEGER NOT NULL DEFAULT 0,
+    -- The main category this one belongs to, or 0 for a main category
+    parent_id INTEGER NOT NULL DEFAULT 0
     -- KMK <--
 );
 
@@ -24,7 +26,7 @@ BEGIN SELECT CASE
 END;
 
 getCategory:
-SELECT _id,name,sort,flags,hidden
+SELECT _id,name,sort,flags,hidden,parent_id
 FROM categories
 WHERE _id = :id
 LIMIT 1;
@@ -36,7 +38,8 @@ name,
 sort AS `order`,
 flags,
 -- KMK -->
-hidden
+hidden,
+parent_id
 -- KMK <--
 FROM categories
 ORDER BY sort;
@@ -48,7 +51,8 @@ C.name,
 C.sort AS `order`,
 C.flags,
 -- KMK -->
-C.hidden
+C.hidden,
+C.parent_id
 -- KMK <--
 FROM categories C
 JOIN mangas_categories MC
@@ -56,12 +60,17 @@ ON C._id = MC.category_id
 WHERE MC.manga_id = :mangaId;
 
 insert:
-INSERT INTO categories(name, sort, flags, manga_order, hidden)
-VALUES (:name, :order, :flags, "", :hidden);
+INSERT INTO categories(name, sort, flags, manga_order, hidden, parent_id)
+VALUES (:name, :order, :flags, "", :hidden, :parentId);
 
 delete:
 DELETE FROM categories
 WHERE _id = :categoryId;
+
+clearParent:
+UPDATE categories
+SET parent_id = 0
+WHERE parent_id = :categoryId;
 
 update:
 UPDATE categories
@@ -69,7 +78,8 @@ SET name = coalesce(:name, name),
     sort = coalesce(:order, sort),
     flags = coalesce(:flags, flags),
     -- KMK -->
-    hidden = coalesce(:hidden, hidden)
+    hidden = coalesce(:hidden, hidden),
+    parent_id = coalesce(:parentId, parent_id)
     -- KMK <--
 WHERE _id = :categoryId;
 

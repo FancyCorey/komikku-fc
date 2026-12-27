@@ -25,3 +25,27 @@ VALUES (:mangaId, :categoryId);
 deleteMangaCategoryByMangaId:
 DELETE FROM mangas_categories
 WHERE manga_id = :mangaId;
+
+moveMangaToCategory:
+INSERT INTO mangas_categories(manga_id, category_id)
+SELECT DISTINCT MC.manga_id, C._id
+FROM mangas_categories MC
+JOIN categories C
+ON C._id = :toCategoryId
+WHERE MC.category_id = :fromCategoryId
+AND MC.manga_id NOT IN (SELECT manga_id FROM mangas_categories WHERE category_id = :toCategoryId);
+
+countLibraryManga:
+SELECT count(DISTINCT MC.manga_id)
+FROM mangas_categories MC
+JOIN mangas M
+ON M._id = MC.manga_id
+WHERE M.favorite = 1 AND MC.category_id = :categoryId;
+
+countLibraryMangaOnlyThere:
+SELECT count(DISTINCT MC.manga_id)
+FROM mangas_categories MC
+JOIN mangas M
+ON M._id = MC.manga_id
+WHERE M.favorite = 1 AND MC.category_id = :categoryId
+AND NOT EXISTS (SELECT 1 FROM mangas_categories O WHERE O.manga_id = MC.manga_id AND O.category_id != :categoryId);

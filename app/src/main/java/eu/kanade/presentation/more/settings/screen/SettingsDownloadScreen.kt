@@ -8,7 +8,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.util.fastMap
+import eu.kanade.presentation.category.pathName
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
@@ -134,7 +136,7 @@ object SettingsDownloadScreen : SearchableSettings {
         return Preference.PreferenceItem.MultiSelectListPreference(
             preference = downloadPreferences.removeExcludeCategories,
             entries = categories()
-                .associate { it.id.toString() to it.visualName }
+                .associate { it.id.toString() to it.pathName(categories(), LocalContext.current) }
                 .toImmutableMap(),
             title = stringResource(MR.strings.pref_remove_exclude_categories),
         )
@@ -163,6 +165,9 @@ object SettingsDownloadScreen : SearchableSettings {
                 initialChecked = included.mapNotNull { id -> allCategories.find { it.id.toString() == id } },
                 initialInversed = excluded.mapNotNull { id -> allCategories.find { it.id.toString() == id } },
                 itemLabel = { it.visualName },
+                // KMK -->
+                parentOf = { sub -> allCategories.find { it.id == sub.parentId } },
+                // KMK <--
                 onDismissRequest = { showDialog = false },
                 onValueChanged = { newIncluded, newExcluded ->
                     downloadNewChapterCategoriesPref.set(newIncluded.fastMap { it.id.toString() }.toSet())

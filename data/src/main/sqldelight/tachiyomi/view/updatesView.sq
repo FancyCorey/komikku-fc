@@ -22,8 +22,13 @@ ON mangas._id = chapters.manga_id
 LEFT JOIN excluded_scanlators
 ON mangas._id = excluded_scanlators.manga_id
 AND coalesce(chapters.scanlator, '') = excluded_scanlators.scanlator
+-- KMK -->
+LEFT JOIN hidden_chapters
+ON hidden_chapters.chapter_id = chapters._id
+-- KMK <--
 WHERE favorite = 1 AND source <> 6969
 AND date_fetch > date_added
+AND hidden_chapters.chapter_id IS NULL -- KMK
 UNION
 SELECT
     mangas._id AS mangaId,
@@ -54,8 +59,13 @@ ON ME.manga_id = chapters.manga_id
 LEFT JOIN excluded_scanlators
 ON mangas._id = excluded_scanlators.manga_id
 AND coalesce(chapters.scanlator, '') = excluded_scanlators.scanlator
+-- KMK -->
+LEFT JOIN hidden_chapters
+ON hidden_chapters.chapter_id = chapters._id
+-- KMK <--
 WHERE favorite = 1 AND source = 6969
 AND date_fetch > date_added
+AND hidden_chapters.chapter_id IS NULL -- KMK
 ORDER BY datefetch DESC;
 
 getRecentUpdates:

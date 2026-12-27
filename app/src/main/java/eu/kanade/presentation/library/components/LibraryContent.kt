@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -9,6 +10,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -17,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryItem
+import eu.kanade.tachiyomi.ui.library.LibrarySection
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tachiyomi.domain.category.model.Category
@@ -48,6 +51,15 @@ fun LibraryContent(
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
     getItemsForCategory: (Category) -> List<LibraryItem>,
+    // KMK -->
+    showCounts: Boolean,
+    getSections: (Category) -> List<LibrarySection>,
+    getShownSection: (Category) -> LibrarySection?,
+    onPickSection: (Category, LibrarySection) -> Unit,
+    showSectionRow: Boolean,
+    getFoldedSection: (Category) -> LibrarySection?,
+    onToggleSectionRow: () -> Unit,
+    // KMK <--
 ) {
     Column(
         modifier = Modifier.padding(
@@ -80,12 +92,39 @@ fun LibraryContent(
                 pagerState = pagerState,
                 getItemCountForCategory = getItemCountForCategory,
                 onTabItemClick = {
+                    // KMK -->
+                    if (it == pagerState.currentPage && getSections(categories[it]).isNotEmpty()) {
+                        onToggleSectionRow()
+                        return@LibraryTabs
+                    }
+                    // KMK <--
                     scope.launch {
                         pagerState.animateScrollToPage(it)
                     }
                 },
+                // KMK -->
+                hasSections = { getSections(it).isNotEmpty() },
+                showSectionRow = showSectionRow,
+                getFoldedSection = getFoldedSection,
+                // KMK <--
             )
         }
+
+        // KMK -->
+        categories.getOrNull(pagerState.currentPage)?.let { category ->
+            // Each main category keeps its own place in the row
+            key(category.id) {
+                AnimatedVisibility(visible = showSectionRow) {
+                    LibrarySectionRow(
+                        sections = getSections(category),
+                        shown = getShownSection(category),
+                        showCounts = showCounts,
+                        onPick = { onPickSection(category, it) },
+                    )
+                }
+            }
+        }
+        // KMK <--
 
         PullRefresh(
             refreshing = isRefreshing,
@@ -112,6 +151,11 @@ fun LibraryContent(
                 getDisplayMode = getDisplayMode,
                 getColumnsForOrientation = getColumnsForOrientation,
                 getItemsForCategory = getItemsForCategory,
+                // KMK -->
+                getSections = getSections,
+                getShownSection = getShownSection,
+                onPickSection = onPickSection,
+                // KMK <--
                 onClickManga = { category, manga ->
                     if (selection.isNotEmpty()) {
                         onToggleSelection(category, manga)

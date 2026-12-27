@@ -1,0 +1,40 @@
+import kotlin.Boolean;
+
+CREATE TABLE hidden_chapters(
+    chapter_id INTEGER NOT NULL PRIMARY KEY,
+    -- 1: the user hid it. 0: a copy of a chapter another group released too, in a manga that shows each chapter once.
+    by_user INTEGER AS Boolean NOT NULL,
+    FOREIGN KEY(chapter_id) REFERENCES chapters (_id)
+    ON DELETE CASCADE
+);
+
+hide:
+INSERT OR REPLACE INTO hidden_chapters(chapter_id, by_user)
+VALUES (:chapterId, :byUser);
+
+show:
+DELETE FROM hidden_chapters
+WHERE chapter_id IN :chapterIds;
+
+getByMangaId:
+SELECT hidden_chapters.*
+FROM hidden_chapters
+JOIN chapters
+ON chapters._id = hidden_chapters.chapter_id
+WHERE chapters.manga_id = :mangaId;
+
+getHiddenByUser:
+SELECT C.*
+FROM hidden_chapters HC
+JOIN chapters C
+ON C._id = HC.chapter_id
+WHERE HC.by_user = 1
+AND (C.manga_id = :mangaId OR C.manga_id IN (SELECT manga_id FROM merged WHERE merge_id = :mangaId));
+
+getUrlsHiddenByUser:
+SELECT C.url
+FROM hidden_chapters HC
+JOIN chapters C
+ON C._id = HC.chapter_id
+WHERE HC.by_user = 1
+AND C.manga_id = :mangaId;

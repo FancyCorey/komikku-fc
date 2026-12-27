@@ -72,8 +72,11 @@ import eu.kanade.presentation.components.RestoringBannerBackgroundColor
 import eu.kanade.presentation.components.SyncingBannerBackgroundColor
 import eu.kanade.presentation.components.UpdatingBannerBackgroundColor
 import eu.kanade.presentation.more.settings.screen.ConfigureExhDialog
-import eu.kanade.presentation.more.settings.screen.SearchableSettings
+import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
+import eu.kanade.presentation.more.settings.screen.SettingsDiscordScreen
+import eu.kanade.presentation.more.settings.screen.SettingsMangadexScreen
 import eu.kanade.presentation.more.settings.screen.SettingsReaderScreen
+import eu.kanade.presentation.more.settings.screen.about.AboutScreen
 import eu.kanade.presentation.more.settings.screen.about.KmkRecsWhatsNewDialog
 import eu.kanade.presentation.more.settings.screen.about.KmkRecsWhatsNewPolicy
 import eu.kanade.presentation.more.settings.screen.about.WhatsNewDialog
@@ -110,6 +113,7 @@ import eu.kanade.tachiyomi.ui.more.KmkRecsWhatsNewScreen
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.more.WhatsNewScreen
+import eu.kanade.tachiyomi.ui.setting.showSettingsPage
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
@@ -152,6 +156,7 @@ import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.domain.release.model.Release
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
+import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
@@ -883,15 +888,30 @@ class MainActivity : BaseActivity() {
             }
             // KMK v0.9.0: from the "can't open the download folder" notice
             Constants.OPEN_STORAGE_LOCATION_SETTINGS -> {
-                navigator.popUntilRoot()
-                SearchableSettings.highlightKey = stringResource(MR.strings.pref_storage_location)
-                navigator.push(eu.kanade.presentation.more.settings.screen.SettingsDataScreen)
+                navigator.showSettingsPage(SettingsDataScreen, stringResource(MR.strings.pref_storage_location))
+                null
+            }
+            Constants.OPEN_SYNC_SETTINGS -> {
+                navigator.showSettingsPage(SettingsDataScreen, stringResource(SYMR.strings.pref_sync_now))
+                null
+            }
+            Constants.OPEN_BACKUP_SETTINGS -> {
+                navigator.showSettingsPage(
+                    SettingsDataScreen,
+                    stringResource(SettingsDataScreen.restorePreferenceKeyString),
+                )
+                null
+            }
+            Constants.OPEN_DISCORD_SETTINGS -> {
+                navigator.showSettingsPage(SettingsDiscordScreen, stringResource(KMR.strings.pref_enable_discord_rpc))
+                null
+            }
+            Constants.OPEN_ABOUT -> {
+                navigator.showSettingsPage(AboutScreen(), stringResource(MR.strings.check_for_updates))
                 null
             }
             Constants.OPEN_READER_SCHEDULE_SETTINGS -> {
-                navigator.popUntilRoot()
-                SearchableSettings.highlightKey = stringResource(KMR.strings.reading_schedule_configure)
-                navigator.push(SettingsReaderScreen)
+                navigator.showSettingsPage(SettingsReaderScreen, stringResource(KMR.strings.reading_schedule_configure))
                 null
             }
             // KMK v0.8.8: chapter-completion rating prompt's "rate other versions" step. Only
@@ -920,8 +940,8 @@ class MainActivity : BaseActivity() {
             }
             // KMK OCR <--
             Constants.SHORTCUT_MANGADEX_SETTINGS -> {
-                navigator.popUntilRoot()
-                HomeScreen.Tab.More(toDownloads = false, toMangadexSettings = true)
+                navigator.showSettingsPage(SettingsMangadexScreen, SettingsMangadexScreen.loginTitle())
+                null
             }
             // KMK <--
             Intent.ACTION_SEARCH, Intent.ACTION_SEND, "com.google.android.gms.actions.SEARCH_ACTION" -> {
@@ -991,6 +1011,8 @@ class MainActivity : BaseActivity() {
         }
 
         if (tabToOpen != null) {
+            // The tabs only change while they're on screen, so close any page covering them first.
+            navigator.popUntilRoot()
             lifecycleScope.launch { HomeScreen.openTab(tabToOpen) }
         }
 

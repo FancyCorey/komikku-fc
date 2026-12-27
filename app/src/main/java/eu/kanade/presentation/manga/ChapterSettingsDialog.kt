@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PeopleAlt
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -35,6 +36,8 @@ import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.components.CheckboxItem
 import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.components.RadioItem
 import tachiyomi.presentation.core.components.SortItem
@@ -57,6 +60,12 @@ fun ChapterSettingsDialog(
     onDisplayModeChanged: (Long) -> Unit,
     onSetAsDefault: (applyToExistingManga: Boolean) -> Unit,
     onResetToDefault: () -> Unit,
+    // KMK -->
+    /** Null when no chapter was released by several groups. */
+    onShowOnceChanged: ((Boolean) -> Unit)? = null,
+    /** Null when no chapter is hidden. */
+    onHiddenChaptersClicked: (() -> Unit)? = null,
+    // KMK <--
 ) {
     var showSetAsDefaultDialog by rememberSaveable { mutableStateOf(false) }
     if (showSetAsDefaultDialog) {
@@ -110,6 +119,17 @@ fun ChapterSettingsDialog(
                         scanlatorFilterActive = scanlatorFilterActive,
                         onScanlatorFilterClicked = onScanlatorFilterClicked,
                     )
+                    // KMK -->
+                    if (onShowOnceChanged != null) {
+                        val once = manga?.showsEachChapterOnce == true
+                        CheckboxItem(
+                            label = stringResource(KMR.strings.chapters_show_once),
+                            checked = once,
+                            onClick = { onShowOnceChanged(!once) },
+                        )
+                    }
+                    if (onHiddenChaptersClicked != null) HiddenChaptersItem(onHiddenChaptersClicked)
+                    // KMK <--
                 }
                 1 -> {
                     SortPage(
@@ -189,6 +209,26 @@ fun ScanlatorFilterItem(
         )
     }
 }
+
+// KMK -->
+@Composable
+private fun HiddenChaptersItem(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .fillMaxWidth()
+            .padding(horizontal = TabbedDialogPaddings.Horizontal, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Icon(imageVector = Icons.Outlined.VisibilityOff, contentDescription = null)
+        Text(
+            text = stringResource(KMR.strings.chapters_hidden_title),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+// KMK <--
 
 @Composable
 private fun ColumnScope.SortPage(

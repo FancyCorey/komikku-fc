@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.data.sync.service
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
+import eu.kanade.tachiyomi.data.backup.models.copy
+import eu.kanade.tachiyomi.data.backup.models.key
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -52,7 +54,8 @@ internal class DriveJournal(root: File) {
         add(recovery)
         if (remote != 0) add(remote)
         pending?.let { add(it.slot) }
-        if (ancestor != 0) add(ancestor)
+        // After an interrupted sync, the capture taken before it can also be the shared ancestor.
+        if (ancestor != 0 && ancestor != recovery) add(ancestor)
     }
 
     fun baseline(scope: String): Backup? = locked { state ->
@@ -84,15 +87,25 @@ internal class DriveJournal(root: File) {
 
     private fun conflict(): Nothing = throw DriveFailure(DriveIssue.CONFLICT)
 
-    fun checkCanCreate() = locked { state ->
-        if (state?.pending != null) conflict()
+    // An unfinished first upload may already have made a file that Drive doesn't list yet. An unfinished
+    // update had a file, so an empty listing means it was deleted and a new one can take its place.
+    fun checkCanCreate() = locked { state -> state.requireNoUnlistedFile() }
+
+    private fun State?.requireNoUnlistedFile() {
+        if (this?.pending != null && remote == 0) conflict()
     }
 
     // A process can stop between two imported books. Replay only when every captured
     // record matches its preimage or accepted replacement after database normalization.
     private fun partialImport(before: Backup, local: Backup, accepted: Backup): Boolean {
         if (local.backupManga.isEmpty()) return false
-        fun sections(backup: Backup) = backup.copy(backupManga = emptyList()).digest()
+        // An update can add where a category belongs between the two. A main category is one either way.
+        fun sections(backup: Backup) = backup.copy(
+            backupManga = emptyList(),
+            backupCategories = backup.backupCategories.map { category ->
+                category.copy().apply { if (parent.isNullOrEmpty()) parent = null }
+            },
+        ).digest()
         val current = sections(local)
         if (current != sections(before) && current != sections(accepted)) return false
         fun rows(backup: Backup) = backup.backupManga.associateBy { it.source to it.url }
@@ -135,42 +148,39 @@ internal class DriveJournal(root: File) {
         merge: (Backup?) -> Backup,
     ): Resolution = locked(mutate = true) { state ->
         val hash = scope.digest()
-        val pending = state?.pending
-        if (pending != null && pending.scopeHash != hash) conflict()
+        // A sync left unfinished under other settings or for another file says nothing about this one.
+        val pending = state?.pending?.takeIf { it.scopeHash == hash }
         val completed = state?.baselines?.firstOrNull { it.scopeHash == hash }?.let { snapshot(it.slot) }
-        val names = completed?.backupCategories?.mapTo(mutableSetOf()) { it.name }.orEmpty()
-        var ancestor = state?.ancestor ?: 0
+        val names = completed?.backupCategories?.mapTo(mutableSetOf()) { it.key }.orEmpty()
+        var ancestor = if (pending == null) 0 else state.ancestor
         val inputHash = local.digest()
         val revisionHash = strongDriveRevision(revision).digest()
         if (state != null && pending != null) {
             // Verify both recovery points before allowing any replacement.
             val before = snapshot(state.recovery)
-            val previousRemote = state.remote.takeIf { it != 0 }?.let { snapshot(it) }
+            state.remote.takeIf { it != 0 }?.let { snapshot(it) }
             if (!state.rejected) {
                 val candidateHash = snapshot(pending.slot).digest()
-                val sharedHash = remote.digest()
-                when {
-                    sharedHash == candidateHash -> {
-                        if (inputHash == state.inputHash || inputHash == candidateHash ||
-                            (
-                                state.inputHash != candidateHash && before.digest() == state.inputHash &&
-                                    partialImport(before, local, remote)
-                                )
-                        ) {
-                            // No additional local edits. Finish the accepted restore without
-                            // rewriting Drive, rotating recovery, or inferring any deletions.
-                            verify(remote)
-                            return@locked Resolution(remote, state.token, true, names)
-                        }
-                        // Only rebase a changed capture if this device already held the
-                        // full candidate. Otherwise missing rows could be unapplied imports.
-                        if (state.inputHash != candidateHash) conflict()
-                        ancestor = pending.slot
+                if (remote.digest() == candidateHash) {
+                    if (inputHash == state.inputHash || inputHash == candidateHash ||
+                        (
+                            state.inputHash != candidateHash && before.digest() == state.inputHash &&
+                                partialImport(before, local, remote)
+                            )
+                    ) {
+                        // No additional local edits. Finish the accepted restore without
+                        // rewriting Drive, rotating recovery, or inferring any deletions.
+                        verify(remote)
+                        return@locked Resolution(remote, state.token, true, names)
                     }
-                    // Same validator AND content prove the previous request did not
-                    // change Drive. A different head after an unknown outcome is ambiguous.
-                    revisionHash != state.revisionHash || previousRemote?.digest() != sharedHash -> conflict()
+                    // This device changed after the interrupted sync. If it already held the full
+                    // candidate, that is the ancestor. Otherwise use the capture the candidate was made
+                    // from, so rows that were never imported can't look like deletions.
+                    ancestor = if (state.inputHash == candidateHash) pending.slot else state.recovery
                 }
+                // Otherwise Drive holds the old file or a newer one, and it's unknown whether the last
+                // upload landed. The last completed sync is an ancestor either way, so merge from there.
+                // Refusing here would block every later sync.
             }
         }
         val base = if (ancestor == 0) completed else snapshot(ancestor)
@@ -188,7 +198,7 @@ internal class DriveJournal(root: File) {
 
     // Stage a new file only once Drive has returned its identity.
     fun prepare(scope: String, local: Backup, remote: Backup?, merged: Backup): String = locked(mutate = true) { old ->
-        if (old?.pending != null) conflict()
+        old.requireNoUnlistedFile()
         stageAttempt(old, scope.digest(), local, remote, merged, local.digest(), "", 0)
     }
 

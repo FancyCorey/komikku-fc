@@ -70,6 +70,55 @@ class MangaRestoreSyncFlagsTest {
         )
     }
 
+    private fun restorer(handler: AndroidDatabaseHandler, resolvedDriveState: Boolean = false) = MangaRestorer(
+        isSync = true,
+        handler = handler,
+        getCategories = mockk { coEvery { await() } returns emptyList() },
+        getMangaByUrlAndSourceId = GetMangaByUrlAndSourceId(MangaRepositoryImpl(handler)),
+        getChaptersByMangaId = GetChaptersByMangaId(ChapterRepositoryImpl(handler)),
+        updateManga = mockk(relaxed = true),
+        getTracks = mockk { coEvery { await(any<Long>()) } returns emptyList() },
+        insertTrack = mockk(relaxed = true),
+        fetchInterval = mockk<FetchInterval> { every { getWindow(any()) } returns (0L to 0L) },
+        setCustomMangaInfo = mockk(),
+        insertFlatMetadata = mockk(),
+        getFlatMetadataById = mockk(),
+        resolvedDriveState = resolvedDriveState,
+    )
+
+    @Test
+    fun `Drive sync saves the merged details when both copies have the same version`() = runTest {
+        TestInjektSupport.ensureCustomMangaInfoBound()
+        val memo = """{"key":"drive"}"""
+        for (version in listOf(0L, 5L)) {
+            JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+                val db = catalogueTestDatabase(driver)
+                seed(driver)
+                driver.execute(null, "UPDATE mangas SET favorite=1, version=5, notes='tablet' WHERE _id=41", 0)
+                restorer(AndroidDatabaseHandler(db, driver), resolvedDriveState = true).restore(
+                    BackupManga(
+                        source = 1L,
+                        url = "/target",
+                        title = "Target",
+                        favorite = true,
+                        version = version,
+                        notes = "drive",
+                        chapterFlags = 2,
+                        viewer_flags = 3,
+                        memo = memo.toByteArray(),
+                    ),
+                    emptyList(),
+                )
+                val saved = db.mangasQueries.getMangaById(41L).executeAsOne()
+                assertEquals(memo, saved.memo.toString())
+                assertEquals("drive", saved.notes)
+                assertEquals(2L, saved.chapter_flags)
+                assertEquals(3L, saved.viewer)
+                assertEquals(5L, saved.version)
+            }
+        }
+    }
+
     @Test
     fun `sync restore clears only the resolved local manga and its flagged chapters`() = runTest {
         TestInjektSupport.ensureCustomMangaInfoBound()
@@ -77,20 +126,7 @@ class MangaRestoreSyncFlagsTest {
             val db = catalogueTestDatabase(driver)
             seed(driver)
             val handler = AndroidDatabaseHandler(db, driver)
-            val restorer = MangaRestorer(
-                isSync = true,
-                handler = handler,
-                getCategories = mockk { coEvery { await() } returns emptyList() },
-                getMangaByUrlAndSourceId = GetMangaByUrlAndSourceId(MangaRepositoryImpl(handler)),
-                getChaptersByMangaId = GetChaptersByMangaId(ChapterRepositoryImpl(handler)),
-                updateManga = mockk(relaxed = true),
-                getTracks = mockk { coEvery { await(any<Long>()) } returns emptyList() },
-                insertTrack = mockk(relaxed = true),
-                fetchInterval = mockk<FetchInterval> { every { getWindow(any()) } returns (0L to 0L) },
-                setCustomMangaInfo = mockk(),
-                insertFlatMetadata = mockk(),
-                getFlatMetadataById = mockk(),
-            )
+            val restorer = restorer(handler)
             val entry = BackupManga(
                 source = 1L,
                 url = "/target",

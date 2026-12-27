@@ -28,6 +28,9 @@ import eu.kanade.core.preference.asState
 import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.chapter.interactor.GetAvailableScanlators
+import eu.kanade.domain.chapter.interactor.HiddenChapters
+import eu.kanade.domain.chapter.interactor.PageBookmark
+import eu.kanade.domain.chapter.interactor.PageBookmarks
 import eu.kanade.domain.chapter.interactor.SetReadStatus
 import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.GetPagePreviews
@@ -40,8 +43,11 @@ import eu.kanade.domain.manga.model.downloadedFilter
 import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.AddTracks
+import eu.kanade.domain.track.interactor.GetSequelsAndPrequels
+import eu.kanade.domain.track.interactor.ReadAgain
 import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
 import eu.kanade.domain.track.interactor.RefreshTracks
+import eu.kanade.domain.track.interactor.RelatedStory
 import eu.kanade.domain.track.interactor.TrackChapter
 import eu.kanade.domain.track.model.AutoTrackState
 import eu.kanade.domain.track.model.toDomainTrack
@@ -97,6 +103,7 @@ import exh.util.nullIfEmpty
 import exh.util.trimOrNull
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CancellationException
@@ -127,6 +134,7 @@ import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.manga.model.toDomainManga
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.source.models.RemoteMangaUpdate
+import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.core.common.preference.TriState
@@ -149,6 +157,8 @@ import tachiyomi.domain.chapter.model.ChapterUpdate
 import tachiyomi.domain.chapter.model.NoChaptersException
 import tachiyomi.domain.chapter.repository.ChapterLinePreferenceRepository
 import tachiyomi.domain.chapter.service.calculateChapterGap
+import tachiyomi.domain.chapter.service.copiesFromOtherGroups
+import tachiyomi.domain.chapter.service.countBetween
 import tachiyomi.domain.chapter.service.getChapterSort
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -243,6 +253,12 @@ class MangaScreenModel(
     private val getAvailableScanlators: GetAvailableScanlators = Injekt.get(),
     private val getExcludedScanlators: GetExcludedScanlators = Injekt.get(),
     private val setExcludedScanlators: SetExcludedScanlators = Injekt.get(),
+    // KMK -->
+    private val hiddenChapters: HiddenChapters = Injekt.get(),
+    private val pageBookmarks: PageBookmarks = Injekt.get(),
+    private val getSequelsAndPrequels: GetSequelsAndPrequels = Injekt.get(),
+    private val readAgain: ReadAgain = Injekt.get(),
+    // KMK <--
     private val setMangaChapterFlags: SetMangaChapterFlags = Injekt.get(),
     private val setMangaDefaultChapterFlags: SetMangaDefaultChapterFlags = Injekt.get(),
     private val setReadStatus: SetReadStatus = Injekt.get(),
@@ -471,6 +487,23 @@ class MangaScreenModel(
                 }
         }
 
+        // KMK -->
+        screenModelScope.launchIO {
+            pageBookmarks.subscribe(mangaId)
+                .flowWithLifecycle(lifecycle)
+                .distinctUntilChanged()
+                .collectLatest { pages -> updateSuccessState { it.copy(bookmarkedPages = pages.toImmutableList()) } }
+        }
+        screenModelScope.launchIO {
+            // Migrating and restoring can bring the choice along without the chapters it applies to
+            hiddenChapters.refreshCopies(mangaId)
+            hiddenChapters.subscribe(mangaId)
+                .flowWithLifecycle(lifecycle)
+                .distinctUntilChanged()
+                .collectLatest { hidden -> updateSuccessState { it.copy(hiddenChapters = hidden.toImmutableList()) } }
+        }
+        // KMK <--
+
         screenModelScope.launchIO {
             state
                 .map { (it as? State.Success)?.manga }
@@ -638,6 +671,18 @@ class MangaScreenModel(
                 getPagePreviews(manga, initialSource)
             }
             observeTrackers()
+            // KMK -->
+            screenModelScope.launchIO {
+                getTracks.subscribe(manga.id)
+                    .map { tracks -> tracks.firstOrNull { it.trackerId == trackerManager.aniList.id }?.remoteId }
+                    .distinctUntilChanged()
+                    .catch { logcat(LogPriority.ERROR) { "Manga tracker stream failed" } }
+                    .collectLatest {
+                        val stories = getSequelsAndPrequels.await(manga.id).toImmutableList()
+                        updateSuccessState { it.copy(relatedStories = stories) }
+                    }
+            }
+            // KMK <--
 
             if (!readyAtLoad) {
                 sourceManager.isSourceMapReady.first { it }
@@ -1770,6 +1815,7 @@ class MangaScreenModel(
                     }
                     showAll -> setExcludedScanlators.await(mangaId, emptySet())
                 }
+                hiddenChapters.refreshCopies(mangaId)
 
                 val name = branch.ifBlank { context.stringResource(KMR.strings.download_from_scanlator_unnamed) }
                 val expectedDownload = dialog.branches.any { it.name == branch && it.left(unreadOnly) > 0 }
@@ -1818,6 +1864,30 @@ class MangaScreenModel(
         val pointerPos = prevChapters.indexOf(pointer)
         if (pointerPos != -1) markChaptersRead(prevChapters.take(pointerPos), true)
     }
+
+    // KMK -->
+    fun askReadAgain() {
+        val manga = successState?.manga ?: return
+        screenModelScope.launchIO {
+            val names = readAgain.trackers(manga).map { it.name }
+            updateSuccessState { it.copy(dialog = Dialog.ReadAgain(names)) }
+        }
+    }
+
+    fun readAgain() {
+        val manga = successState?.manga ?: return
+        screenModelScope.launchIO {
+            val failed = readAgain.await(manga)
+            snackbarHostState.showSnackbar(
+                if (failed.isEmpty()) {
+                    context.stringResource(KMR.strings.read_again_done)
+                } else {
+                    context.stringResource(KMR.strings.read_again_failed, failed.joinToString { it.name })
+                },
+            )
+        }
+    }
+    // KMK <--
 
     /**
      * Mark the selected chapter list as read/unread.
@@ -2498,6 +2568,7 @@ class MangaScreenModel(
 
         // KMK -->
         data object ClearManga : Dialog
+        data class ReadAgain(val trackerNames: List<String>) : Dialog
         // KMK <--
 
         // KMK v0.9.0
@@ -2561,8 +2632,43 @@ class MangaScreenModel(
     fun setExcludedScanlators(excludedScanlators: Set<String>) {
         screenModelScope.launchIO {
             setExcludedScanlators.await(mangaId, excludedScanlators)
+            // KMK -->
+            hiddenChapters.refreshCopies(mangaId)
+            // KMK <--
         }
     }
+
+    // KMK -->
+    fun setShowOnce(once: Boolean) {
+        val manga = successState?.manga ?: return
+        screenModelScope.launchNonCancellable {
+            setMangaChapterFlags.awaitSetShowOnce(manga, once)
+            hiddenChapters.refreshCopies(manga.id)
+        }
+    }
+
+    fun hideChapters(chapters: List<Chapter>) {
+        toggleAllSelection(false)
+        screenModelScope.launchNonCancellable {
+            hiddenChapters.hide(chapters)
+            val result = snackbarHostState.showSnackbar(
+                message = context.pluralStringResource(KMR.plurals.chapters_hidden, chapters.size, chapters.size),
+                actionLabel = context.stringResource(MR.strings.action_undo),
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) hiddenChapters.show(chapters)
+        }
+    }
+
+    fun bookmarkPage(page: PageBookmark, bookmarked: Boolean) {
+        screenModelScope.launchNonCancellable { pageBookmarks.set(page.chapterId, page.page, bookmarked) }
+    }
+
+    fun showHiddenChapters(chapters: List<Chapter>) {
+        screenModelScope.launchNonCancellable { hiddenChapters.show(chapters) }
+    }
+    // KMK <--
 
     fun setChapterLinePreference(chapter: Chapter) {
         val manga = successState?.manga ?: return
@@ -2579,6 +2685,7 @@ class MangaScreenModel(
                     updatedAt = System.currentTimeMillis(),
                 ),
             )
+            hiddenChapters.refreshCopies(manga.id)
         }
     }
 
@@ -2587,6 +2694,7 @@ class MangaScreenModel(
         if (manga.source == MERGED_SOURCE_ID) return
         screenModelScope.launchIO {
             chapterLinePreferenceRepository.clear(manga.id, manga.source)
+            hiddenChapters.refreshCopies(manga.id)
         }
     }
 
@@ -2629,7 +2737,12 @@ class MangaScreenModel(
             val chapters: List<ChapterList.Item>,
             val availableScanlators: ImmutableSet<String>,
             val excludedScanlators: ImmutableSet<String>,
+            // KMK -->
+            val hiddenChapters: ImmutableList<Chapter> = persistentListOf(),
+            val bookmarkedPages: ImmutableList<PageBookmark> = persistentListOf(),
+            // KMK <--
             val trackingCount: Int = 0,
+            val relatedStories: ImmutableList<RelatedStory> = persistentListOf(), // KMK
             val hasLoggedInTrackers: Boolean = false,
             val isRefreshingData: Boolean = false,
             val dialog: Dialog? = null,
@@ -2667,6 +2780,14 @@ class MangaScreenModel(
             // KMK <--
         ) : State {
             // KMK -->
+            /** Once every chapter is read. A server that keeps the progress itself would mark them as read again. */
+            val canReadAgain by lazy {
+                chapters.isNotEmpty() && chapters.all { it.chapter.read } &&
+                    Injekt.get<TrackerManager>().trackers.none { it is EnhancedTracker && it.accept(source) }
+            }
+            // KMK <--
+
+            // KMK -->
             // KMK v0.8.21-fix2: AUG-02 redesign -- computed from the same reactive mangaTaste row
             // (getMangaTaste.subscribe(...) keeps it live) instead of a separately-tracked boolean
             // sourced from seenRecommendationMangaKeys. There is exactly one rating-family state per
@@ -2685,7 +2806,7 @@ class MangaScreenModel(
                 ?: if (isRelatedMangasFetched == true) emptyList() else null
             // KMK <--
 
-            private var chapterLists = MangaChapterLists(chapters, manga, hideMissingChapters)
+            private var chapterLists = MangaChapterLists(chapters, manga, hideMissingChapters, hiddenChapters.map { it.chapterNumber })
 
             internal fun reuseChapterListFrom(previous: Success): Success {
                 // Compare the actual chapter snapshot to include selection, merged rows and download status.
@@ -2693,7 +2814,8 @@ class MangaScreenModel(
                     chapters === previous.chapters &&
                     manga.source == previous.manga.source &&
                     manga.chapterFlags == previous.manga.chapterFlags &&
-                    hideMissingChapters == previous.hideMissingChapters
+                    hideMissingChapters == previous.hideMissingChapters &&
+                    hiddenChapters == previous.hiddenChapters // KMK
                 ) {
                     chapterLists = previous.chapterLists
                 }
@@ -2728,6 +2850,14 @@ class MangaScreenModel(
 
             val hasSeveralScanlatorBranches: Boolean
                 get() = ScanlatorBranchPolicy.hasSeveralBranchNames(availableScanlators)
+
+            // KMK -->
+            /** Some chapters come from several groups, or are already shown once. */
+            val canShowOnce: Boolean by lazy {
+                manga.source != MERGED_SOURCE_ID &&
+                    (manga.showsEachChapterOnce || chapters.map { it.chapter }.copiesFromOtherGroups(null).isNotEmpty())
+            }
+            // KMK <--
 
             val scanlatorFilterActive: Boolean
                 get() = excludedScanlators.intersect(availableScanlators).isNotEmpty()
@@ -2769,6 +2899,7 @@ private class MangaChapterLists(
     private val chapters: List<ChapterList.Item>,
     private val manga: Manga,
     private val hideMissingChapters: Boolean,
+    private val hiddenNumbers: List<Double>, // KMK
 ) {
     private var lastPresentation: ChapterPresentation? = null
 
@@ -2777,7 +2908,7 @@ private class MangaChapterLists(
     @Synchronized
     fun forDownloadFilter(downloadedFilter: TriState): ChapterPresentation {
         return lastPresentation?.takeIf { it.downloadedFilter == downloadedFilter }
-            ?: ChapterPresentation(chapters, manga, hideMissingChapters, downloadedFilter).also { lastPresentation = it }
+            ?: ChapterPresentation(chapters, manga, hideMissingChapters, downloadedFilter, hiddenNumbers).also { lastPresentation = it }
     }
 }
 
@@ -2786,6 +2917,7 @@ internal class ChapterPresentation(
     private val manga: Manga,
     hideMissingChapters: Boolean,
     val downloadedFilter: TriState,
+    private val hiddenNumbers: List<Double> = emptyList(), // KMK
 ) {
     val processedChapters by lazy {
         chapters.applyFilters().toList()
@@ -2816,6 +2948,11 @@ internal class ChapterPresentation(
             } else {
                 calculateChapterGap(higherChapter.chapter, lowerChapter.chapter)
             }
+                // KMK --> a chapter the user hid isn't missing
+                .minus(
+                    hiddenNumbers.countBetween(lowerChapter?.chapter?.chapterNumber ?: 0.0, higherChapter.chapter.chapterNumber),
+                )
+                // KMK <--
                 .takeIf { it > 0 }
                 ?.let { missingCount ->
                     ChapterList.MissingCount(

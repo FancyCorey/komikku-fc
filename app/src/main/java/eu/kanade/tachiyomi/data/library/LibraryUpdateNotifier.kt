@@ -84,6 +84,7 @@ class LibraryUpdateNotifier(
             setOngoing(true)
             setOnlyAlertOnce(true)
             addAction(R.drawable.ic_close_24dp, context.stringResource(MR.strings.action_cancel), cancelIntent)
+            setContentIntent(getNotificationIntent())
         }
     }
 

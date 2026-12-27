@@ -14,7 +14,7 @@
     <string name="kmk_drive_sync_download">Could not read the sync file in Drive. The file was left unchanged.</string>
     <string name="kmk_drive_sync_merge">Could not combine your local data with the Drive copy.</string>
     <string name="kmk_drive_sync_upload">Could not finish uploading to Drive. Check your connection and try again.</string>
-    <string name="kmk_drive_sync_conflict">The Drive file changed during sync. Let other devices finish, then try again.</string>
+    <string name="kmk_drive_sync_conflict">Your library or the Drive file changed during sync. Try again.</string>
     <string name="kmk_drive_sync_network">Could not reach Google Drive. Check your connection and try again.</string>
     <string name="kmk_drive_sync_access">Drive denied the request. Check the connected account and app permissions.</string>
     <string name="kmk_drive_sync_busy">Google Drive is busy. Try again later.</string>

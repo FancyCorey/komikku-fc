@@ -61,6 +61,13 @@ class BackupManga(
     @ProtoNumber(804) var customDescription: String? = null,
     @ProtoNumber(805) var customGenre: List<String>? = null,
 
+    // KMK specific values
+    /** The URLs of the chapters the user hid */
+    @ProtoNumber(900) var hiddenChapters: List<String> = emptyList(),
+    /** False in backups from versions without hidden chapters and page bookmarks, so they don't clear them */
+    @ProtoNumber(901) var savesChapterMarks: Boolean = false,
+    @ProtoNumber(902) var bookmarkedPages: List<BackupPageBookmark> = emptyList(),
+
 ) {
     fun getMangaImpl(): Manga {
         return Manga.create().copy(

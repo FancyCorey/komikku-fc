@@ -62,17 +62,21 @@ import eu.kanade.domain.manga.model.toSManga
 import eu.kanade.presentation.browse.components.BulkFavoriteDialogs
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.ClearDataConfirmationDialog
 import eu.kanade.presentation.components.NavigatorAdaptiveSheet
 import eu.kanade.presentation.components.TRACKING_SHEET_DISMISS_FRACTION
 import eu.kanade.presentation.manga.ChapterSettingsDialog
 import eu.kanade.presentation.manga.DuplicateMangaDialog
 import eu.kanade.presentation.manga.EditCoverAction
 import eu.kanade.presentation.manga.MangaScreen
+import eu.kanade.presentation.manga.components.BookmarkedPagesDialog
 import eu.kanade.presentation.manga.components.ClearMangaDialog
 import eu.kanade.presentation.manga.components.CoverPlaceholderColor
 import eu.kanade.presentation.manga.components.DeleteChaptersDialog
+import eu.kanade.presentation.manga.components.HiddenChaptersDialog
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverDialog
+import eu.kanade.presentation.manga.components.RelatedStoriesDialog
 import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
 import eu.kanade.presentation.more.settings.screen.SettingsEhScreen
@@ -143,6 +147,7 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -319,6 +324,8 @@ class MangaScreen(
             (successState.source.isEhBasedSource() && isHentaiEnabled)
         // KMK <--
 
+        var showRelatedStories by remember { mutableStateOf(false) } // KMK
+        var showBookmarkedPages by remember { mutableStateOf(false) } // KMK
         MangaScreen(
             state = successState,
             snackbarHostState = screenModel.snackbarHostState,
@@ -449,6 +456,7 @@ class MangaScreen(
             onSetChapterLinePreferenceClicked = screenModel::setChapterLinePreference,
             onResetChapterLinePreferenceClicked = screenModel::resetChapterLinePreference,
             onMultiDeleteClicked = screenModel::showDeleteChapterDialog,
+            onMultiHideClicked = screenModel::hideChapters,
             onChapterSwipe = screenModel::chapterSwipe,
             onChapterSelected = screenModel::toggleSelection,
             onAllChapterSelected = screenModel::toggleAllSelection,
@@ -486,6 +494,9 @@ class MangaScreen(
                 }
                 showRelatedMangasScreen()
             },
+            onRelatedStoriesClick = { showRelatedStories = true },
+            onBookmarkedPagesClick = { showBookmarkedPages = true }.takeIf { successState.bookmarkedPages.isNotEmpty() },
+            onReadAgainClick = screenModel::askReadAgain.takeIf { successState.canReadAgain },
             onRelatedMangaClick = { navigator.push(MangaScreen(it.id, true)) },
             onRelatedMangaLongClick = { bulkFavoriteScreenModel.addRemoveManga(it, haptic) },
             onSourceClick = {
@@ -547,6 +558,7 @@ class MangaScreen(
         )
 
         var showScanlatorsDialog by remember { mutableStateOf(false) }
+        var showHiddenChapters by remember { mutableStateOf(false) } // KMK
 
         val onDismissRequest = {
             screenModel.dismissDialog()
@@ -569,6 +581,21 @@ class MangaScreen(
                     },
                 )
             }
+            // KMK -->
+            is MangaScreenModel.Dialog.ReadAgain -> {
+                ClearDataConfirmationDialog(
+                    title = stringResource(KMR.strings.read_again_title),
+                    message = if (dialog.trackerNames.isEmpty()) {
+                        stringResource(KMR.strings.read_again_message)
+                    } else {
+                        stringResource(KMR.strings.read_again_message_trackers, dialog.trackerNames.joinToString())
+                    },
+                    confirmLabel = stringResource(KMR.strings.read_again),
+                    onDismissRequest = onDismissRequest,
+                    onClear = screenModel::readAgain,
+                )
+            }
+            // KMK <--
             is MangaScreenModel.Dialog.DeleteChapters -> {
                 DeleteChaptersDialog(
                     onDismissRequest = onDismissRequest,
@@ -613,6 +640,11 @@ class MangaScreen(
                 onResetToDefault = screenModel::resetToDefaultSettings,
                 scanlatorFilterActive = successState.scanlatorFilterActive,
                 onScanlatorFilterClicked = { showScanlatorsDialog = true },
+                // KMK -->
+                onShowOnceChanged = screenModel::setShowOnce.takeIf { successState.canShowOnce },
+                onHiddenChaptersClicked = { showHiddenChapters = true }
+                    .takeIf { successState.hiddenChapters.isNotEmpty() },
+                // KMK <--
             )
             MangaScreenModel.Dialog.TrackSheet -> {
                 NavigatorAdaptiveSheet(
@@ -750,6 +782,36 @@ class MangaScreen(
                 onConfirm = screenModel::setExcludedScanlators,
             )
         }
+
+        // KMK -->
+        if (showRelatedStories) {
+            RelatedStoriesDialog(
+                stories = successState.relatedStories,
+                onDismissRequest = { showRelatedStories = false },
+                onClick = { story ->
+                    navigator.push(story.mangaId?.let { MangaScreen(it) } ?: GlobalSearchScreen(story.title))
+                },
+            )
+        }
+        if (showBookmarkedPages) {
+            BookmarkedPagesDialog(
+                pages = successState.bookmarkedPages,
+                onDismissRequest = { showBookmarkedPages = false },
+                onOpen = {
+                    showBookmarkedPages = false
+                    context.startActivity(ReaderActivity.newIntent(context, mangaId, it.chapterId, it.page))
+                },
+                onBookmark = screenModel::bookmarkPage,
+            )
+        }
+        if (showHiddenChapters) {
+            HiddenChaptersDialog(
+                chapters = successState.hiddenChapters,
+                onDismissRequest = { showHiddenChapters = false },
+                onShow = screenModel::showHiddenChapters,
+            )
+        }
+        // KMK <--
     }
 
     private fun continueReading(context: Context, unreadChapter: Chapter?) {

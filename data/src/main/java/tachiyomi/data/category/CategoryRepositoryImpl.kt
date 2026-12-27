@@ -44,6 +44,7 @@ class CategoryRepositoryImpl(
                 flags = category.flags,
                 // KMK -->
                 hidden = if (category.hidden) 1L else 0L,
+                parentId = category.parentId ?: Category.NO_PARENT,
                 // KMK <--
             )
             categoriesQueries.selectLastInsertedRowId()
@@ -72,6 +73,7 @@ class CategoryRepositoryImpl(
             flags = update.flags,
             // KMK -->
             hidden = update.hidden?.let { if (it) 1L else 0L },
+            parentId = update.parentId,
             // KMK <--
             categoryId = update.id,
         )
@@ -83,11 +85,37 @@ class CategoryRepositoryImpl(
         }
     }
 
-    override suspend fun delete(categoryId: Long) {
-        handler.await {
+    override suspend fun delete(
+        categoryId: Long,
+        // KMK -->
+        moveMangaTo: Long?,
+        updates: List<CategoryUpdate>,
+        // KMK <--
+    ) {
+        handler.await(/* KMK --> */ inTransaction = true /* KMK <-- */) {
+            // KMK -->
+            if (moveMangaTo != null) {
+                mangas_categoriesQueries.moveMangaToCategory(toCategoryId = moveMangaTo, fromCategoryId = categoryId)
+            }
+            for (update in updates) {
+                updatePartialBlocking(update)
+            }
+            // The ID can be used again, so nothing may still point to it.
+            categoriesQueries.clearParent(categoryId)
+            // KMK <--
             categoriesQueries.delete(
                 categoryId = categoryId,
             )
         }
     }
+
+    // KMK -->
+    override suspend fun countManga(categoryId: Long, onlyThere: Boolean): Int = handler.awaitOne {
+        if (onlyThere) {
+            mangas_categoriesQueries.countLibraryMangaOnlyThere(categoryId)
+        } else {
+            mangas_categoriesQueries.countLibraryManga(categoryId)
+        }
+    }.toInt()
+    // KMK <--
 }

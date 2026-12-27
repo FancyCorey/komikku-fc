@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.category.pathName
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
@@ -79,13 +80,14 @@ object SettingsLibraryScreen : SearchableSettings {
         libraryPreferences: LibraryPreferences,
     ): Preference.PreferenceGroup {
         val scope = rememberCoroutineScope()
+        val context = LocalContext.current
         val userCategoriesCount = allCategories.filterNot(Category::isSystemCategory).size
 
         // For default category
         val ids = listOf(libraryPreferences.defaultCategory.defaultValue()) +
             allCategories.fastMap { it.id.toInt() }
         val labels = listOf(stringResource(MR.strings.default_category_summary)) +
-            allCategories.fastMap { it.visualName }
+            allCategories.fastMap { it.pathName(allCategories, context) }
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.categories),
@@ -144,6 +146,9 @@ object SettingsLibraryScreen : SearchableSettings {
                 initialChecked = included.mapNotNull { id -> allCategories.find { it.id.toString() == id } },
                 initialInversed = excluded.mapNotNull { id -> allCategories.find { it.id.toString() == id } },
                 itemLabel = { it.visualName },
+                // KMK -->
+                parentOf = { sub -> allCategories.find { it.id == sub.parentId } },
+                // KMK <--
                 onDismissRequest = { showCategoriesDialog = false },
                 onValueChanged = { newIncluded, newExcluded ->
                     autoUpdateCategoriesPref.set(newIncluded.map { it.id.toString() }.toSet())
@@ -288,6 +293,10 @@ object SettingsLibraryScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_hide_missing_chapter_indicators),
                 ),
                 // KMK -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.sortIgnoringArticles,
+                    title = stringResource(KMR.strings.library_sort_ignore_articles),
+                ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.showEmptyCategoriesSearch,
                     title = stringResource(KMR.strings.pref_show_empty_categories_search),

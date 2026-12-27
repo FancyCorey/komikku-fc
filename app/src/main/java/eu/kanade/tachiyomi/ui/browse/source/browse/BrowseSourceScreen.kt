@@ -50,6 +50,7 @@ import eu.kanade.presentation.browse.components.BulkFavoriteDialogs
 import eu.kanade.presentation.browse.components.RemoveMangaDialog
 import eu.kanade.presentation.browse.components.SavedSearchCreateDialog
 import eu.kanade.presentation.browse.components.SavedSearchDeleteDialog
+import eu.kanade.presentation.browse.components.SavedSearchEditDialog
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.BulkSelectionToolbar
 import eu.kanade.presentation.manga.DuplicateMangaDialog
@@ -569,6 +570,15 @@ data class BrowseSourceScreen(
                 currentSavedSearches = dialog.currentSavedSearches,
                 saveSearch = screenModel::saveSearch,
             )
+            // KMK -->
+            is BrowseSourceScreenModel.Dialog.EditSavedSearch -> SavedSearchEditDialog(
+                onDismissRequest = onDismissRequest,
+                name = dialog.name,
+                currentSavedSearches = dialog.currentSavedSearches,
+                onRename = { screenModel.renameSearch(dialog.id, it) },
+                onDelete = { screenModel.askDeleteSearch(dialog.id, dialog.name) },
+            )
+            // KMK <--
             is BrowseSourceScreenModel.Dialog.DeleteSavedSearch -> SavedSearchDeleteDialog(
                 onDismissRequest = onDismissRequest,
                 name = dialog.name,

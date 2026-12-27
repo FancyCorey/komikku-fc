@@ -28,7 +28,7 @@ class SmartSourceSearchEngine(extraSearchParams: String?) : BaseSmartSearchEngin
     // KMK v0.8.10-fix6: migration/smart-search can invoke a broken extension's lazy client builder
     // just like Browse/For You -- route both the filter-list and search calls through the shared
     // SourceRuntime boundary instead of calling the source directly.
-    private fun makeSearchAction(source: Source): SearchAction<SManga> = { query ->
+    internal fun makeSearchAction(source: Source): SearchAction<SManga> = { query ->
         val filters = SourceRuntime.run(source, SourceRuntimeOperation.FilterList) {
             getFilterList()
         }.getOrElse { FilterList() }

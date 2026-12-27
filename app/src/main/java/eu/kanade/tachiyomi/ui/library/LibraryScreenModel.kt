@@ -102,6 +102,9 @@ import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.category.model.Category.Companion.UNCATEGORIZED_ID
+import tachiyomi.domain.category.model.CategoryChoices
+import tachiyomi.domain.category.model.CategoryScope
+import tachiyomi.domain.category.model.subCategoriesOf
 import tachiyomi.domain.chapter.interactor.GetBookmarkedChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.GetMergedChaptersByMangaId
@@ -115,6 +118,7 @@ import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.library.model.LibrarySort
 import tachiyomi.domain.library.model.sort
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.library.service.withoutLeadingArticle
 import tachiyomi.domain.manga.interactor.GetIdsOfFavoriteMangaWithMetadata
 import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.interactor.GetMergedMangaById
@@ -184,7 +188,13 @@ class LibraryScreenModel(
 
     init {
         mutableState.update { state ->
-            state.copy(activeCategoryIndex = libraryPreferences.lastUsedCategory.get())
+            state.copy(
+                activeCategoryIndex = libraryPreferences.lastUsedCategory.get(),
+                // KMK -->
+                pickedSections = LibrarySection.readPicks(libraryPreferences.lastUsedSubCategories.get()),
+                showSectionRow = libraryPreferences.showSubCategoryRow.get(),
+                // KMK <--
+            )
         }
         screenModelScope.launchIO {
             combine(
@@ -212,8 +222,7 @@ class LibraryScreenModel(
                         trackingFilters,
                         itemPreferences,
                         // KMK -->
-                        includedCategories,
-                        excludedCategories,
+                        CategoryChoices(categories, includedCategories, excludedCategories),
                         // KMK <--
                     )
                     .let {
@@ -237,6 +246,9 @@ class LibraryScreenModel(
                     tracksMap = tracksMap,
                     allTracks = trackSnapshot.all,
                     loggedInTrackerIds = trackingFilters.keys,
+                    // KMK -->
+                    categorySets = favorites.mapTo(hashSetOf()) { it.libraryManga.categories },
+                    // KMK <--
                 )
             }
                 .distinctUntilChanged()
@@ -265,7 +277,10 @@ class LibraryScreenModel(
                     .distinctUntilChanged(),
                 // KMK -->
                 combine(
-                    libraryPreferences.sortingMode.changes(),
+                    combine(
+                        libraryPreferences.sortingMode.changes(),
+                        libraryPreferences.sortIgnoringArticles.changes(),
+                    ) { mode, _ -> mode },
                     libraryPreferences.showHiddenCategories.changes(),
                     libraryPreferences.showEmptyCategoriesSearch.changes(),
                     ::Triple,
@@ -277,16 +292,18 @@ class LibraryScreenModel(
                 ),
                 // KMK <--
             ) { (data, groupType, noActiveFilterOrSearch), (sort, showHiddenCategories, showEmptyCategoriesSearch), (filterCategory, includedCategories) ->
-                data.favorites
+                // KMK -->
+                val shownGroupType = if (filterCategory && includedCategories.isNotEmpty()) {
+                    LibraryGroup.UNGROUPED
+                } else {
+                    groupType
+                }
+                val grouped = /* KMK <-- */ data.favorites
                     .applyGrouping(
                         data.categories,
                         // KMK -->
                         data.allTracks,
-                        if (filterCategory && includedCategories.isNotEmpty()) {
-                            LibraryGroup.UNGROUPED
-                        } else {
-                            groupType
-                        },
+                        shownGroupType,
                         showHiddenCategories,
                         // KMK <--
                     )
@@ -317,13 +334,33 @@ class LibraryScreenModel(
                             )
                         }
                     }
+                val sections = if (shownGroupType == LibraryGroup.BY_DEFAULT) {
+                    grouped.mapNotNull { (category, mangaIds) ->
+                        LibrarySection.of(
+                            main = category,
+                            subCategories = data.categories.subCategoriesOf(category.id)
+                                .filter { showHiddenCategories || !it.hidden },
+                            mangaIds = mangaIds,
+                            categoriesOf = { data.favoritesById[it]?.libraryManga?.categories.orEmpty() },
+                            librarySets = data.categorySets,
+                        )
+                            .takeIf { it.isNotEmpty() }
+                            ?.let { category.id to it }
+                    }.toMap()
+                } else {
+                    emptyMap()
+                }
+                grouped to sections
                 // KMK <--
             }
-                .collectLatest {
+                .collectLatest { /* KMK --> */ (grouped, sections) /* KMK <-- */ ->
                     mutableState.update { state ->
                         state.copy(
                             isLoading = false,
-                            groupedFavorites = it,
+                            groupedFavorites = grouped,
+                            // KMK -->
+                            sections = sections,
+                            // KMK <--
                         )
                     }
                 }
@@ -443,8 +480,7 @@ class LibraryScreenModel(
         trackingFilter: Map<Long, TriState>,
         preferences: ItemPreferences,
         // KMK -->
-        includedCategories: ImmutableSet<Long>,
-        excludedCategories: ImmutableSet<Long>,
+        categoryChoices: CategoryChoices,
         // KMK <--
     ): List<LibraryItem> {
         val downloadedOnly = preferences.globalFilterDownloaded
@@ -538,17 +574,7 @@ class LibraryScreenModel(
         val filterFnCategories: (LibraryItem) -> Boolean = categories@{ item ->
             if (!filterCategories) return@categories true
 
-            val mangaCategories = item.libraryManga.categories.fastFilterNot { it == 0L }.toSet()
-
-            // Early return
-            if (mangaCategories.isEmpty()) {
-                return@categories includedCategories.isEmpty()
-            }
-
-            val isExcluded = excludedCategories.any { it in mangaCategories }
-            val isIncluded = includedCategories.isEmpty() || includedCategories.all { it in mangaCategories }
-
-            !isExcluded && isIncluded
+            categoryChoices.matchesAll(item.libraryManga.categories.fastFilterNot { it == UNCATEGORIZED_ID })
         }
         // KMK <--
 
@@ -581,10 +607,15 @@ class LibraryScreenModel(
         when (groupType) {
             LibraryGroup.BY_DEFAULT -> {
                 var showSystemCategory = false
+                // A sub-category shows through its main category, unless it is hidden
+                val mainOf = categories.mapNotNull { category ->
+                    if (category.parentId != null && category.hidden && !showHiddenCategories) return@mapNotNull null
+                    category.id to (category.parentId ?: category.id)
+                }.toMap()
                 // KMK <--
                 val groupCache = mutableMapOf</* Category.id */ Long, MutableList</* LibraryItem */ Long>>()
                 forEach { item ->
-                    item.libraryManga.categories.forEach { categoryId ->
+                    item.libraryManga.categories/* KMK --> */.mapNotNull(mainOf::get).distinct()/* KMK <-- */.forEach { categoryId ->
                         // KMK -->
                         if (categoryId == UNCATEGORIZED_ID) {
                             showSystemCategory = true
@@ -596,7 +627,8 @@ class LibraryScreenModel(
                 return categories.fastFilter {
                     (showSystemCategory || !it.isSystemCategory) &&
                         // KMK -->
-                        (showHiddenCategories || !it.hidden)
+                        (showHiddenCategories || !it.hidden) &&
+                        it.parentId == null
                     // KMK <--
                 }
                     .associateWith {
@@ -656,9 +688,12 @@ class LibraryScreenModel(
         }
         // SY <--
 
+        val ignoreArticles = libraryPreferences.sortIgnoringArticles.get() // KMK
         val sortAlphabetically: (LibraryItem, LibraryItem) -> Int = { manga1, manga2 ->
-            val title1 = manga1.libraryManga.manga.title.lowercase()
-            val title2 = manga2.libraryManga.manga.title.lowercase()
+            // KMK -->
+            val title1 = manga1.libraryManga.manga.title.lowercase().let { if (ignoreArticles) it.withoutLeadingArticle() else it }
+            val title2 = manga2.libraryManga.manga.title.lowercase().let { if (ignoreArticles) it.withoutLeadingArticle() else it }
+            // KMK <--
             title1.compareToWithCollator(title2)
         }
 
@@ -1537,6 +1572,20 @@ class LibraryScreenModel(
         libraryPreferences.lastUsedCategory.set(newIndex)
     }
 
+    // KMK -->
+    fun pickSection(category: Category, section: LibrarySection) {
+        val picks = mutableState.updateAndGet {
+            it.copy(pickedSections = it.pickedSections + (category.id to section.id))
+        }.pickedSections
+        libraryPreferences.lastUsedSubCategories.set(LibrarySection.savePicks(picks))
+    }
+
+    fun toggleSectionRow() {
+        val show = mutableState.updateAndGet { it.copy(showSectionRow = !it.showSectionRow) }.showSectionRow
+        libraryPreferences.showSubCategoryRow.set(show)
+    }
+    // KMK <--
+
     fun openChangeCategoryDialog() {
         screenModelScope.launchIO {
             // Create a copy of selected manga
@@ -1789,6 +1838,10 @@ class LibraryScreenModel(
         val tracksMap: Map</* Manga */ Long, List<Track>> = emptyMap(),
         val allTracks: Map<Long, List<Track>> = emptyMap(),
         val loggedInTrackerIds: Set<Long> = emptySet(),
+        // KMK -->
+        /** Every combination of categories in the library, before searching and filtering. */
+        val categorySets: Set<List<Long>> = emptySet(),
+        // KMK <--
     ) {
         val favoritesById by lazy { favorites.associateBy { it.id } }
     }
@@ -1819,6 +1872,11 @@ class LibraryScreenModel(
         val filterCategory: Boolean = false,
         val includedCategories: ImmutableSet<Long> = persistentSetOf(),
         val excludedCategories: ImmutableSet<Long> = persistentSetOf(),
+        /** The row under each main category that has sub-categories, by main category ID. */
+        private val sections: Map<Long, List<LibrarySection>> = emptyMap(),
+        /** The section last picked for each main category. */
+        val pickedSections: Map<Long, Long> = emptyMap(),
+        val showSectionRow: Boolean = true,
         // KMK <--
     ) {
         /**
@@ -1874,8 +1932,26 @@ class LibraryScreenModel(
             return getItemsForCategory(category)
         }
 
+        // KMK -->
+        fun getSections(category: Category): List<LibrarySection> = sections[category.id].orEmpty()
+
+        /** What is showing under [category], or null when it has no sub-categories. All when the pick is gone. */
+        fun getShownSection(category: Category): LibrarySection? {
+            val available = getSections(category)
+            return available.find { it.id == pickedSections[category.id] } ?: available.firstOrNull()
+        }
+
+        /** What to name next to [category] while the row that shows it is folded away. */
+        fun getFoldedSection(category: Category): LibrarySection? =
+            getShownSection(category).takeIf { !showSectionRow }
+
+        /** The manga that updating the open tab should check. */
+        val activeScope: CategoryScope?
+            get() = activeCategory?.let { getShownSection(it)?.scope ?: CategoryScope(setOf(it.id)) }
+        // KMK <--
+
         fun getItemsForCategory(category: Category): List<LibraryItem> {
-            return groupedFavorites[category].orEmpty().fastMapNotNull { libraryData.favoritesById[it] }
+            return /* KMK --> */ (getShownSection(category)?.mangaIds ?: groupedFavorites[category].orEmpty()) /* KMK <-- */.fastMapNotNull { libraryData.favoritesById[it] }
         }
 
         fun getItemCountForCategory(category: Category): Int? {

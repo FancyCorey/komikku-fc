@@ -1,5 +1,6 @@
 package eu.kanade.presentation.browse.components
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -18,6 +19,7 @@ import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.ImmutableList
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -94,7 +96,10 @@ fun SavedSearchCreateDialog(
     var textFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
     }
-    val context = LocalContext.current
+    // KMK -->
+    val searchName = textFieldValue.text.trim()
+    val replaces = searchName in currentSavedSearches
+    // KMK <--
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(text = stringResource(SYMR.strings.save_search)) },
@@ -107,29 +112,91 @@ fun SavedSearchCreateDialog(
                 placeholder = {
                     Text(text = stringResource(SYMR.strings.save_search_hint))
                 },
+                // KMK -->
+                supportingText = if (replaces) {
+                    { Text(text = stringResource(KMR.strings.saved_searches_replace_summary)) }
+                } else {
+                    null
+                },
+                // KMK <--
             )
         },
         properties = DialogProperties(
             usePlatformDefaultWidth = true,
         ),
         confirmButton = {
+            // KMK -->
             TextButton(
+                enabled = searchName.isNotEmpty(),
                 onClick = {
-                    val searchName = textFieldValue.text.trim()
-                    if (searchName.isNotBlank() && searchName !in currentSavedSearches) {
-                        saveSearch(searchName)
-                        onDismissRequest()
-                    } else {
-                        context.toast(SYMR.strings.save_search_invalid_name)
-                    }
+                    saveSearch(searchName)
+                    onDismissRequest()
+                },
+            ) {
+                Text(
+                    text = stringResource(
+                        if (replaces) KMR.strings.saved_searches_replace else MR.strings.action_ok,
+                    ),
+                )
+            }
+            // KMK <--
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_cancel))
+            }
+        },
+    )
+}
+
+/** KMK: renames a saved search, or goes on to delete it. */
+@Composable
+fun SavedSearchEditDialog(
+    onDismissRequest: () -> Unit,
+    name: String,
+    currentSavedSearches: ImmutableList<String>,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var text by rememberSaveable { mutableStateOf(name) }
+    val newName = text.trim()
+    val taken = newName != name && newName in currentSavedSearches
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(text = stringResource(KMR.strings.saved_searches_rename)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                isError = taken,
+                modifier = Modifier.fillMaxWidth(),
+                supportingText = if (taken) {
+                    { Text(text = stringResource(KMR.strings.saved_searches_name_taken)) }
+                } else {
+                    null
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = newName.isNotEmpty() && newName != name && !taken,
+                onClick = {
+                    onRename(newName)
+                    onDismissRequest()
                 },
             ) {
                 Text(text = stringResource(MR.strings.action_ok))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text(text = stringResource(MR.strings.action_cancel))
+            Row {
+                TextButton(onClick = onDelete) {
+                    Text(text = stringResource(MR.strings.action_delete))
+                }
+                TextButton(onClick = onDismissRequest) {
+                    Text(text = stringResource(MR.strings.action_cancel))
+                }
             }
         },
     )

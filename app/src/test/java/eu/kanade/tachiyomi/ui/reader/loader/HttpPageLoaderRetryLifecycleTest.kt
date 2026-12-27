@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -229,6 +230,41 @@ class HttpPageLoaderRetryLifecycleTest {
     }
 
     @Test
+    fun `saving mobile data loads fewer pages ahead, on mobile data only`() = runBlocking {
+        suspend fun loadedAhead(save: Boolean, mobileData: Boolean): Int {
+            val pages = List(9) { ReaderPage(index = it, imageUrl = "https://example.invalid/$it") }
+            val chapter = loadedChapter(*pages.toTypedArray())
+            val cache = mockk<ChapterCache>(relaxed = true)
+            every { cache.isImageInCache(any()) } returns true
+            val loader = HttpPageLoader(
+                chapter = chapter,
+                source = mockk<HttpSource>(relaxed = true),
+                chapterCache = cache,
+                readerPreferences = ReaderPreferences(FakePreferenceStore()).apply {
+                    saveMobileData.set(save)
+                    preloadSize.set(6)
+                },
+                sourcePreferences = SourcePreferences(FakePreferenceStore()),
+                isMobileData = { mobileData },
+            )
+            val reading = launch(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) { loader.loadPage(pages[0]) }
+            try {
+                val expected = if (save && mobileData) 2 else 6
+                withTimeout(5_000) { pages[expected].statusFlow.first { it == Page.State.Ready } }
+                // Time for a page too many to load as well
+                delay(200)
+                return pages.count { it.status == Page.State.Ready } - 1
+            } finally {
+                reading.cancelAndJoin()
+                loader.recycle()
+            }
+        }
+        assertEquals(2, loadedAhead(save = true, mobileData = true))
+        assertEquals(6, loadedAhead(save = true, mobileData = false))
+        assertEquals(6, loadedAhead(save = false, mobileData = true))
+    }
+
+    @Test
     fun `cancelling one page subscription leaves the shared request queued for the other`() = runBlocking {
         val page = ReaderPage(index = 0, imageUrl = "https://example.invalid/shared")
         val chapter = loadedChapter(page)
@@ -370,10 +406,10 @@ class HttpPageLoaderRetryLifecycleTest {
         }
     }
 
-    private fun loadedChapter(page: ReaderPage): ReaderChapter {
+    private fun loadedChapter(vararg pages: ReaderPage): ReaderChapter {
         val chapter = ReaderChapter(Chapter.create().copy(id = 913L, mangaId = 914L))
-        page.chapter = chapter
-        chapter.state = ReaderChapter.State.Loaded(listOf(page))
+        pages.forEach { it.chapter = chapter }
+        chapter.state = ReaderChapter.State.Loaded(pages.toList())
         return chapter
     }
 

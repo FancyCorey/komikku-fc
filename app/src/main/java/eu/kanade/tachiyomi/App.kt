@@ -39,6 +39,7 @@ import eu.kanade.domain.KMKDomainModule
 import eu.kanade.domain.SYDomainModule
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.domain.track.interactor.FillCategoriesByStatus
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
@@ -221,6 +222,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 }
             }
             .launchIn(scope)
+
+        // KMK -->
+        scope.launch(Dispatchers.IO) { Injekt.get<FillCategoriesByStatus>().follow() }
+        // KMK <--
 
         privacyPreferences.analytics
             .changes()

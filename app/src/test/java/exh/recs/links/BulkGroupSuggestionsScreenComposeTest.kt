@@ -81,6 +81,46 @@ class BulkGroupSuggestionsScreenComposeTest {
         applyLastSuggestion(failed = false, result = "Grouped 1.", incomplete = true)
     }
 
+    @Test
+    fun findDuplicatesSaysWhatItDoesWithoutGroups() {
+        val found = mutableStateOf(true)
+        val sameNameSets = mutableStateOf(0)
+        val saved = mutableStateOf<Int?>(3)
+        var opened = 0
+        compose.setContent {
+            MaterialTheme {
+                BulkGroupSuggestionsContent(
+                    hasSuggestions = found.value,
+                    outcome = null,
+                    leftAlone = false,
+                    selectedCount = 9,
+                    working = saved.value != null,
+                    saved = saved.value,
+                    findDuplicates = true,
+                    sameNameSets = sameNameSets.value,
+                    onSameName = { opened++ },
+                    onApply = {},
+                ) {
+                    item { Text("Suggestion row") }
+                }
+            }
+        }
+        compose.onNodeWithText("may be the same manga from different sources", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Suggestion row").assertIsDisplayed()
+        compose.onNodeWithText("Review").assertDoesNotExist()
+        compose.onNodeWithText("Adding to groups (3 of 9)").assertIsNotEnabled()
+        compose.runOnIdle { saved.value = null }
+        compose.onNodeWithText("Add to groups (9)").assertIsEnabled()
+
+        compose.runOnIdle { found.value = false }
+        compose.onNodeWithText("No duplicates found in your library.").assertIsDisplayed()
+
+        compose.runOnIdle { sameNameSets.value = 2 }
+        compose.onNodeWithText("No other duplicates found in your library.").assertIsDisplayed()
+        compose.onNodeWithText("2 names are used by more than one group").assertIsDisplayed().performClick()
+        assertEquals(1, opened)
+    }
+
     private fun applyLastSuggestion(failed: Boolean, result: String, incomplete: Boolean = false) {
         val hasSuggestions = mutableStateOf(true)
         val working = mutableStateOf(true)

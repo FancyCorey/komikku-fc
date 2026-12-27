@@ -9,6 +9,8 @@ import androidx.core.content.pm.PackageInfoCompat
 import eu.kanade.domain.extension.interactor.TrustExtension
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.model.ExtensionLoadProblem
+import eu.kanade.tachiyomi.extension.model.ExtensionNotLoaded
 import eu.kanade.tachiyomi.extension.model.LoadResult
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.SourceFactory
@@ -265,8 +267,13 @@ internal object ExtensionLoader {
             val stores = if (extPkgs.isNotEmpty()) getExtensionStores.get() else emptyList()
             extPkgs.map { extension ->
                 async {
-                    blockedResult(extension, blocks)?.also {
+                    blockedResult(extension, blocks)?.let {
                         logcat(LogPriority.WARN) { "KMK extension safety: unsafe extension blocked" }
+                        if (blocks.blocksPackage(it.pkgName)) {
+                            notLoaded(context, extension.packageInfo, ExtensionLoadProblem.BLOCKED)
+                        } else {
+                            it
+                        }
                     } ?: loadExtension(context, extension, stores)
                 }
             }.awaitAll()
@@ -288,7 +295,9 @@ internal object ExtensionLoader {
         }
         if (blocks.blocksPackage(pkgName)) {
             logcat(LogPriority.WARN) { "KMK extension safety: unsafe extension reload blocked" }
-            return blockedPackage(pkgName)
+            return getExtensionPackageInfoFromPkgName(context, pkgName)
+                ?.let { notLoaded(context, it, ExtensionLoadProblem.BLOCKED) }
+                ?: blockedPackage(pkgName)
         }
         var extensionPackage = lookupExtensionForReload(context, pkgName) ?: return LoadResult.Error
         if (extensionPackage.isShared) {
@@ -396,14 +405,13 @@ internal object ExtensionLoader {
         val appInfo = pkgInfo.applicationInfo!!
         val pkgName = pkgInfo.packageName
 
-        val extName = appInfo.metaData.getString(METADATA_NAME)
-            ?: pkgManager.getApplicationLabel(appInfo).toString().substringAfter("Tachiyomi: ")
+        val extName = appInfo.extensionName(pkgManager)
         val versionName = pkgInfo.versionName
         val versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
 
         if (versionName.isNullOrEmpty()) {
             logcat(LogPriority.WARN) { "Extension metadata is missing a version name" }
-            return LoadResult.Error
+            return notLoaded(context, pkgInfo, ExtensionLoadProblem.BROKEN)
         }
 
         // Validate lib version
@@ -416,13 +424,13 @@ internal object ExtensionLoader {
             logcat(LogPriority.WARN) {
                 "Lib version is $libVersion, while only version(s) ${SUPPORTED_LIB_VERSIONS.joinToString()} are supported"
             }
-            return LoadResult.Error
+            return notLoaded(context, pkgInfo, ExtensionLoadProblem.ofLibVersion(libVersion, SUPPORTED_LIB_VERSIONS))
         }
 
         val signatures = getSignatures(pkgInfo)
         if (signatures.isNullOrEmpty()) {
             logcat(LogPriority.WARN) { "Extension signature is missing" }
-            return LoadResult.Error
+            return notLoaded(context, pkgInfo, ExtensionLoadProblem.BROKEN)
         }
         val origin = stores.firstOrNull { store -> signatures.all { it == store.signingKey } }
         if (!trustExtension.isTrusted(pkgInfo, signatures)) {
@@ -442,8 +450,7 @@ internal object ExtensionLoader {
             return LoadResult.Untrusted(extension)
         }
 
-        val isNsfw = appInfo.metaData.getInt(METADATA_CONTENT_WARNING) > 0 ||
-            appInfo.metaData.getInt(METADATA_NSFW) == 1
+        val isNsfw = appInfo.isNsfwExtension()
         if (!loadNsfwSource && isNsfw) {
             logcat(LogPriority.WARN) { "NSFW extension rejected by policy" }
             return LoadResult.Error
@@ -453,7 +460,7 @@ internal object ExtensionLoader {
             ChildFirstPathClassLoader(appInfo.sourceDir, null, context.classLoader)
         } catch (_: Exception) {
             logcat(LogPriority.ERROR) { "Extension class-loader creation failed" }
-            return LoadResult.Error
+            return notLoaded(context, pkgInfo, ExtensionLoadProblem.BROKEN)
         }
 
         val sources = appInfo.metaData.getString(METADATA_SOURCE_CLASS)!!
@@ -473,9 +480,9 @@ internal object ExtensionLoader {
                         is SourceFactory -> obj.createSources()
                         else -> throw Exception("Unknown source class type: ${obj.javaClass}")
                     }
-                } catch (_: Throwable) {
+                } catch (e: Throwable) {
                     logcat(LogPriority.ERROR) { "Extension source loading failed" }
-                    return LoadResult.Error
+                    return notLoaded(context, pkgInfo, ExtensionLoadProblem.ofError(e))
                 }
             }
 
@@ -506,6 +513,32 @@ internal object ExtensionLoader {
         )
         return LoadResult.Success(extension)
     }
+
+    // KMK -->
+    private fun ApplicationInfo.isNsfwExtension(): Boolean =
+        metaData.getInt(METADATA_CONTENT_WARNING) > 0 || metaData.getInt(METADATA_NSFW) == 1
+
+    private fun ApplicationInfo.extensionName(packageManager: PackageManager): String =
+        metaData.getString(METADATA_NAME)
+            ?: packageManager.getApplicationLabel(this).toString().substringAfter("Tachiyomi: ")
+
+    private fun notLoaded(context: Context, pkgInfo: PackageInfo, problem: ExtensionLoadProblem): LoadResult {
+        val appInfo = pkgInfo.applicationInfo!!
+        val isNsfw = appInfo.isNsfwExtension()
+        // Someone who turned these sources off shouldn't see their names either
+        if (!loadNsfwSource && isNsfw) return LoadResult.Error
+        val extension = Extension.Untrusted(
+            name = appInfo.extensionName(context.packageManager),
+            pkgName = pkgInfo.packageName,
+            versionName = pkgInfo.versionName.orEmpty(),
+            versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo),
+            libVersion = 0.0,
+            signatureHash = getSignatures(pkgInfo)?.lastOrNull().orEmpty(),
+            isNsfw = isNsfw,
+        )
+        return LoadResult.NotLoaded(ExtensionNotLoaded(extension, problem))
+    }
+    // KMK <--
 
     /**
      * Choose which extension package to use based on version code

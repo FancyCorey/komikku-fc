@@ -214,7 +214,12 @@ chapter_counts AS (
     LEFT JOIN excluded_scanlators ES
     ON C.manga_id = ES.manga_id
     AND coalesce(C.scanlator, '') = ES.scanlator
+    -- KMK -->
+    LEFT JOIN hidden_chapters HC
+    ON HC.chapter_id = C._id
+    -- KMK <--
     WHERE ES.scanlator IS NULL
+    AND HC.chapter_id IS NULL -- KMK
     GROUP BY M._id
 )
 SELECT

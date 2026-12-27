@@ -113,6 +113,7 @@ import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
+import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.util.system.activeNetworkState
@@ -178,6 +179,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
             hasConnection = { context.activeNetworkState().isConnected },
         )
     }
+    val aniListCharts = rememberScreenModel { exh.recs.anilist.AniListChartsScreenModel() }
     LaunchedEffect(screenModel, context) {
         context.networkStateFlow().collect { network ->
             if (!network.isConnected) screenModel.onConnectionLost()
@@ -1048,6 +1050,17 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 selectedManga = ForYouSelectionPolicy.clear()
                                 if (ids.isNotEmpty()) navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids))
                             },
+                            aniListRow = { enabled ->
+                                exh.recs.anilist.AniListChartsRow(
+                                    state = aniListCharts.state.collectAsState().value,
+                                    enabled = enabled,
+                                    onLoad = aniListCharts::load,
+                                    onChoose = aniListCharts::choose,
+                                    onOpen = { entry ->
+                                        navigator.push(entry.mangaId?.let { MangaScreen(it) } ?: GlobalSearchScreen(entry.title))
+                                    },
+                                )
+                            },
                             onRetrySource = screenModel::retrySource,
                             onRetryFailedSources = screenModel::retryFailedSources,
                             // KMK v0.8.24
@@ -1232,6 +1245,8 @@ internal fun PersonalRecommendationsContent(
     onTrackLocallySelected: () -> Unit = {},
     // KMK v0.9.0
     onWhyThisSelected: () -> Unit = {},
+    /** AniList's own lists, under everything picked for the reader. */
+    aniListRow: (@Composable (enabled: Boolean) -> Unit)? = null,
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
 ) = CompositionLocalProvider(LocalOfflineCovers provides state.isOffline) {
     // Keep the viewport through eligibility checks without keeping unverified rows visible.
@@ -1799,6 +1814,9 @@ internal fun PersonalRecommendationsContent(
                                 }
                             }
                             if (!restingAtTop) restingCard()
+                            if (aniListRow != null && allDone && !useFocusedResults) {
+                                item(key = "anilist_charts", contentType = "anilist") { aniListRow(!selectionMode) }
+                            }
                         }
                         // KMK --> v0.7.29
                     }

@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.data.backup.models.IntPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.LongPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.matchCategories
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.preference.DatabaseBackedPreferenceStore
 import eu.kanade.tachiyomi.data.updater.AppUpdateJob
@@ -68,8 +69,10 @@ class PreferenceRestorer(
         backupCategories: List<BackupCategory>? = null,
     ): Int {
         val allCategories = if (backupCategories != null) getCategories.await() else emptyList()
-        val categoriesByName = allCategories.associateBy { it.name }
-        val backupCategoriesById = backupCategories?.associateBy { it.id.toString() }.orEmpty()
+        // KMK -->
+        val categoriesByBackupId = matchCategories(backupCategories.orEmpty(), allCategories)
+            .entries.associate { (backup, saved) -> backup.id.toString() to saved }
+        // KMK <--
         val prefs = preferenceStore.getAll()
         var failed = 0
         toRestore.forEach { (key, value) ->
@@ -95,8 +98,7 @@ class PreferenceRestorer(
                     is IntPreferenceValue -> {
                         if (prefs[key] is Int?) {
                             val newValue = if (key == LibraryPreferences.DEFAULT_CATEGORY_PREF_KEY) {
-                                backupCategoriesById[value.value.toString()]
-                                    ?.let { categoriesByName[it.name]?.id?.toInt() }
+                                /* KMK --> */ categoriesByBackupId[value.value.toString()]?.id?.toInt() /* KMK <-- */
                             } else {
                                 value.value
                             }
@@ -130,8 +132,7 @@ class PreferenceRestorer(
                                 key,
                                 value.value,
                                 preferenceStore,
-                                backupCategoriesById,
-                                categoriesByName,
+                                categoriesByBackupId,
                             )
                             if (!restored) {
                                 // KMK -->
@@ -186,17 +187,12 @@ class PreferenceRestorer(
         key: String,
         value: Set<String>,
         preferenceStore: PreferenceStore,
-        backupCategoriesById: Map<String, BackupCategory>,
-        categoriesByName: Map<String, Category>,
+        categoriesByBackupId: Map<String, Category>,
     ): Boolean {
         val categoryPreferences = LibraryPreferences.categoryPreferenceKeys + DownloadPreferences.categoryPreferenceKeys
         if (key !in categoryPreferences) return false
 
-        val ids = value.mapNotNull {
-            backupCategoriesById[it]?.name?.let { name ->
-                categoriesByName[name]?.id?.toString()
-            }
-        }
+        val ids = value.mapNotNull { categoriesByBackupId[it]?.id?.toString() }
 
         if (ids.isNotEmpty()) {
             preferenceStore.getStringSet(key) += ids

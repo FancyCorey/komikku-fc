@@ -50,6 +50,28 @@ class GetApplicationReleaseTest {
     }
 
     @Test
+    fun `a skipped version is not offered again, but a later one is, and a check by hand shows both`() = runTest {
+        fun release(tag: String) = Release(tag, "Notes", "link", "apk")
+        suspend fun offered(vararg tags: String, forceCheck: Boolean = false): String? {
+            coEvery { releaseService.releaseNotes(any()) } returns tags.map(::release)
+            val arguments = GetApplicationRelease.Arguments(
+                isFoss = false,
+                isPreview = false,
+                commitCount = 0,
+                versionName = "v0.8.22",
+                repository = "FancyCorey/komikku-KMK",
+                forceCheck = forceCheck,
+                skippedVersion = "v0.8.23",
+            )
+            return (getApplicationRelease.await(arguments) as? GetApplicationRelease.Result.NewUpdate)?.release?.version
+        }
+        offered("v0.8.23") shouldBe null
+        offered("v0.8.23", "v0.8.22-fix1") shouldBe null
+        offered("v0.8.23", "v0.8.24") shouldBe "v0.8.24"
+        offered("v0.8.23", forceCheck = true) shouldBe "v0.8.23"
+    }
+
+    @Test
     fun `draft and prerelease builds are not offered to stable users`() = runTest {
         coEvery { releaseService.releaseNotes(any()) } returns listOf(
             Release("v0.8.24", "Draft", "link", "apk", draft = true),

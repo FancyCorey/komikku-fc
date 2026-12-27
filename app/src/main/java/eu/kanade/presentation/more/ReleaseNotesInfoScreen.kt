@@ -49,6 +49,8 @@ fun ReleaseNotesInfoScreen(
     onOpenInBrowser: () -> Unit,
     rejectText: String? = null,
     onRejectClick: (() -> Unit)? = null,
+    skipText: String? = null,
+    onSkipClick: (() -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     // The notes load after the first frame when the app process was restored, so the saved
@@ -63,6 +65,8 @@ fun ReleaseNotesInfoScreen(
         onAcceptClick = onAcceptClick,
         rejectText = rejectText,
         onRejectClick = onRejectClick,
+        skipText = skipText,
+        onSkipClick = onSkipClick,
         listState = if (releaseNotes is State.Loading) loadingListState else listState,
     ) {
         releaseNotesItems(

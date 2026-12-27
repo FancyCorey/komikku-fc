@@ -31,6 +31,35 @@ object NotificationHandler {
         )
     }
 
+    /**
+     * Returns [PendingIntent] that opens a page in the app.
+     *
+     * @param context context of application
+     * @param action the page's action in [Constants], handled by [MainActivity]
+     */
+    internal fun openPagePendingActivity(context: Context, action: String): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java)
+            .setAction(action)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    /** Returns [PendingIntent] that brings the app back to the page it was on, such as the reader. */
+    internal fun returnToAppPendingActivity(context: Context): PendingIntent? {
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
+        return PendingIntent.getActivity(
+            context,
+            0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     // KMK v0.9.0
     /** Opens Data and storage with Storage location highlighted. */
     internal fun openStorageLocationPendingActivity(context: Context): PendingIntent {

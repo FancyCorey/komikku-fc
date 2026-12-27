@@ -10,6 +10,7 @@ import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -20,12 +21,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import eu.kanade.tachiyomi.R
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import androidx.compose.ui.res.stringResource as androidStringResource
 
 @Composable
 fun ReorderableCollectionItemScope.CategoryListItem(
@@ -34,10 +38,24 @@ fun ReorderableCollectionItemScope.CategoryListItem(
     onDelete: () -> Unit,
     // KMK -->
     onHide: () -> Unit,
+    hiddenByMain: Boolean,
+    onDragStarted: () -> Unit,
+    onDragStopped: () -> Unit,
     // KMK <--
     modifier: Modifier = Modifier,
 ) {
-    ElevatedCard(modifier = modifier) {
+    // KMK -->
+    val isHidden = category.hidden || hiddenByMain
+    val isSubCategory = category.parentId != null
+    ElevatedCard(
+        modifier = modifier.padding(start = if (isSubCategory) MaterialTheme.padding.large else 0.dp),
+        colors = if (isSubCategory) {
+            CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        } else {
+            CardDefaults.elevatedCardColors()
+        },
+    ) {
+        // KMK <--
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -54,28 +72,29 @@ fun ReorderableCollectionItemScope.CategoryListItem(
                 contentDescription = null,
                 modifier = Modifier
                     .padding(MaterialTheme.padding.medium)
-                    .draggableHandle(),
+                    .draggableHandle(/* KMK --> */ onDragStarted = { onDragStarted() }, onDragStopped = onDragStopped /* KMK <-- */),
             )
             Text(
                 text = category.name,
                 // KMK -->
-                color = LocalContentColor.current.let { if (category.hidden) it.copy(alpha = 0.6f) else it },
-                textDecoration = TextDecoration.LineThrough.takeIf { category.hidden },
+                color = LocalContentColor.current.let { if (isHidden) it.copy(alpha = 0.6f) else it },
+                textDecoration = TextDecoration.LineThrough.takeIf { isHidden },
                 // KMK <--
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onRename) {
                 Icon(
                     imageVector = Icons.Outlined.Edit,
-                    contentDescription = stringResource(MR.strings.action_rename_category),
+                    contentDescription = /* KMK --> */ androidStringResource(R.string.sub_categories_edit) /* KMK <-- */,
                 )
             }
             // KMK -->
             IconButton(
                 onClick = onHide,
+                enabled = !hiddenByMain,
                 content = {
                     Icon(
-                        imageVector = if (category.hidden) {
+                        imageVector = if (isHidden) {
                             Icons.Outlined.Visibility
                         } else {
                             Icons.Outlined.VisibilityOff

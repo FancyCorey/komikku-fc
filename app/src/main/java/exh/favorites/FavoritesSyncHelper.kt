@@ -37,8 +37,8 @@ import tachiyomi.domain.category.interactor.CreateCategoryWithName
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.interactor.UpdateCategory
-import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.category.model.CategoryUpdate
+import tachiyomi.domain.category.model.mainCategories
 import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.model.FavoriteEntry
@@ -204,7 +204,8 @@ class FavoritesSyncHelper(val context: Context) {
 
     private suspend fun applyRemoteCategories(categories: List<String>) {
         val localCategories = getCategories.await()
-            .filterNot(Category::isSystemCategory)
+            // KMK: E-Hentai has a flat list, so only main categories have a place in it
+            .mainCategories()
 
         categories.forEachIndexed { index, remote ->
             val local = localCategories.getOrElse(index) {
@@ -214,13 +215,12 @@ class FavoritesSyncHelper(val context: Context) {
                 }
             }
 
-            // Ensure consistent ordering and naming
-            if (local.name != remote || local.order != index.toLong()) {
+            // Ensure consistent naming. KMK: the order already is, and the saved numbers also count sub-categories.
+            if (local.name != remote) {
                 val result = updateCategory.await(
                     CategoryUpdate(
                         id = local.id,
-                        order = index.toLong().takeIf { it != local.order },
-                        name = remote.takeIf { it != local.name },
+                        name = remote,
                     ),
                 )
                 if (result is UpdateCategory.Result.Error) {
@@ -362,7 +362,9 @@ class FavoritesSyncHelper(val context: Context) {
 
         val insertedMangaCategories = mutableListOf<Pair<Long, Manga>>()
         val categories = getCategories.await()
-            .filterNot(Category::isSystemCategory)
+            // KMK -->
+            .mainCategories()
+        // KMK <--
 
         // Apply additions
         throttleManager.resetThrottle()

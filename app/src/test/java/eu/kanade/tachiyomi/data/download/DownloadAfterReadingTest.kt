@@ -90,7 +90,10 @@ class DownloadAfterReadingTest {
                 context = context,
                 provider = provider,
                 cache = mockk(relaxed = true),
-                getCategories = mockk { coEvery { await(manga.id) } returns emptyList() },
+                getCategories = mockk {
+                    coEvery { await() } returns emptyList()
+                    coEvery { await(manga.id) } returns emptyList()
+                },
                 sourceManager = sources,
                 downloadPreferences = DownloadPreferences(prefs).also {
                     it.removeBookmarkedChapters.set(false)
@@ -611,7 +614,10 @@ class DownloadAfterReadingTest {
                 context = context,
                 provider = provider,
                 cache = cache,
-                getCategories = mockk { coEvery { await(manga.id) } coAnswers { categories() } },
+                getCategories = mockk {
+                    coEvery { await() } returns emptyList()
+                    coEvery { await(manga.id) } coAnswers { categories() }
+                },
                 sourceManager = mockk { every { get(manga.source) } returns source },
                 downloadPreferences = settings,
                 sourcePreferences = SourcePreferences(prefs),
@@ -1272,7 +1278,10 @@ class DownloadAfterReadingTest {
             context = context,
             provider = provider,
             cache = mockk(relaxed = true),
-            getCategories = mockk { coEvery { await(manga.id) } coAnswers { categories() } },
+            getCategories = mockk {
+                coEvery { await() } returns emptyList()
+                coEvery { await(manga.id) } coAnswers { categories() }
+            },
             sourceManager = mockk { every { get(manga.source) } returns source },
             downloadPreferences = settings,
             sourcePreferences = SourcePreferences(prefs),
@@ -1331,7 +1340,10 @@ class DownloadAfterReadingTest {
                 context = ApplicationProvider.getApplicationContext<Application>(),
                 provider = provider,
                 cache = cache,
-                getCategories = mockk { coEvery { await(manga.id) } returns emptyList() },
+                getCategories = mockk {
+                    coEvery { await() } returns emptyList()
+                    coEvery { await(manga.id) } returns emptyList()
+                },
                 sourceManager = mockk { every { get(manga.source) } returns source },
                 downloadPreferences = settings,
                 sourcePreferences = SourcePreferences(prefs),
@@ -1454,7 +1466,10 @@ class DownloadAfterReadingTest {
                 context = context,
                 provider = provider,
                 cache = cache,
-                getCategories = mockk { coEvery { await(any()) } returns emptyList() },
+                getCategories = mockk {
+                    coEvery { await() } returns emptyList()
+                    coEvery { await(any()) } returns emptyList()
+                },
                 sourceManager = mockk { every { get(eligible.source) } returns source },
                 downloadPreferences = DownloadPreferences(prefs).also { it.removeBookmarkedChapters.set(false) },
                 sourcePreferences = SourcePreferences(prefs),
@@ -1571,6 +1586,7 @@ class DownloadAfterReadingTest {
                 provider = provider,
                 cache = mockk(relaxed = true),
                 getCategories = mockk {
+                    coEvery { await() } returns emptyList()
                     coEvery { await(eligible.id) } returns emptyList()
                     coEvery { await(excluded.id) } returns listOf(Category(7L, "Keep downloads", 0L, 0L, false))
                 },

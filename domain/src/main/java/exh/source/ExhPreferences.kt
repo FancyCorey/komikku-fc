@@ -16,6 +16,8 @@ class ExhPreferences(
             AppUpdatePolicy.DEVICE_ONLY_ON_WIFI,
         ),
     )
+
+    val skippedAppVersion: Preference<String> = preferenceStore.getString(Preference.appStateKey("skipped_app_version"), "")
     // KMK <--
 
     // SY -->

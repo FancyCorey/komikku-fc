@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +28,8 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.LogoHeader
+import eu.kanade.presentation.more.settings.LocalPreferenceHighlighted
+import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.presentation.more.settings.widget.PreferenceGroupHeader
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.util.LocalBackPress
@@ -73,6 +78,7 @@ import java.time.ZoneId
 
 // KMK v0.8.25: this fork's repository, for the Komikku FC links
 private val FORK_REPOSITORY_URL = "https://github.com/${getGithubRepo()}"
+private const val FORK_DISCORD_URL = "https://discord.gg/TCPj3wSswr"
 
 class AboutScreen : Screen() {
     @Composable
@@ -85,6 +91,16 @@ class AboutScreen : Screen() {
         var isCheckingUpdates by remember { mutableStateOf(false) }
 
         // KMK -->
+        val listState = rememberLazyListState()
+        val updatesTitle = stringResource(MR.strings.check_for_updates)
+        val highlightKey = SearchableSettings.highlightKey
+        val highlightRequest = SearchableSettings.highlightRequest
+        if (highlightKey != null) {
+            LaunchedEffect(highlightRequest) {
+                listState.animateScrollToItem(0)
+                SearchableSettings.highlightKey = null
+            }
+        }
         var isCheckingWhatsComing by remember { mutableStateOf(false) }
         // KMK <--
 
@@ -98,6 +114,7 @@ class AboutScreen : Screen() {
             },
         ) { contentPadding ->
             ScrollbarLazyColumn(
+                state = listState,
                 contentPadding = contentPadding,
             ) {
                 item {
@@ -117,40 +134,43 @@ class AboutScreen : Screen() {
 
                 if (updaterEnabled) {
                     item {
-                        TextPreferenceWidget(
-                            title = stringResource(MR.strings.check_for_updates),
-                            widget = {
-                                AnimatedVisibility(visible = isCheckingUpdates) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(28.dp),
-                                        strokeWidth = 3.dp,
-                                    )
-                                }
-                            },
-                            onPreferenceClick = {
-                                if (!isCheckingUpdates) {
-                                    scope.launch {
-                                        isCheckingUpdates = true
-
-                                        checkVersion(
-                                            context = context,
-                                            onAvailableUpdate = { result ->
-                                                val updateScreen = NewUpdateScreen(
-                                                    versionName = result.release.version,
-                                                    changelogInfo = result.release.info,
-                                                    releaseLink = result.release.releaseLink,
-                                                    downloadLink = result.release.downloadLink,
-                                                )
-                                                navigator.push(updateScreen)
-                                            },
-                                            onFinish = {
-                                                isCheckingUpdates = false
-                                            },
+                        // KMK: flashes when an update notification opened this page
+                        CompositionLocalProvider(LocalPreferenceHighlighted provides (highlightKey == updatesTitle)) {
+                            TextPreferenceWidget(
+                                title = updatesTitle,
+                                widget = {
+                                    AnimatedVisibility(visible = isCheckingUpdates) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(28.dp),
+                                            strokeWidth = 3.dp,
                                         )
                                     }
-                                }
-                            },
-                        )
+                                },
+                                onPreferenceClick = {
+                                    if (!isCheckingUpdates) {
+                                        scope.launch {
+                                            isCheckingUpdates = true
+
+                                            checkVersion(
+                                                context = context,
+                                                onAvailableUpdate = { result ->
+                                                    val updateScreen = NewUpdateScreen(
+                                                        versionName = result.release.version,
+                                                        changelogInfo = result.release.info,
+                                                        releaseLink = result.release.releaseLink,
+                                                        downloadLink = result.release.downloadLink,
+                                                    )
+                                                    navigator.push(updateScreen)
+                                                },
+                                                onFinish = {
+                                                    isCheckingUpdates = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
 
@@ -226,6 +246,11 @@ class AboutScreen : Screen() {
                             .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.Center,
                     ) {
+                        LinkIcon(
+                            label = "Discord",
+                            icon = CustomIcons.Discord,
+                            url = FORK_DISCORD_URL,
+                        )
                         LinkIcon(
                             label = "GitHub",
                             icon = CustomIcons.Github,

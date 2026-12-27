@@ -1,5 +1,6 @@
 package mihon.domain.migration.usecases
 
+import eu.kanade.domain.chapter.interactor.PageBookmarks
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.manga.model.hasCustomCover
 import eu.kanade.domain.source.service.SourcePreferences
@@ -79,6 +80,7 @@ class MigrateMangaUseCase(
     private val upsertHistory: UpsertHistory,
     // KMK v0.8.21-fix2: explicit manga migration must carry local tracking's source relationship.
     private val localTrackerRepository: LocalTrackerRepository,
+    private val pageBookmarks: PageBookmarks,
     // KMK <--
 ) {
     private val enhancedServices by lazy { trackerManager.trackers.filterIsInstance<EnhancedTracker>() }
@@ -209,6 +211,7 @@ class MigrateMangaUseCase(
                     // SY -->
                     upsertHistory.awaitAll(historyUpdates)
                     // SY <--
+                    pageBookmarks.carryOver(pageBookmarks.of(prevMangaChapters), mangaChapters) // KMK
                 }
             }
 

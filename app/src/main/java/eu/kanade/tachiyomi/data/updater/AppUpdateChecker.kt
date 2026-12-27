@@ -45,6 +45,7 @@ class AppUpdateChecker(
                     // KMK -->
                     // "What's coming" lists all upcoming changes, real updates go one version at a time
                     peek = peekIntoPreview,
+                    skippedVersion = exhPreferences.skippedAppVersion.get().ifEmpty { null },
                     // KMK <--
                 ),
             )

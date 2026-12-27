@@ -88,9 +88,6 @@ class DriveJournalTest {
         val partial = Backup(listOf(a, imported))
         val replay = journal.resolve(scope, partial, accepted, "\"1\"") { error("unexpected write") }
         assertTrue(replay.replay)
-        imported.notes = "Edited"
-        val shared = Backup(listOf(a, BackupManga(1, "/b", "Second"), c))
-        assertConflict { journal.resolve(scope, partial, shared, "\"1\"") { empty } }
         assertTrue(journal.complete(token))
         journal.checkCanCreate()
     }
@@ -99,7 +96,6 @@ class DriveJournalTest {
     fun interruptedCreationReplaysOnlyWithReturnedIdentity() {
         val first = journal.prepare(scope, empty, null, empty)
         assertConflict { journal.prepare("other", empty, null, empty) }
-        assertConflict { journal.resolve("replacement", empty, empty, "\"1\"") { empty } }
         val replay = journal.resolve(scope, empty, empty, "\"1\"") { error("unexpected merge") }
         assertTrue(replay.replay)
         assertEquals(first, replay.token)
@@ -159,10 +155,6 @@ class DriveJournalTest {
         val candidate = backup("import")
         val original = backup("before")
         val attempt = journal.resolve(scope, empty, original, "\"1\"") { candidate }
-        assertConflict { journal.resolve(scope, backup("edited"), candidate, "\"2\"") { empty } }
-        assertConflict { journal.resolve(scope, empty, backup("different"), "\"3\"") { empty } }
-        assertConflict { journal.resolve(scope, empty, original, "\"4\"") { empty } }
-        assertConflict { journal.resolve(scope, empty, backup("different"), "\"1\"") { empty } }
         assertNull(journal.baseline(scope))
         assertEquals(empty, journal.recovery())
         assertEquals(original, journal.remoteRecovery())
@@ -177,6 +169,57 @@ class DriveJournalTest {
         assertEquals(original, journal.remoteRecovery())
         assertTrue(journal.complete(replay.token))
         assertEquals(candidate, journal.baseline(scope))
+    }
+
+    @Test
+    fun libraryEditedAfterAnInterruptedSyncMergesFromTheCaptureBeforeIt() {
+        val before = backup("before")
+        val candidate = backup("candidate")
+        val first = journal.resolve(scope, before, backup("cloud"), "\"1\"") { candidate }
+        val second = journal.resolve(scope, backup("edited"), candidate, "\"2\"") {
+            assertEquals(before, it)
+            backup("second")
+        }
+        assertFalse(second.replay)
+        assertFalse(journal.complete(first.token))
+        // Interrupted again, then edited again.
+        val third = journal.resolve(scope, backup("edited twice"), backup("second"), "\"3\"") {
+            assertEquals(before, it)
+            backup("third")
+        }
+        assertEquals(before, journal.recovery())
+        assertTrue(journal.complete(third.token))
+        assertEquals(backup("third"), journal.baseline(scope))
+    }
+
+    @Test
+    fun driveChangedAfterAnInterruptedSyncMergesFromTheLastCompletedOne() {
+        journal.complete(journal.prepare(scope, empty, null, backup("base")))
+        journal.resolve(scope, backup("local"), backup("cloud"), "\"1\"") { backup("candidate") }
+        val next = journal.resolve(scope, backup("local"), backup("other device"), "\"2\"") {
+            assertEquals(backup("base"), it)
+            backup("merged")
+        }
+        assertEquals(backup("local"), journal.recovery())
+        assertTrue(journal.complete(next.token))
+        assertEquals(backup("merged"), journal.baseline(scope))
+    }
+
+    @Test
+    fun changedSettingsAndDeletedDriveFileDoNotStayBlockedByAnInterruptedSync() {
+        val other = "$scope-other"
+        val stale = journal.resolve(scope, backup("local"), backup("cloud"), "\"1\"") { backup("candidate") }
+        val next = journal.resolve(other, backup("local"), backup("candidate"), "\"2\"") {
+            assertNull(it)
+            backup("merged")
+        }
+        assertFalse(journal.complete(stale.token))
+        assertTrue(journal.complete(next.token))
+        assertNull(journal.baseline(scope))
+
+        journal.resolve(other, backup("local"), backup("merged"), "\"3\"") { backup("unfinished") }
+        journal.checkCanCreate()
+        assertTrue(journal.complete(journal.prepare("new file", backup("local"), null, backup("local"))))
     }
 
     @Test
@@ -250,7 +293,6 @@ class DriveJournalTest {
         journal.complete(journal.prepare(scope, empty, null, backup("a")))
         val stale = journal.prepare(scope, empty, null, backup("stale"))
         assertConflict { journal.prepare(other, backup("local b"), null, backup("b")) }
-        assertConflict { journal.resolve(other, empty, backup("stale"), "\"1\"") { empty } }
         assertTrue(journal.complete(stale))
         val current = journal.prepare(other, backup("local b"), null, backup("b"))
         assertFalse(journal.complete(stale))

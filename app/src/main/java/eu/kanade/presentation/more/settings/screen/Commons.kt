@@ -3,7 +3,7 @@ package eu.kanade.presentation.more.settings.screen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalContext
-import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.category.pathName
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -31,7 +31,7 @@ fun getCategoriesLabel(
     val includedItemsText = when {
         // Some selected, but not all
         includedCategories.isNotEmpty() && includedCategories.size != allCategories.size ->
-            includedCategories.joinToString { it.visualName(context) }
+            includedCategories.joinToString { it.pathName(allCategories, context) }
         // All explicitly selected
         includedCategories.size == allCategories.size -> stringResource(MR.strings.all)
         allExcluded -> stringResource(MR.strings.none)
@@ -40,7 +40,7 @@ fun getCategoriesLabel(
     val excludedItemsText = when {
         excludedCategories.isEmpty() -> stringResource(MR.strings.none)
         allExcluded -> stringResource(MR.strings.all)
-        else -> excludedCategories.joinToString { it.visualName(context) }
+        else -> excludedCategories.joinToString { it.pathName(allCategories, context) }
     }
     return stringResource(MR.strings.include, includedItemsText) + "\n" +
         stringResource(MR.strings.exclude, excludedItemsText)

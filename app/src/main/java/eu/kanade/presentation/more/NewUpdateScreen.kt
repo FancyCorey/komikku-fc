@@ -5,6 +5,7 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import com.mikepenz.markdown.model.State
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -17,6 +18,9 @@ fun NewUpdateScreen(
     onOpenInBrowser: () -> Unit,
     onRejectUpdate: () -> Unit,
     onAcceptUpdate: () -> Unit,
+    // KMK -->
+    onSkipVersion: () -> Unit,
+    // KMK <--
 ) {
     // KMK -->
     ReleaseNotesInfoScreen(
@@ -28,6 +32,8 @@ fun NewUpdateScreen(
         rejectText = stringResource(MR.strings.action_not_now),
         onRejectClick = onRejectUpdate,
         // KMK -->
+        skipText = stringResource(KMR.strings.update_skip_version),
+        onSkipClick = onSkipVersion,
         releaseNotes = releaseNotes,
         onOpenInBrowser = onOpenInBrowser,
         // KMK <--
@@ -55,6 +61,9 @@ private fun NewUpdateScreenPreview() {
             onOpenInBrowser = {},
             onRejectUpdate = {},
             onAcceptUpdate = {},
+            // KMK -->
+            onSkipVersion = {},
+            // KMK <--
         )
     }
 }

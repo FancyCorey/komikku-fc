@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
+import android.app.Application
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.database.models.toDomainChapter
@@ -14,6 +15,7 @@ import eu.kanade.tachiyomi.ui.reader.ReaderEffectiveResourcePolicy
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.util.system.connectivityManager
 import exh.source.isEhBasedSource
 import exh.util.DataSaver
 import exh.util.DataSaver.Companion.getImage
@@ -53,6 +55,9 @@ internal class HttpPageLoader(
     private val readerPreferences: ReaderPreferences = Injekt.get(),
     sourcePreferences: SourcePreferences = Injekt.get(),
     // SY <--
+    // KMK -->
+    private val isMobileData: () -> Boolean = { Injekt.get<Application>().connectivityManager.isActiveNetworkMetered },
+    // KMK <--
 ) : PageLoader() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -162,7 +167,7 @@ internal class HttpPageLoader(
             ReaderPage(index, page.url, page.imageUrl)
         }
         // KMK: Both background paths respect Off. Visible pages still use CURRENT.
-        if (resourceConfig.preloadSize > 0 && readerPreferences.aggressivePageLoading.get()) {
+        if (resourceConfig.preloadSize > 0 && readerPreferences.aggressivePageLoading.get() && !savesMobileData()) {
             rp.forEach {
                 if (it.status == Page.State.Queue) {
                     queue.offer(it, ReaderPageRequestPriority.PRELOAD)
@@ -206,7 +211,7 @@ internal class HttpPageLoader(
                     if (admission == ReaderPageQueueAdmission.Closed) return@withIOContext
                 }
             }
-            preloads = preloadNextPages(page, resourceConfig.preloadSize)
+            preloads = preloadNextPages(page, if (savesMobileData()) MOBILE_DATA_PRELOAD else resourceConfig.preloadSize)
             awaitCancellation()
         } finally {
             synchronized(workerLock) {
@@ -390,6 +395,11 @@ internal class HttpPageLoader(
         }
     }
 
+    // KMK -->
+    private fun savesMobileData(): Boolean =
+        resourceConfig.preloadSize > MOBILE_DATA_PRELOAD && readerPreferences.saveMobileData.get() && isMobileData()
+    // KMK <--
+
     /**
      * Preloads the given [amount] of pages after the [currentPage] with a lower priority.
      *
@@ -481,4 +491,10 @@ internal class HttpPageLoader(
             }
         }
     }
+
+    // KMK -->
+    private companion object {
+        const val MOBILE_DATA_PRELOAD = 2
+    }
+    // KMK <--
 }

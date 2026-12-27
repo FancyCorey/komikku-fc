@@ -44,6 +44,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
+import eu.kanade.presentation.more.settings.widget.flashRow
 import exh.recs.evaluation.SOURCE_CHECK_STATUS_ANCHOR
 import exh.recs.evaluation.SourceAutoRecheckPolicy
 import exh.recs.evaluation.SourceAutoRecheckScheduler
@@ -177,7 +178,11 @@ class FindNewSourcesScreen(
                 )
             },
         ) { contentPadding ->
-            LazyColumn(state = lazyListState, contentPadding = contentPadding) {
+            LazyColumn(
+                state = lazyListState,
+                contentPadding = contentPadding,
+                modifier = Modifier.flashRow(lazyListState, resolvedAnchor, fromNotification && anchorReady, focus),
+            ) {
                 sourceEvaluationLeftoverItem(evalState, evalModel)
                 item(key = "check_my_sources") {
                     TextPreferenceWidget(

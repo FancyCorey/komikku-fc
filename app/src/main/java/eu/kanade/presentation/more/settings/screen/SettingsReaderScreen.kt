@@ -611,6 +611,14 @@ object SettingsReaderScreen : SearchableSettings {
                     title = stringResource(SYMR.strings.reader_preload_amount),
                     subtitle = stringResource(SYMR.strings.reader_preload_amount_summary),
                 ),
+                // KMK -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.saveMobileData,
+                    enabled = preload != 0,
+                    title = stringResource(KMR.strings.pref_reader_save_mobile_data),
+                    subtitle = stringResource(KMR.strings.pref_reader_save_mobile_data_summary),
+                ),
+                // KMK <--
                 Preference.PreferenceItem.ListPreference(
                     preference = readerPreferences.readerThreads,
                     title = stringResource(SYMR.strings.download_threads),

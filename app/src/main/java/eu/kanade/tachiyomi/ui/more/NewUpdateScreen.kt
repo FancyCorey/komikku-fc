@@ -10,7 +10,11 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.more.NewUpdateScreen
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.updater.AppUpdateDownloadJob
+import eu.kanade.tachiyomi.data.updater.AppUpdateNotifier
 import eu.kanade.tachiyomi.util.system.openInBrowser
+import exh.source.ExhPreferences
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 class NewUpdateScreen(
     private val versionName: String,
@@ -43,6 +47,15 @@ class NewUpdateScreen(
                 )
                 navigator.pop()
             },
+            // KMK -->
+            onSkipVersion = {
+                Injekt.get<ExhPreferences>().skippedAppVersion.set(versionName)
+                // It may have been announced, or be downloading already
+                AppUpdateDownloadJob.stop(context)
+                AppUpdateNotifier(context).cancel()
+                navigator.pop()
+            },
+            // KMK <--
         )
     }
 }

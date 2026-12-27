@@ -21,10 +21,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.connections.service.ConnectionsPreferences
-import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.category.pathName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.data.connections.ConnectionsManager
@@ -253,7 +254,7 @@ object SettingsDiscordScreen : SearchableSettings {
                 Preference.PreferenceItem.MultiSelectListPreference(
                     preference = discordRPCIncognitoCategoriesPref,
                     entries = allCategories
-                        .associate { it.id.toString() to it.visualName }
+                        .associate { it.id.toString() to it.pathName(allCategories, LocalContext.current) }
                         .toImmutableMap(),
                     title = stringResource(MR.strings.categories),
                 ),

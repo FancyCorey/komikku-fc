@@ -1,0 +1,2 @@
+-- KMK: sub-categories. 0 is a main category, so every existing category stays one.
+ALTER TABLE categories ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0;

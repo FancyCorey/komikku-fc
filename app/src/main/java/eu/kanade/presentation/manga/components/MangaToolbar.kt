@@ -65,6 +65,8 @@ fun MangaToolbar(
     onClickEditInfo: (() -> Unit)?,
     // KMK -->
     onClickRelatedMangas: (() -> Unit)?,
+    onClickBookmarkedPages: (() -> Unit)?,
+    onClickReadAgain: (() -> Unit)?,
     onClickSourceSettings: (() -> Unit)?,
     onClearManga: () -> Unit,
     onOpenMangaFolder: (() -> Unit)?,
@@ -215,6 +217,24 @@ fun MangaToolbar(
                             onClick = onClickEditNotes,
                         ),
                     )
+                    // KMK -->
+                    if (onClickBookmarkedPages != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(KMR.strings.page_bookmarks),
+                                onClick = onClickBookmarkedPages,
+                            ),
+                        )
+                    }
+                    if (onClickReadAgain != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(KMR.strings.read_again),
+                                onClick = onClickReadAgain,
+                            ),
+                        )
+                    }
+                    // KMK <--
                     // SY -->
                     if (onClickMerge != null) {
                         add(

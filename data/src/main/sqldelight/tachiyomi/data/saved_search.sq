@@ -29,6 +29,12 @@ insert:
 INSERT INTO saved_search (source, name, query, filters_json)
 VALUES (:source, :name, :query, :filtersJson);
 
+rename:
+UPDATE saved_search SET name = :name WHERE _id = :id;
+
+replace:
+UPDATE saved_search SET query = :query, filters_json = :filtersJson WHERE _id = :id;
+
 deleteById:
 DELETE FROM saved_search WHERE _id = :id;
 

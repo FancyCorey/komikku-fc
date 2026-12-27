@@ -1,8 +1,10 @@
 package eu.kanade.presentation.library.components
 
 import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.FlipToBack
@@ -15,8 +17,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
@@ -51,10 +56,13 @@ fun LibraryToolbar(
     scrollBehavior: TopAppBarScrollBehavior?,
     onInvalidateDownloadCache: (Context) -> Unit,
     // KMK --> v0.7.36: Loved/Liked/Disliked quick access from Library toolbar
+    onClickFindDuplicates: (() -> Unit)? = null,
     onClickLovedManga: (() -> Unit)? = null,
     onClickLikedManga: (() -> Unit)? = null,
     onClickDislikedManga: (() -> Unit)? = null,
     onClickNotInterestedManga: (() -> Unit)? = null,
+    showSectionRow: Boolean = false,
+    onToggleSectionRow: (() -> Unit)? = null,
     // KMK <--
 ) = when {
     selectedCount > 0 -> LibrarySelectionToolbar(
@@ -80,10 +88,13 @@ fun LibraryToolbar(
         scrollBehavior = scrollBehavior,
         onInvalidateDownloadCache = onInvalidateDownloadCache,
         // KMK --> v0.7.36
+        onClickFindDuplicates = onClickFindDuplicates,
         onClickLovedManga = onClickLovedManga,
         onClickLikedManga = onClickLikedManga,
         onClickDislikedManga = onClickDislikedManga,
         onClickNotInterestedManga = onClickNotInterestedManga,
+        showSectionRow = showSectionRow,
+        onToggleSectionRow = onToggleSectionRow,
         // KMK <--
     )
 }
@@ -106,17 +117,32 @@ private fun LibraryRegularToolbar(
     scrollBehavior: TopAppBarScrollBehavior?,
     onInvalidateDownloadCache: (Context) -> Unit,
     // KMK --> v0.7.36: Loved/Liked/Disliked quick access
+    onClickFindDuplicates: (() -> Unit)? = null,
     onClickLovedManga: (() -> Unit)? = null,
     onClickLikedManga: (() -> Unit)? = null,
     onClickDislikedManga: (() -> Unit)? = null,
     onClickNotInterestedManga: (() -> Unit)? = null,
+    showSectionRow: Boolean = false,
+    onToggleSectionRow: (() -> Unit)? = null,
     // KMK <--
 ) {
     val context = LocalContext.current
     val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
     SearchToolbar(
         titleContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                // KMK -->
+                modifier = if (onToggleSectionRow != null) {
+                    Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(role = Role.Button, onClick = onToggleSectionRow)
+                        .heightIn(min = 48.dp)
+                } else {
+                    Modifier
+                },
+                // KMK <--
+            ) {
                 Text(
                     text = title.text,
                     maxLines = 1,
@@ -130,6 +156,9 @@ private fun LibraryRegularToolbar(
                         fontSize = 14.sp,
                     )
                 }
+                // KMK -->
+                if (onToggleSectionRow != null) LibrarySectionArrow(open = showSectionRow)
+                // KMK <--
             }
         },
         searchQuery = searchQuery,
@@ -182,6 +211,14 @@ private fun LibraryRegularToolbar(
                     }
                     // SY <--
                     // KMK --> v0.7.36: Loved/Liked/Disliked quick access overflow items
+                    if (onClickFindDuplicates != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(KMR.strings.find_duplicates_title),
+                                onClick = onClickFindDuplicates,
+                            ),
+                        )
+                    }
                     if (onClickLovedManga != null) {
                         add(
                             AppBar.OverflowAction(

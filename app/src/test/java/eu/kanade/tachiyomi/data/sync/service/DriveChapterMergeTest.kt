@@ -5,7 +5,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -127,21 +126,18 @@ class DriveChapterMergeTest {
         assertEquals(5L, merge(base, result, result).version)
     }
 
-    private fun assertMemoConflict(base: BackupChapter?, a: BackupChapter, b: BackupChapter) {
-        val forward = assertThrows(DriveFailure::class.java) { merge(base, a, b) }
-        val reverse = assertThrows(DriveFailure::class.java) { merge(base, b, a) }
-        assertEquals(DriveIssue.CONFLICT, forward.issue)
-        assertEquals(DriveIssue.CONFLICT, reverse.issue)
-    }
-
     @Test
-    fun divergentMemoEditsFailRegardlessOfVersionTimestampOrLength() {
+    fun divergentMemosFollowTheNewerMetadataAndReachBothDevices() {
         val a = chapter(memo = """{"1":"A"}""")
         val b = chapter(memo = """{"1":"B"}""")
-        assertMemoConflict(chapter(), a, b)
+        val tied = merge(chapter(), a, b)
+        assertArrayEquals(a.memo, tied.memo)
+        assertTrue(tied.version > maxOf(a.version, b.version))
         val newer = chapter(memo = """{"1":"longer"}""", version = 9).apply { lastModifiedAt = 42 }
-        assertMemoConflict(chapter(), a, newer)
-        assertMemoConflict(chapter(memo = """{"1":"old"}"""), chapter(), newer)
+        for (base in listOf(chapter(), chapter(memo = """{"1":"old"}"""))) {
+            assertArrayEquals(newer.memo, merge(base, a, newer).memo)
+            assertArrayEquals(newer.memo, merge(base, newer, a).memo)
+        }
     }
 
     @Test
@@ -149,7 +145,8 @@ class DriveChapterMergeTest {
         val a = chapter(memo = """{"1":"A"}""")
         assertArrayEquals(a.memo, merge(null, chapter(), a).memo)
         assertArrayEquals(a.memo, merge(null, a, chapter(memo = "")).memo)
-        assertMemoConflict(null, a, chapter(memo = """{"1":"B"}"""))
+        val newer = chapter(memo = """{"1":"B"}""", version = 9)
+        assertArrayEquals(newer.memo, merge(null, a, newer).memo)
     }
 
     @Test

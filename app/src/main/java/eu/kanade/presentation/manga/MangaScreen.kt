@@ -341,6 +341,7 @@ fun MangaScreen(
     onSetChapterLinePreferenceClicked: (Chapter) -> Unit,
     onResetChapterLinePreferenceClicked: () -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
+    onMultiHideClicked: (List<Chapter>) -> Unit,
 
     // For chapter swipe
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
@@ -357,6 +358,9 @@ fun MangaScreen(
     onClearManga: () -> Unit,
     onOpenMangaFolder: (() -> Unit)?,
     onRelatedMangasScreenClick: () -> Unit,
+    onRelatedStoriesClick: () -> Unit,
+    onBookmarkedPagesClick: (() -> Unit)?,
+    onReadAgainClick: (() -> Unit)?,
     onRelatedMangaClick: (Manga) -> Unit,
     onRelatedMangaLongClick: (Manga) -> Unit,
     librarySearch: (query: String) -> Unit,
@@ -427,6 +431,7 @@ fun MangaScreen(
             onSetChapterLinePreferenceClicked = onSetChapterLinePreferenceClicked,
             onResetChapterLinePreferenceClicked = onResetChapterLinePreferenceClicked,
             onMultiDeleteClicked = onMultiDeleteClicked,
+            onMultiHideClicked = onMultiHideClicked,
             onChapterSwipe = onChapterSwipe,
             onChapterSelected = onChapterSelected,
             onAllChapterSelected = onAllChapterSelected,
@@ -438,6 +443,9 @@ fun MangaScreen(
             onClearManga = onClearManga,
             onOpenMangaFolder = onOpenMangaFolder,
             onRelatedMangasScreenClick = onRelatedMangasScreenClick,
+            onRelatedStoriesClick = onRelatedStoriesClick,
+            onBookmarkedPagesClick = onBookmarkedPagesClick,
+            onReadAgainClick = onReadAgainClick,
             onRelatedMangaClick = onRelatedMangaClick,
             onRelatedMangaLongClick = onRelatedMangaLongClick,
             librarySearch = librarySearch,
@@ -501,6 +509,7 @@ fun MangaScreen(
             onSetChapterLinePreferenceClicked = onSetChapterLinePreferenceClicked,
             onResetChapterLinePreferenceClicked = onResetChapterLinePreferenceClicked,
             onMultiDeleteClicked = onMultiDeleteClicked,
+            onMultiHideClicked = onMultiHideClicked,
             onChapterSwipe = onChapterSwipe,
             onChapterSelected = onChapterSelected,
             onAllChapterSelected = onAllChapterSelected,
@@ -512,6 +521,9 @@ fun MangaScreen(
             onClearManga = onClearManga,
             onOpenMangaFolder = onOpenMangaFolder,
             onRelatedMangasScreenClick = onRelatedMangasScreenClick,
+            onRelatedStoriesClick = onRelatedStoriesClick,
+            onBookmarkedPagesClick = onBookmarkedPagesClick,
+            onReadAgainClick = onReadAgainClick,
             onRelatedMangaClick = onRelatedMangaClick,
             onRelatedMangaLongClick = onRelatedMangaLongClick,
             librarySearch = librarySearch,
@@ -587,6 +599,7 @@ private fun MangaScreenSmallImpl(
     onSetChapterLinePreferenceClicked: (Chapter) -> Unit,
     onResetChapterLinePreferenceClicked: () -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
+    onMultiHideClicked: (List<Chapter>) -> Unit,
 
     // For chapter swipe
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
@@ -603,6 +616,9 @@ private fun MangaScreenSmallImpl(
     onClearManga: () -> Unit,
     onOpenMangaFolder: (() -> Unit)?,
     onRelatedMangasScreenClick: () -> Unit,
+    onRelatedStoriesClick: () -> Unit,
+    onBookmarkedPagesClick: (() -> Unit)?,
+    onReadAgainClick: (() -> Unit)?,
     onRelatedMangaClick: (Manga) -> Unit,
     onRelatedMangaLongClick: (Manga) -> Unit,
     librarySearch: (query: String) -> Unit,
@@ -717,6 +733,8 @@ private fun MangaScreenSmallImpl(
                 onClickSourceSettings = onClickSourceSettingsClicked,
                 onClearManga = onClearManga,
                 onOpenMangaFolder = onOpenMangaFolder,
+                onClickBookmarkedPages = onBookmarkedPagesClick,
+                onClickReadAgain = onReadAgainClick,
                 onClickRelatedMangas = onRelatedMangasScreenClick.takeIf {
                     showSourceSuggestionsInOverflow(
                         enabled = relatedMangasEnabled,
@@ -756,6 +774,7 @@ private fun MangaScreenSmallImpl(
                 },
                 onDownloadChapter = onDownloadChapter,
                 onMultiDeleteClicked = onMultiDeleteClicked,
+                onMultiHideClicked = onMultiHideClicked,
                 fillFraction = 1f,
             )
         },
@@ -938,6 +957,17 @@ private fun MangaScreenSmallImpl(
                     }
 
                     // KMK -->
+                    if (state.relatedStories.isNotEmpty()) {
+                        item(
+                            key = MangaScreenItem.RELATED_STORIES,
+                            contentType = MangaScreenItem.RELATED_STORIES,
+                        ) {
+                            OutlinedButtonWithArrow(
+                                text = stringResource(KMR.strings.related_stories_title),
+                                onClick = onRelatedStoriesClick,
+                            )
+                        }
+                    }
                     if (state.source !is StubSource &&
                         relatedMangasEnabled &&
                         state.manga.source != MERGED_SOURCE_ID
@@ -1013,8 +1043,9 @@ private fun MangaScreenSmallImpl(
                         key = MangaScreenItem.CHAPTER_HEADER,
                         contentType = MangaScreenItem.CHAPTER_HEADER,
                     ) {
-                        val missingChapterCount = remember(chapters) {
-                            chapters.map { it.chapter.chapterNumber }.missingChaptersCount()
+                        val missingChapterCount = remember(chapters, state.hiddenChapters) {
+                            chapters.map { it.chapter.chapterNumber }
+                                .missingChaptersCount(state.hiddenChapters.map { it.chapterNumber })
                         }
                         ChapterHeader(
                             enabled = !isAnySelected,
@@ -1099,6 +1130,7 @@ private fun MangaScreenLargeImpl(
     onSetChapterLinePreferenceClicked: (Chapter) -> Unit,
     onResetChapterLinePreferenceClicked: () -> Unit,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
+    onMultiHideClicked: (List<Chapter>) -> Unit,
 
     // For swipe actions
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
@@ -1115,6 +1147,9 @@ private fun MangaScreenLargeImpl(
     onClearManga: () -> Unit,
     onOpenMangaFolder: (() -> Unit)?,
     onRelatedMangasScreenClick: () -> Unit,
+    onRelatedStoriesClick: () -> Unit,
+    onBookmarkedPagesClick: (() -> Unit)?,
+    onReadAgainClick: (() -> Unit)?,
     onRelatedMangaClick: (Manga) -> Unit,
     onRelatedMangaLongClick: (Manga) -> Unit,
     librarySearch: (query: String) -> Unit,
@@ -1222,6 +1257,8 @@ private fun MangaScreenLargeImpl(
                 onClickSourceSettings = onClickSourceSettingsClicked,
                 onClearManga = onClearManga,
                 onOpenMangaFolder = onOpenMangaFolder,
+                onClickBookmarkedPages = onBookmarkedPagesClick,
+                onClickReadAgain = onReadAgainClick,
                 onClickRelatedMangas = onRelatedMangasScreenClick.takeIf {
                     showSourceSuggestionsInOverflow(
                         enabled = relatedMangasEnabled,
@@ -1264,6 +1301,7 @@ private fun MangaScreenLargeImpl(
                     },
                     onDownloadChapter = onDownloadChapter,
                     onMultiDeleteClicked = onMultiDeleteClicked,
+                    onMultiHideClicked = onMultiHideClicked,
                     fillFraction = 0.5f,
                 )
             }
@@ -1454,6 +1492,17 @@ private fun MangaScreenLargeImpl(
                             ),
                         ) {
                             // KMK -->
+                            if (state.relatedStories.isNotEmpty()) {
+                                item(
+                                    key = MangaScreenItem.RELATED_STORIES,
+                                    contentType = MangaScreenItem.RELATED_STORIES,
+                                ) {
+                                    OutlinedButtonWithArrow(
+                                        text = stringResource(KMR.strings.related_stories_title),
+                                        onClick = onRelatedStoriesClick,
+                                    )
+                                }
+                            }
                             if (state.source !is StubSource &&
                                 relatedMangasEnabled &&
                                 state.manga.source != MERGED_SOURCE_ID
@@ -1501,8 +1550,9 @@ private fun MangaScreenLargeImpl(
                                 key = MangaScreenItem.CHAPTER_HEADER,
                                 contentType = MangaScreenItem.CHAPTER_HEADER,
                             ) {
-                                val missingChapterCount = remember(chapters) {
-                                    chapters.map { it.chapter.chapterNumber }.missingChaptersCount()
+                                val missingChapterCount = remember(chapters, state.hiddenChapters) {
+                                    chapters.map { it.chapter.chapterNumber }
+                                        .missingChaptersCount(state.hiddenChapters.map { it.chapterNumber })
                                 }
                                 ChapterHeader(
                                     enabled = !isAnySelected,
@@ -1546,6 +1596,7 @@ private fun SharedMangaBottomActionMenu(
     onResetChapterLinePreferenceClicked: (() -> Unit)?,
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
     onMultiDeleteClicked: (List<Chapter>) -> Unit,
+    onMultiHideClicked: (List<Chapter>) -> Unit,
     fillFraction: Float,
     modifier: Modifier = Modifier,
 ) {
@@ -1583,6 +1634,7 @@ private fun SharedMangaBottomActionMenu(
         }.takeIf {
             selected.fastAny { it.downloadState == Download.State.DOWNLOADED }
         },
+        onHideClicked = { onMultiHideClicked(selected.fastMap { it.chapter }) },
     )
 }
 

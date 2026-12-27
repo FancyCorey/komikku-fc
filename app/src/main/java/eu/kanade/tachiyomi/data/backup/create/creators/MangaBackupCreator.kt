@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.data.backup.create.creators
 
+import eu.kanade.domain.chapter.interactor.HiddenChapters
+import eu.kanade.domain.chapter.interactor.PageBookmarks
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupFlatMetadata
@@ -85,6 +87,11 @@ class MangaBackupCreator(
             }
                 .takeUnless(List<BackupChapter>::isEmpty)
                 ?.let { mangaObject.chapters = it }
+            // KMK -->
+            mangaObject.hiddenChapters = HiddenChapters(handler).getUrls(manga.id)
+            mangaObject.bookmarkedPages = PageBookmarks(handler).getForBackup(manga.id)
+            mangaObject.savesChapterMarks = true
+            // KMK <--
         }
 
         if (options.categories) {

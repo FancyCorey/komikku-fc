@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.RemoveDone
 import androidx.compose.material.icons.outlined.SwapCalls
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -87,6 +88,7 @@ fun MangaBottomActionMenu(
     onResetChapterLinePreferenceClicked: (() -> Unit)? = null,
     onDownloadClicked: (() -> Unit)? = null,
     onDeleteClicked: (() -> Unit)? = null,
+    onHideClicked: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -105,8 +107,8 @@ fun MangaBottomActionMenu(
             // "mark previous as read" -- a real collision: since onLongClickItem() clears every OTHER
             // index when arming one, all three buttons shared the same armed/confirm state, so
             // arming any one of them and then tapping a DIFFERENT one of the three would fire that
-            // other action without ever having long-pressed it. Now 9 slots (0..8), one per button.
-            val confirm = remember { mutableStateListOf(false, false, false, false, false, false, false, false, false) }
+            // other action without ever having long-pressed it. Now 10 slots (0..9), one per button.
+            val confirm = remember { mutableStateListOf(false, false, false, false, false, false, false, false, false, false) }
             // KMK <--
             var resetJob by remember { mutableStateOf<Job?>(null) }
             val onLongClickItem: (Int) -> Unit = { toConfirmIndex ->
@@ -207,6 +209,15 @@ fun MangaBottomActionMenu(
                         toConfirm = confirm[8],
                         onLongClick = { onLongClickItem(8) },
                         onClick = onDeleteClicked,
+                    )
+                }
+                if (onHideClicked != null) {
+                    Button(
+                        title = stringResource(KMR.strings.action_hide),
+                        icon = Icons.Outlined.VisibilityOff,
+                        toConfirm = confirm[9],
+                        onLongClick = { onLongClickItem(9) },
+                        onClick = onHideClicked,
                     )
                 }
             }

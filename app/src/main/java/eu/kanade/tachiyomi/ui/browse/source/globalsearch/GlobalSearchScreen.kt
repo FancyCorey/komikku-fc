@@ -155,6 +155,8 @@ class GlobalSearchScreen(
                 // KMK -->
                 bulkFavoriteScreenModel = bulkFavoriteScreenModel,
                 hasPinnedSources = screenModel.hasPinnedSources(),
+                sourceCategories = screenModel.sourceCategories,
+                onChangeSourceCategory = screenModel::setSourceCategory,
                 onCompareVersions = compareHits.takeIf { it.size > 1 }?.let { matches ->
                     {
                         navigator.push(BestVersionCompareScreen(matches.first().id, existingSearchHits = matches.map { it.id }))

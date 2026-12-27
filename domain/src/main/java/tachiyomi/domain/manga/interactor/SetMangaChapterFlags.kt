@@ -69,6 +69,18 @@ class SetMangaChapterFlags(
         )
     }
 
+    // KMK -->
+    suspend fun awaitSetShowOnce(manga: Manga, once: Boolean): Boolean {
+        return mangaRepository.update(
+            MangaUpdate(
+                id = manga.id,
+                chapterFlags = manga.chapterFlags
+                    .setFlag(if (once) Manga.CHAPTER_SHOW_ONCE else 0L, Manga.CHAPTER_SHOW_ONCE),
+            ),
+        )
+    }
+    // KMK <--
+
     suspend fun awaitSetAllFlags(
         mangaId: Long,
         unreadFilter: Long,
@@ -81,7 +93,9 @@ class SetMangaChapterFlags(
         return mangaRepository.update(
             MangaUpdate(
                 id = mangaId,
-                chapterFlags = 0L.setFlag(unreadFilter, Manga.CHAPTER_UNREAD_MASK)
+                // KMK: the defaults don't include this one, so it stays as it is
+                chapterFlags = (mangaRepository.getMangaById(mangaId).chapterFlags and Manga.CHAPTER_SHOW_ONCE)
+                    .setFlag(unreadFilter, Manga.CHAPTER_UNREAD_MASK)
                     .setFlag(downloadedFilter, Manga.CHAPTER_DOWNLOADED_MASK)
                     .setFlag(bookmarkedFilter, Manga.CHAPTER_BOOKMARKED_MASK)
                     .setFlag(sortingMode, Manga.CHAPTER_SORTING_MASK)

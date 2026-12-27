@@ -53,6 +53,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.browse.components.BaseBrowseItem
 import eu.kanade.presentation.browse.components.ExtensionIcon
+import eu.kanade.presentation.browse.components.extensionsNotLoaded
 import eu.kanade.presentation.components.WarningBanner
 import eu.kanade.presentation.manga.components.DotSeparatorNoSpaceText
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
@@ -257,6 +258,10 @@ private fun ExtensionContent(
         }
 
         // KMK -->
+        if (state.searchQuery.isNullOrBlank() && !state.isExtensionSelectionMode) {
+            // Uninstalls it, like for any other installed extension
+            extensionsNotLoaded(state.notLoaded, onUninstall = onLongClickItem)
+        }
         val untrustedCount = state.items.values.sumOf { list -> list.count { it.extension is Extension.Untrusted } }
         // KMK <--
         state.items.forEach { (header, items) ->

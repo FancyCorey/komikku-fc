@@ -3,6 +3,9 @@ package eu.kanade.presentation.more.settings.screen
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import cafe.adriel.voyager.core.screen.Screen
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.more.settings.Preference
@@ -43,5 +46,15 @@ interface SearchableSettings : Screen {
         // Set before showing the destination screen and reset after
         // See BasePreferenceWidget.highlightBackground
         var highlightKey: String? = null
+
+        // KMK -->
+        /** Changes when [highlightKey] should be shown on a page that's already open. */
+        internal var highlightRequest by mutableIntStateOf(0)
+            private set
+
+        internal fun highlightAgain() {
+            highlightRequest++
+        }
+        // KMK <--
     }
 }

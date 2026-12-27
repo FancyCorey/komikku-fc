@@ -24,8 +24,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -41,15 +43,19 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.Screen
+import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import exh.recs.links.LibraryGroupSuggestionPlanner.Confidence
 import exh.recs.links.LibraryGroupSuggestionPlanner.GroupNames
 import exh.recs.links.LibraryGroupSuggestionPlanner.Suggestion
 import exh.recs.links.LibraryGroupSuggestionPlanner.Target
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.coroutines.resume
 
@@ -60,7 +66,10 @@ import kotlin.coroutines.resume
  * nothing is grouped until Group selected. Grouping goes through the same path as the group manager, so each title also
  * receives the group's rating, tracking, chapter progress and tracker entry.
  */
-class BulkGroupSuggestionsScreen : Screen() {
+class BulkGroupSuggestionsScreen(
+    /** Opened as "Find duplicates" from the Library menu, where the reader may not have any groups yet. */
+    private val findDuplicates: Boolean = false,
+) : Screen() {
 
     @Composable
     override fun Content() {
@@ -72,10 +81,15 @@ class BulkGroupSuggestionsScreen : Screen() {
         val chosen = remember { mutableStateMapOf<Long, Target>() }
         var changing by remember { mutableStateOf<Suggestion?>(null) }
         var working by remember { mutableStateOf(false) }
+        var saved by remember { mutableIntStateOf(0) }
         var outcome by remember { mutableStateOf<LibraryGroupingOutcome?>(null) }
 
         Scaffold(topBar = { scroll ->
-            AppBar(title = stringResource(KMR.strings.bulk_group_title), navigateUp = navigator::pop, scrollBehavior = scroll)
+            AppBar(
+                title = stringResource(if (findDuplicates) KMR.strings.find_duplicates_title else KMR.strings.bulk_group_title),
+                navigateUp = navigator::pop,
+                scrollBehavior = scroll,
+            )
         }) { padding ->
             when (val s = state) {
                 LinkGroupManagementScreenModel.State.Loading ->
@@ -97,9 +111,24 @@ class BulkGroupSuggestionsScreen : Screen() {
                             )
                         }
                     }
-                    val suggestions = remember(s.addCandidates, groupNames) {
-                        LibraryGroupSuggestionPlanner.plan(s.addCandidates.map { it.manga }, groupNames)
+                    // Comparing every name takes a while in a large library, so it stays off the main thread
+                    // the same list object until its contents change
+                    val candidates = remember(s.addCandidates) { s.addCandidates }
+                    val planned by produceState<Planned?>(null, candidates, groupNames) {
+                        value = withContext(Dispatchers.Default) {
+                            Planned(
+                                candidates = candidates,
+                                suggestions = LibraryGroupSuggestionPlanner.plan(candidates.map { it.manga }, groupNames),
+                                sameNameSets = if (findDuplicates) model.sameNameSets(s.allGroups, groupNames) else 0,
+                            )
+                        }
                     }
+                    val current = planned
+                    if (current == null) {
+                        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        return@Scaffold
+                    }
+                    val suggestions = current.suggestions
                     // source names follow Hide technical names, like the rest of the group manager
                     val hideNames = exh.util.rememberEvaluationModeEnabled()
                     val sourceNames = remember(s.addCandidates, hideNames) {
@@ -125,20 +154,30 @@ class BulkGroupSuggestionsScreen : Screen() {
                         outcome = outcome,
                         leftAlone = leftAlone,
                         selectedCount = selectedCount,
-                        working = working,
+                        // a list that is still being compared again can hold manga that were just grouped
+                        working = working || current.candidates !== candidates,
+                        saved = saved.takeIf { working },
+                        findDuplicates = findDuplicates,
+                        sameNameSets = current.sameNameSets,
+                        onSameName = { navigator.push(SameNameGroupsScreen()) },
                         modifier = Modifier.padding(padding),
                         onApply = {
                             working = true
                             outcome = null
                             scope.launch {
                                 var batch = LibraryGroupingOutcome()
-                                for ((groupId, list) in joins) {
-                                    val result = awaitMutation { cb -> model.addMangaToGroup(groupId, list, cb) }
-                                    batch = batch.record(result, list.size)
-                                }
-                                for (list in creatable.values) {
-                                    val result = awaitMutation { cb -> model.createGroup(list, cb) }
-                                    batch = batch.record(result, list.size)
+                                saved = 0
+                                model.saveMany {
+                                    for ((groupId, list) in joins) {
+                                        val result = awaitMutation { cb -> model.addMangaToGroup(groupId, list, cb) }
+                                        batch = batch.record(result, list.size)
+                                        saved += list.size
+                                    }
+                                    for (list in creatable.values) {
+                                        val result = awaitMutation { cb -> model.createGroup(list, cb) }
+                                        batch = batch.record(result, list.size)
+                                        saved += list.size
+                                    }
                                 }
                                 accepted.clear()
                                 chosen.clear()
@@ -149,7 +188,8 @@ class BulkGroupSuggestionsScreen : Screen() {
                     ) {
                         // KMK v0.9.0: sure matches first, then the similar names the reader should check
                         val (sure, similar) = suggestions.partition { it.confidence == Confidence.EXACT }
-                        for ((heading, part) in listOf(KMR.strings.bulk_group_section_same to sure, KMR.strings.bulk_group_section_similar to similar)) {
+                        val sameHeading = if (findDuplicates) KMR.strings.find_duplicates_section_same else KMR.strings.bulk_group_section_same
+                        for ((heading, part) in listOf(sameHeading to sure, KMR.strings.bulk_group_section_similar to similar)) {
                             if (part.isEmpty()) continue
                             item(key = "heading-${heading.resourceId}") {
                                 Text(
@@ -170,6 +210,7 @@ class BulkGroupSuggestionsScreen : Screen() {
                                     masked = hideNames,
                                     onToggle = { accepted[suggestion.manga.id] = it },
                                     onChange = { changing = suggestion },
+                                    onOpen = { navigator.push(MangaScreen(suggestion.manga.id)) },
                                 )
                             }
                         }
@@ -205,6 +246,7 @@ class BulkGroupSuggestionsScreen : Screen() {
         masked: Boolean,
         onToggle: (Boolean) -> Unit,
         onChange: () -> Unit,
+        onOpen: () -> Unit,
     ) {
         Row(
             Modifier
@@ -219,6 +261,8 @@ class BulkGroupSuggestionsScreen : Screen() {
             eu.kanade.presentation.manga.components.MangaCover.Book(
                 data = suggestion.manga.takeUnless { masked }?.let { tachiyomi.domain.manga.model.MangaCover(it.id, it.source, it.favorite, it.thumbnailUrl, it.coverLastModified) },
                 modifier = Modifier.width(40.dp),
+                contentDescription = stringResource(KMR.strings.find_duplicates_open_manga, suggestion.manga.title),
+                onClick = onOpen,
             )
             Column(Modifier.weight(1f)) {
                 Text(suggestion.manga.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
@@ -291,6 +335,8 @@ class BulkGroupSuggestionsScreen : Screen() {
         suspendCancellableCoroutine { continuation -> start { result -> continuation.resume(result) } }
 }
 
+private class Planned(val candidates: List<LinkGroupCandidate>, val suggestions: List<Suggestion>, val sameNameSets: Int)
+
 internal data class LibraryGroupingOutcome(
     val grouped: Int = 0,
     val failed: Boolean = false,
@@ -311,16 +357,42 @@ internal fun BulkGroupSuggestionsContent(
     selectedCount: Int,
     working: Boolean,
     modifier: Modifier = Modifier,
+    /** How many of the selected manga are done while they are being added. */
+    saved: Int? = null,
+    findDuplicates: Boolean = false,
+    sameNameSets: Int = 0,
+    onSameName: () -> Unit = {},
     onApply: () -> Unit,
     suggestions: LazyListScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxSize().then(modifier)) {
         if (hasSuggestions) {
             Text(
-                stringResource(KMR.strings.bulk_group_intro),
+                stringResource(if (findDuplicates) KMR.strings.find_duplicates_intro else KMR.strings.bulk_group_intro),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
             )
+        }
+        if (sameNameSets > 0) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onSameName)
+                    .padding(horizontal = MaterialTheme.padding.medium, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    pluralStringResource(KMR.plurals.group_tidy_same_name, sameNameSets, sameNameSets),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    stringResource(KMR.strings.group_tidy_review),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         outcome?.let { result ->
             Text(
@@ -349,11 +421,25 @@ internal fun BulkGroupSuggestionsContent(
                 enabled = selectedCount > 0 && !working,
                 onClick = onApply,
                 modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
-            ) { Text(stringResource(KMR.strings.bulk_group_apply, selectedCount)) }
+            ) {
+                Text(
+                    if (saved == null) {
+                        stringResource(KMR.strings.bulk_group_apply, selectedCount)
+                    } else {
+                        stringResource(KMR.strings.bulk_group_applying, saved, selectedCount)
+                    },
+                )
+            }
         } else {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    stringResource(KMR.strings.bulk_group_none),
+                    stringResource(
+                        when {
+                            !findDuplicates -> KMR.strings.bulk_group_none
+                            sameNameSets > 0 -> KMR.strings.find_duplicates_none_besides_groups
+                            else -> KMR.strings.find_duplicates_none
+                        },
+                    ),
                     modifier = Modifier.padding(MaterialTheme.padding.large),
                     color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.titleLarge,

@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.extension.model.Extension
+import eu.kanade.tachiyomi.extension.model.ExtensionNotLoaded
 import eu.kanade.tachiyomi.extension.model.LoadResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +59,7 @@ internal class ExtensionInstallReceiver(
                     when (val result = getExtensionFromIntent(context, intent)) {
                         is LoadResult.Success -> listener.onExtensionInstalled(result.extension)
                         is LoadResult.Untrusted -> listener.onExtensionUntrusted(result.extension)
+                        is LoadResult.NotLoaded -> listener.onExtensionNotLoaded(result.details) // KMK
                         else -> {}
                     }
                 }
@@ -67,6 +69,7 @@ internal class ExtensionInstallReceiver(
                     when (val result = getExtensionFromIntent(context, intent)) {
                         is LoadResult.Success -> listener.onExtensionUpdated(result.extension)
                         is LoadResult.Untrusted -> listener.onExtensionUntrusted(result.extension)
+                        is LoadResult.NotLoaded -> listener.onExtensionNotLoaded(result.details) // KMK
                         else -> {}
                     }
                 }
@@ -136,6 +139,7 @@ internal class ExtensionInstallReceiver(
         fun onExtensionInstalled(extension: Extension.Installed)
         fun onExtensionUpdated(extension: Extension.Installed)
         fun onExtensionUntrusted(extension: Extension.Untrusted)
+        fun onExtensionNotLoaded(details: ExtensionNotLoaded) // KMK
         suspend fun onPackageUninstalled(pkgName: String, privateRemoval: Boolean)
     }
 

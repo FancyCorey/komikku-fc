@@ -69,7 +69,7 @@ internal object CrossSourceIdentityBackupPolicy {
         val remoteRows = decodeBounded(remote)
         return (localRows.keys + remoteRows.keys)
             .sortedWith(compareBy({ it.left.source }, { it.left.url }, { it.right.source }, { it.right.url }))
-            .take(CrossSourceIdentityDecisionPolicy.MAX_SYNC_ROWS)
+            .take(CrossSourceIdentityDecisionPolicy.MAX_TRANSFER_ROWS)
             .map { pair ->
                 val left = localRows[pair]
                 val right = remoteRows[pair]

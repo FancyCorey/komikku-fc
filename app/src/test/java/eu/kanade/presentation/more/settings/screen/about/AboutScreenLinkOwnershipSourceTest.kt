@@ -22,6 +22,8 @@ class AboutScreenLinkOwnershipSourceTest {
     fun `Komikku FC links point at this fork`() {
         assertTrue(source.contains("private val FORK_REPOSITORY_URL = \"https://github.com/\${getGithubRepo()}\""))
         assertTrue(fcSection.contains("url = FORK_REPOSITORY_URL"))
+        assertTrue(source.contains("private const val FORK_DISCORD_URL = \"https://discord.gg/TCPj3wSswr\""))
+        assertTrue(fcSection.contains("url = FORK_DISCORD_URL"))
         assertTrue(fcSection.contains("KmkRecsWhatsNewScreen()"))
         assertTrue(fcSection.contains("\$FORK_REPOSITORY_URL/blob/master/docs/kmk/privacy-and-data.md"))
         listOf("komikku-app", "discord.gg", "weblate", "Constants.SPONSOR").forEach {
@@ -40,6 +42,14 @@ class AboutScreenLinkOwnershipSourceTest {
         assertTrue(originalSection.contains("Constants.SPONSOR"))
         assertTrue(originalSection.contains("about_original_privacy_subtitle"), "the original privacy policy says whose policy it is")
         assertFalse(originalSection.contains("FORK_REPOSITORY_URL"))
+        assertFalse(originalSection.contains("FORK_DISCORD_URL"))
+    }
+
+    @Test
+    fun `the Discord profile button opens the Komikku FC server`() {
+        val models = File("src/main/java/eu/kanade/tachiyomi/data/connections/discord/DiscordRPCModels.kt").readText()
+
+        assertTrue(models.contains("const val DISCORD_BUTTON_URL = \"https://discord.gg/TCPj3wSswr\""))
     }
 
     @Test

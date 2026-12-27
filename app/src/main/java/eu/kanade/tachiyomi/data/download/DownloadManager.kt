@@ -34,6 +34,7 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.model.CategoryChoices
 import tachiyomi.domain.chapter.interactor.GetChapter
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
@@ -268,6 +269,9 @@ class DownloadManager(
     ): Boolean {
         return cache.isChapterDownloaded(chapterName, chapterScanlator, chapterUrl, mangaTitle, sourceId, mangaId, skipCache)
     }
+
+    /** KMK: see [DownloadCache.awaitListed]. */
+    suspend fun awaitDownloadsListed() = cache.awaitListed()
 
     /**
      * Returns the amount of downloaded chapters.
@@ -936,11 +940,15 @@ class DownloadManager(
             // KMK <--
             val categoriesForManga = getCategories.await(manga.id)
                 .map { it.id }
-                .ifEmpty { listOf(0) }
+                .ifEmpty { listOf(0L) }
+            // KMK -->
+            val allCategories = getCategories.await()
+            // KMK <--
             // Retrieve the categories that are set to exclude from being deleted on read
             // KMK: read after the categories, so it's the current one.
             val categoriesToExclude = downloadPreferences.removeExcludeCategories.get().map(String::toLong).toSet()
-            if (categoriesForManga.intersect(categoriesToExclude).isNotEmpty()) {
+            // KMK: a sub-category without its own choice follows its main category
+            if (CategoryChoices(allCategories, emptySet(), categoriesToExclude).isExcluded(categoriesForManga)) {
                 chapters.filterNot { it.read }
             } else {
                 chapters

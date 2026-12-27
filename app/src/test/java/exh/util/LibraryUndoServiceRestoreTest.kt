@@ -58,7 +58,8 @@ private class FakeCategoryRepository : CategoryRepository {
     override suspend fun updatePartial(update: CategoryUpdate) {}
     override suspend fun updatePartial(updates: List<CategoryUpdate>) {}
     override suspend fun updateAllFlags(flags: Long?) {}
-    override suspend fun delete(categoryId: Long) {}
+    override suspend fun delete(categoryId: Long, moveMangaTo: Long?, updates: List<CategoryUpdate>) {}
+    override suspend fun countManga(categoryId: Long, onlyThere: Boolean): Int = 0
 
     // Test-only helper mirroring SetMangaCategories -> MangaRepository.setMangaCategories, wired via the fake manga repo below.
     fun setCategories(mangaId: Long, categoryIds: List<Long>) {

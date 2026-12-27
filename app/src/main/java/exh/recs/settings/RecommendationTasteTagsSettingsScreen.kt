@@ -23,6 +23,7 @@ import cafe.adriel.voyager.core.model.rememberNavigatorScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.more.settings.widget.flashRow
 import eu.kanade.tachiyomi.R
 import exh.recs.RecentReadingPolicy
 import exh.recs.evaluation.SOURCE_CHECK_STATUS_ANCHOR
@@ -105,7 +106,8 @@ class RecommendationTasteTagsSettingsScreen(
             )
         }
         val focus = notificationFocus
-        val resolvedAnchor = if (anchor == SOURCE_CHECK_STATUS_ANCHOR || focus != 0) {
+        val fromNotification = anchor == SOURCE_CHECK_STATUS_ANCHOR || focus != 0
+        val resolvedAnchor = if (fromNotification) {
             if (showSourceMatchRun) "rec_quality_section" else "source_match_header"
         } else {
             anchor
@@ -138,7 +140,11 @@ class RecommendationTasteTagsSettingsScreen(
                 bottom = contentPadding.calculateBottomPadding(),
             )
             Column(modifier = Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
-                LazyColumn(state = lazyListState, contentPadding = listContentPadding, modifier = Modifier.weight(1f)) {
+                LazyColumn(
+                    state = lazyListState,
+                    contentPadding = listContentPadding,
+                    modifier = Modifier.weight(1f).flashRow(lazyListState, resolvedAnchor, fromNotification, focus),
+                ) {
                     // KMK v0.8.14: moved in from the retired For You screen -- see class doc.
                     item(key = "rated_header") {
                         // KMK v0.9.4: no summary line; it repeated the three controls right below it.

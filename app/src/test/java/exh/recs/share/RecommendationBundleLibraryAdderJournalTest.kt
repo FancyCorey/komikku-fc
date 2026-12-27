@@ -47,6 +47,7 @@ private class FakeMangaRepository(private val categoryRepository: FakeCategoryRe
     val byId = mutableMapOf<Long, Manga>()
     var failCategoryWrite = false
 
+    override suspend fun getMangaById(id: Long): Manga = byId.getValue(id)
     override suspend fun update(update: MangaUpdate): Boolean {
         val existing = byId[update.id] ?: return false
         byId[update.id] = existing.copy(
@@ -72,7 +73,8 @@ private class FakeCategoryRepository : CategoryRepository {
     override suspend fun updatePartial(update: CategoryUpdate) {}
     override suspend fun updatePartial(updates: List<CategoryUpdate>) {}
     override suspend fun updateAllFlags(flags: Long?) {}
-    override suspend fun delete(categoryId: Long) {}
+    override suspend fun delete(categoryId: Long, moveMangaTo: Long?, updates: List<CategoryUpdate>) {}
+    override suspend fun countManga(categoryId: Long, onlyThere: Boolean): Int = 0
 }
 
 private class ThrowingChapterRepository : ChapterRepository {

@@ -22,6 +22,15 @@ class InsertSavedSearch(
         }
     }
 
+    // KMK -->
+    /** Saves the search under a name that this source already uses, in place of the old one. */
+    suspend fun replace(savedSearchId: Long, savedSearch: SavedSearch) {
+        savedSearchRepository.replace(savedSearchId, savedSearch.query, savedSearch.filtersJson)
+    }
+
+    suspend fun rename(savedSearchId: Long, name: String) = savedSearchRepository.rename(savedSearchId, name)
+    // KMK <--
+
     suspend fun awaitAll(savedSearch: List<SavedSearch>) {
         try {
             savedSearchRepository.insertAll(savedSearch)

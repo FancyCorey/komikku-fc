@@ -60,11 +60,49 @@ object LibraryGroupSuggestionPlanner {
         // KMK v0.9.0: when both names carry numbers, different numbers mean different works ("Manga 0" and "Manga 11",
         // "Volume 3" and "Volume 5"). A name without a number can still be a possible match for a numbered one.
         if (a.numbers.isNotEmpty() && b.numbers.isNotEmpty() && a.numbers != b.numbers) return false
-        if (minOf(a.text.length, b.text.length) >= 6 && (a.text.contains(b.text) || b.text.contains(a.text))) return true
+        if (minOf(a.text.length, b.text.length) >= PART && (a.text.contains(b.text) || b.text.contains(a.text))) return true
         if (a.tokens.size < 2 || b.tokens.size < 2) return false
         val shared = a.tokens.count { it in b.tokens }
         return shared.toDouble() / (a.tokens.size + b.tokens.size - shared) >= 0.6
     }
+
+    /**
+     * Finds the names that can be close to a given one, so a large library isn't compared with every group name. Two names
+     * are only close when they share a word or when one holds the other, and then it also holds its first letters.
+     */
+    private class CloseNames(private val names: List<NameFeatures>) {
+        private val byWord = HashMap<String, MutableList<Int>>()
+        private val byStart = HashMap<Int, MutableList<Int>>()
+        private val byPart = HashMap<Int, MutableList<Int>>()
+
+        init {
+            names.forEachIndexed { index, name ->
+                name.tokens.forEach { byWord.getOrPut(it) { mutableListOf() } += index }
+                val parts = parts(name.text)
+                parts.firstOrNull()?.let { byStart.getOrPut(it) { mutableListOf() } += index }
+                parts.toHashSet().forEach { byPart.getOrPut(it) { mutableListOf() } += index }
+            }
+        }
+
+        /** Every run of [PART] letters as a number. Different runs may get the same one, so [close] still decides. */
+        private fun parts(text: String): List<Int> = (0..text.length - PART).map { start ->
+            var hash = 0
+            for (i in start until start + PART) hash = hash * 31 + text[i].code
+            hash
+        }
+
+        fun closeTo(name: NameFeatures): Set<Int> {
+            val parts = parts(name.text)
+            val possible = HashSet<Int>()
+            name.tokens.forEach { possible += byWord[it].orEmpty() }
+            parts.forEach { possible += byStart[it].orEmpty() }
+            parts.firstOrNull()?.let { possible += byPart[it].orEmpty() }
+            return possible.filterTo(HashSet()) { close(name, names[it]) }
+        }
+    }
+
+    /** The shortest name that counts as part of another one. */
+    private const val PART = 6
 
     fun plan(candidates: List<Manga>, groups: List<GroupNames>): List<Suggestion> {
         // KMK v0.9.0: names are prepared once and exact names are looked up, instead of re-reading every group name for
@@ -76,6 +114,8 @@ object LibraryGroupSuggestionPlanner {
         normalizedGroups.forEach { (group, known) ->
             known.forEach { name -> groupsByExactName.getOrPut(name.text) { mutableListOf() }.let { if (group !in it) it += group } }
         }
+        val groupOfName = normalizedGroups.flatMapIndexed { index, (_, known) -> known.map { index } }
+        val closeNames = CloseNames(normalizedGroups.flatMap { it.second })
         val clusters = candidates.groupBy { normalize(it.title) }.filterKeys { it.isNotEmpty() }
         val suggestions = candidates.mapNotNull { manga ->
             val names = setOf(normalize(manga.title), normalize(manga.ogTitle)).filter { it.isNotEmpty() }
@@ -84,10 +124,10 @@ object LibraryGroupSuggestionPlanner {
             // in group order, as before
             val exactGroups = if (exactIds.isEmpty()) emptyList() else normalizedGroups.map { it.first }.filter { it.groupId in exactIds }
             val cluster = clusters[normalize(manga.title)].orEmpty()
-            val nameFeatures = names.map(::NameFeatures)
-            val closeGroups = normalizedGroups.asSequence()
-                .filter { (group, known) -> group.groupId !in exactIds && nameFeatures.any { name -> known.any { close(name, it) } } }
-                .map { it.first }
+            val closeGroups = names.flatMapTo(sortedSetOf()) { name -> closeNames.closeTo(NameFeatures(name)).map(groupOfName::get) }
+                .asSequence()
+                .map { normalizedGroups[it].first }
+                .filter { it.groupId !in exactIds }
                 .take(4)
                 .toList()
             fun asTarget(group: GroupNames) = Target.Group(group.groupId, group.label)

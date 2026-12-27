@@ -6,14 +6,20 @@ import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerSearch
+import eu.kanade.tachiyomi.data.track.StoryRelation
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALAddMangaResult
+import eu.kanade.tachiyomi.data.track.anilist.dto.ALChart
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALCurrentUserResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALError
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALIdSearchResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALMangaMetadata
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
+import eu.kanade.tachiyomi.data.track.anilist.dto.ALRelations
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALSearchResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALUserListMangaQueryResult
+import eu.kanade.tachiyomi.data.track.anilist.dto.AniListTitle
+import eu.kanade.tachiyomi.data.track.anilist.dto.toStoryRelations
+import eu.kanade.tachiyomi.data.track.anilist.dto.toTitles
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.newTrackerMutation
@@ -470,6 +476,86 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
             }
         }
     }
+
+    // KMK -->
+    /** The first titles of a public list. It works without an account, so none is sent. */
+    suspend fun getChart(sort: String): List<AniListTitle> {
+        return withIOContext {
+            val query = $$"""
+            |query ($sort: [MediaSort]) {
+                |Page (perPage: 30) {
+                    |media(sort: $sort, type: MANGA, format_not_in: [NOVEL], isAdult: false) {
+                        |id
+                        |title {
+                            |romaji
+                            |english
+                            |native
+                        |}
+                        |synonyms
+                        |coverImage {
+                            |large
+                        |}
+                        |genres
+                        |tags {
+                            |name
+                        |}
+                    |}
+                |}
+            |}
+            |
+            """.trimMargin()
+            val payload = buildJsonObject {
+                put("query", query)
+                putJsonObject("variables") {
+                    put("sort", sort)
+                }
+            }
+            with(json) {
+                client.newCall(POST(API_URL, body = payload.toString().toRequestBody(jsonMime)))
+                    .awaitALSuccess()
+                    .parseAs<ALChart>()
+                    .toTitles()
+            }
+        }
+    }
+
+    suspend fun getStoryRelations(mangaId: Long): List<StoryRelation> {
+        return withIOContext {
+            val query = $$"""
+            |query ($mangaId: Int!) {
+                |Media (id: $mangaId) {
+                    |relations {
+                        |edges {
+                            |relationType(version: 2)
+                            |node {
+                                |id
+                                |type
+                                |format
+                                |title {
+                                    |userPreferred
+                                |}
+                            |}
+                        |}
+                    |}
+                |}
+            |}
+            |
+            """.trimMargin()
+            val payload = buildJsonObject {
+                put("query", query)
+                putJsonObject("variables") {
+                    put("mangaId", mangaId)
+                }
+            }
+            with(json) {
+                authClient.newCall(POST(API_URL, body = payload.toString().toRequestBody(jsonMime)))
+                    .awaitALSuccess()
+                    .parseAs<ALRelations>()
+                    .toStoryRelations()
+            }
+        }
+    }
+    // KMK <--
 
     // SY -->
     suspend fun searchById(id: String): TrackSearch {

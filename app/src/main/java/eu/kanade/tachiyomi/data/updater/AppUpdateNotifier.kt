@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.notify
+import tachiyomi.core.common.Constants
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.release.model.Release
 import tachiyomi.i18n.MR
@@ -94,6 +95,7 @@ internal class AppUpdateNotifier(private val context: Context) {
             setContentText(context.stringResource(MR.strings.update_check_notification_download_in_progress))
             setSmallIcon(android.R.drawable.stat_sys_download)
             setOngoing(true)
+            setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.OPEN_ABOUT))
 
             clearActions()
             addAction(
@@ -178,6 +180,7 @@ internal class AppUpdateNotifier(private val context: Context) {
             )
             setSmallIcon(R.drawable.ic_warning_white_24dp)
             setOnlyAlertOnce(false)
+            setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.OPEN_ABOUT))
             setProgress(0, 0, false)
 
             clearActions()
@@ -210,6 +213,7 @@ internal class AppUpdateNotifier(private val context: Context) {
         val installIntent = NotificationHandler.installApkPendingActivity(context, uri)
         with(notificationBuilder) {
             setContentText(context.stringResource(MR.strings.ext_installing))
+            setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.OPEN_ABOUT))
             setSmallIcon(android.R.drawable.stat_sys_download)
             setProgress(0, 0, true)
             setOnlyAlertOnce(true)
@@ -274,6 +278,7 @@ internal class AppUpdateNotifier(private val context: Context) {
             setContentText(context.stringResource(KMR.strings.could_not_install_update))
             setSmallIcon(R.drawable.ic_warning_white_24dp)
             setOnlyAlertOnce(false)
+            setContentIntent(NotificationHandler.openPagePendingActivity(context, Constants.OPEN_ABOUT))
             setAutoCancel(false)
             setProgress(0, 0, false)
             clearActions()

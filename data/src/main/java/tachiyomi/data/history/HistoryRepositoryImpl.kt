@@ -23,6 +23,8 @@ class HistoryRepositoryImpl(
         unfinishedManga: Boolean?,
         unfinishedChapter: Boolean?,
         nonLibraryEntries: Boolean?,
+        includedCategories: Set<Long>,
+        excludedCategories: Set<Long>,
         // KMK <--
     ): Flow<List<HistoryWithRelations>> {
         return handler.subscribeToList {
@@ -33,6 +35,9 @@ class HistoryRepositoryImpl(
                 unfinishedManga?.toLong(),
                 unfinishedChapter,
                 nonLibraryEntries,
+                includedCategories.isEmpty().toLong(),
+                includedCategories,
+                excludedCategories,
                 // KMK <--
                 query,
                 HistoryMapper::mapHistoryWithRelations,
