@@ -10,9 +10,6 @@ Choosing **Group and compare** saves the group even if you leave without copying
 
 <p align="center"><a href="../diagrams/guide-flows/versions/where-you-find-it.svg"><img src="../diagrams/guide-flows/versions/where-you-find-it.svg" width="431" alt="Diagram for Where you find it"></a></p>
 
-<p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="280" alt="Where you find it — Open More below the manga title"></p>
-<p align="center"><em>v0.8.24 · Open More below the manga title.</em></p>
-
 <a name="from-the-reader"></a>
 
 ## Compare from search or the reader
@@ -42,7 +39,9 @@ Use **Change chapter** to return to your selection. If the nearest match has a d
 | Image quality | Zoom in on small text or thin lines. Use **Fit page** before switching. |
 | Missing pages or chapters | Compare the scenes before and after the gap. Check the number before opening a nearby chapter. |
 
-Tap **Compare chapters** beside a matched chapter. In the Fix 1 preview, tall pages fill the width of the comparison on a phone. Drag vertically to read the rest. Pinch over the panel you want to inspect, then drag sideways to line it up and keep scrolling. The zoom and position stay the same from page to page, in both directions. Each version keeps its own zoom, and **Fit page** clears it. In paged mode, the zoom carries over when you turn the page. On a phone, tap a source name to switch versions. Scroll down to see the rest of a tall page. On a wide tablet, you can see both versions side by side. Devices with less memory show one at a time. Use **Versions** to pick a different edition or **Next version** when available to cycle through the others. Each version keeps its place. **Back to versions** returns to the chapter list.
+Tap **Compare chapters** beside a matched chapter. On phones, tall pages fill the comparison width. Pinch over a panel, drag sideways to line it up and scroll through the chapter. The zoom and horizontal position carry across pages. In paged mode, zoom stays when you turn the page. Each version keeps its own zoom. Tap **Fit page** to reset it.
+
+On phones, tap a source name to switch versions. Wide tablets can show two versions side by side. Devices with less memory show one at a time. Use **Versions** or **Next version** to choose another edition. **Back to versions** returns to the chapter list.
 
 Use the arrows beside the page number to move one page at a time. Tap the page number to jump to a scene. You can also scroll in webtoon mode or swipe across in paged mode. Zoom to check the lettering and use **Fit page** to restore the view. If one page fails, retry that page. Use **Full preview** to open the regular reader with your reader settings. Previewing leaves your reading progress and history as they were.
 
@@ -50,11 +49,6 @@ Tap **Read** to start reading the selected version. When a library transfer is a
 
 <p align="center"><img src="../visual-guide/v0.9.3/best-version-controls-tablet-ltr.png" width="600" alt="Back to versions, Versions and Next version controls above a chapter comparison."></p>
 <p align="center"><em>v0.9.3 · Comparison controls on a tablet.</em></p>
-
-<p align="center"><img src="../visual-guide/best-version-preview-comparison.png" width="420" alt="Best Version preview showing chapter pages for comparison"></p>
-<p align="center"><em>v0.8.20-fix5 · Earlier Best Version preview with source names hidden.</em></p>
-
-<p align="center"><a href="../diagrams/guide-flows/versions/preview-pages.svg"><img src="../diagrams/guide-flows/versions/preview-pages.svg" width="291" alt="Diagram for Preview pages"></a></p>
 
 ## Migration result
 

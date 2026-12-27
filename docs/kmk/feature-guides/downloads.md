@@ -6,9 +6,6 @@ Download chapters to read without a connection. Use the queue to manage pending 
 
 Tap the download icon at the top of **History** to open the queue. While a chapter downloads, tap its progress card or swipe it up. You can also press and hold **History** or **Updates** in the navigation bar or side rail.
 
-<p align="center"><img src="../visual-guide/v0.9.5/queue.png" width="280" alt="Open the queue from the download icon in History"></p>
-<p align="center"><em>v0.9.5 development build · Open the queue from the download icon in History.</em></p>
-
 Queued chapters show the manga cover when it’s available. You can also open the queue from a download notification or **More > Download queue**.
 
 Drag a chapter or source to reorder it. Use a source’s menu to retry its failed chapters or cancel its queued chapters. Swipe a chapter to bring up a cancellation prompt. Finished downloads stay on your device.

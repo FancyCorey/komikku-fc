@@ -322,7 +322,7 @@ The first time you tap **Find another source**, **Read from another source?** ex
 
 ### Switch to another source
 
-1. Tap **Find another source**. At the last chapter, the reader searches installed sources if there are no known versions. Versions with later chapters appear first. If none are found, the reader tells you whether it could check every version shown. When you see **Search more sources**, tap it to search beyond the versions listed. Try **Search another title** for a different name. Select a version and check the title before confirming. Confirmation can group versions or combine existing groups. In the Fix 1 preview, the list shows only versions you can open. A note names saved versions whose extension isn’t installed. If a source didn’t respond, or only its downloaded chapters are available, its row says so.
+1. Tap **Find another source**. At the last chapter, the reader searches installed sources if there are no known versions. Versions with later chapters appear first. If none are found, the reader tells you whether it could check every version shown. When you see **Search more sources**, tap it to search beyond the versions listed. Try **Search another title** for a different name. Select a version and check the title before confirming. Confirmation can group versions or combine existing groups. In Fix 1, the list shows only versions you can open. A note names saved versions whose extension isn’t installed. If a source didn’t respond, or only its downloaded chapters are available, its row says so.
 2. In **Choose the matching chapter**, review the suggested chapter. The first chapter with the same number is selected when available. Otherwise, the closest available number is suggested; if two are equally close, the lower number wins. For example, if you are on chapter 5 and the other source has only 4 and 6, it suggests 4.
 3. Check the chapter name and translation-group label when supplied by the source. Several translations may have the same chapter number. You can select a different entry, then choose **Read this chapter**, or **Stay on this source** to cancel.
 4. If the chapter won’t open, tap **Retry**. **Back to original source** takes you back to the version you started from.
@@ -340,12 +340,7 @@ Tap the **pin** in the reader toolbar. If you see **Treat these as the same mang
 
 The app adds the new main version to your library. Tap **Undo** to restore the previous main source. If the pin added the new version to your library, Undo also removes it. The two versions stay grouped. If your previous version is in your library, you can choose **Migrate** or **Copy**.
 
-<p align="center"><img src="../visual-guide/v0.9.6-fix1/reader-pin-undo.png" width="260" alt="Main source updated message with Undo above the reader controls"></p>
-<p align="center"><em>v0.9.6-fix1 · Tap Undo to switch back to your previous main source.</em></p>
-
 Tap **Compare sources** in the chooser to [compare the current chapter](versions.md#preview-pages). When **Next** offers a list of sources, the same button compares the next chapter. Tap **Read** on your preferred version to return to the reader, or go back without choosing. This comparison has no library transfer options.
-
-<p align="center"><a href="../diagrams/guide-flows/reading/switch-to-another-source.svg"><img src="../diagrams/guide-flows/reading/switch-to-another-source.svg" width="300" alt="Diagram for Switch to another source"></a></p>
 
 **At the end of a source:** when the last chapter ends, the reader asks the versions you confirmed as the same manga whether any has a chapter after the one you finished. If one does, the **Next** row offers **Continue reading from** and names the source. Tapping it opens the next chapter, using your saved match if you have one. If several do, the Next row opens **Continue reading from**, a short list of only those versions: each shows its latest chapter and the number of available chapters ahead, and the furthest ahead comes first.
 

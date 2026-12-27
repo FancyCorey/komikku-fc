@@ -2,6 +2,9 @@ name: Feature request
 description: Suggest a feature to improve Komikku FC
 labels: [feature request]
 body:
+  - type: markdown
+    attributes:
+      value: Ask questions or discuss ideas on the [Komikku FC Discord](https://discord.gg/TCPj3wSswr).
   - type: textarea
     id: feature-description
     attributes:

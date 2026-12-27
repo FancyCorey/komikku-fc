@@ -1,8 +1,6 @@
 # Contributing to Komikku FC
 
-GitHub Issues is currently disabled for this fork. The [troubleshooting guide](docs/kmk/feature-guides/troubleshooting.md) covers common problems and what information to collect.
-
----
+Report bugs and suggest features through [GitHub Issues](https://github.com/FancyCorey/komikku-fc/issues/new/choose) or the [Komikku FC Discord](https://discord.gg/TCPj3wSswr). The [troubleshooting guide](docs/kmk/feature-guides/troubleshooting.md) covers common problems and what information to collect.
 
 Thanks for your interest in contributing to Komikku FC. This fork builds on Komikku, TachiyomiSY, and Mihon. Keep their existing behavior intact unless a proposed change explicitly addresses it.
 
@@ -17,15 +15,7 @@ Upstream Komikku records known problems in [ISSUES.md](ISSUES.md). Check whether
 
 ### Prerequisites
 
-Code contributions use Android and Kotlin. Familiarity with the following will help you get started:
-
-- Basic [Android development](https://developer.android.com/)
-- [Kotlin](https://kotlinlang.org/)
-
-### Tools
-
-- [Android Studio](https://developer.android.com/studio)
-- Emulator or phone with developer options enabled to test changes.
+Use [Android Studio](https://developer.android.com/studio) and an emulator or a phone with developer options enabled.
 
 ### Getting help
 

@@ -6,7 +6,7 @@ For You suggests manga from your chosen installed sources. It combines matches f
 
 Open **Browse**, then select **For You**. Use **Focus** in the toolbar to narrow the feed, the gear to open **Recommendation settings**, and the heart to open your rated lists. To refresh, pull down or choose **Refresh** from the menu.
 
-In the Fix 1 preview, open a manga or your settings and press **Back** to continue browsing the same feed. For a day after loading, For You only checks on your device for titles to hide. It builds the feed again when you change a rating, tag, group or recommendation setting. Pull down at the top for fresh results. If you lose your connection, you can still browse available recommendations. Reconnect and refresh when you want new ones. The menu also opens [Check sources against your taste](source-evaluation.md).
+In Fix 1, open a manga or your settings and press **Back** to continue browsing the same feed. For a day after loading, For You only checks on your device for titles to hide. It builds the feed again when you change a rating, tag, group or recommendation setting. Pull down at the top for fresh results. If you lose your connection, you can still browse available recommendations. Reconnect and refresh when you want new ones. The menu also opens [Check sources against your taste](source-evaluation.md).
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="Browse with Sources, For You and Extensions tabs"></p>
 <p align="center"><em>v0.9.3 development build · Tap For You from Browse.</em></p>
@@ -40,9 +40,6 @@ On the For You page, hold a card to select it, then choose **More → Why this?*
 
 The order can change as new results arrive and previously shown manga move lower. Your filters still apply.
 
-<p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="280" alt="For You rows with matching tags under each source label"></p>
-<p align="center"><em>v0.8.24 · Each row groups manga from one source. Matching tags appear under the source label.</em></p>
-
 <p align="center"><a href="../diagrams/guide-flows/recommendations/what-you-see-on-the-page.svg"><img src="../diagrams/guide-flows/recommendations/what-you-see-on-the-page.svg" width="480" alt="Diagram for What you see on the page"></a></p>
 
 ## When For You adds manga to your groups
@@ -73,10 +70,7 @@ If you liked the martial arts in a story, tap **Martial arts** when that tag app
 
 To include installed sources, turn on **Search extensions for recommendations** in **Settings > Browse**. From a manga page, the search uses that edition's tags. To include tags from other confirmed editions, open [group recommendations](#recommendations-from-a-group).
 
-In the Fix 1 preview, each source starts with up to five genres it supports. If it finds nothing, the app tries fewer genres, down to one. A source without matching filters gets one genre as a search term. If that also fails, the app tries the manga title.
-
-<p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="280" alt="Manga page with See Recommendations below the description"></p>
-<p align="center"><em>v0.8.24 · Start with See Recommendations below the description.</em></p>
+In Fix 1, each source starts with up to five genres it supports. If it finds nothing, the app tries fewer genres, down to one. A source without matching filters gets one genre as a search term. If that also fails, the app tries the manga title.
 
 <p align="center"><a href="../diagrams/guide-flows/recommendations/more-recommendations-for-a-manga.svg"><img src="../diagrams/guide-flows/recommendations/more-recommendations-for-a-manga.svg" width="331" alt="Diagram for More recommendations for a manga"></a></p>
 
@@ -112,9 +106,6 @@ For each source, For You first searches for your taste. If those searches return
 
 <p align="center"><a href="../diagrams/guide-flows/recommendations/how-a-refresh-finds-manga.svg"><img src="../diagrams/guide-flows/recommendations/how-a-refresh-finds-manga.svg" width="306" alt="Diagram for How a refresh finds manga"></a></p>
 
-<p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="280" alt="Results appear in a row for each source."></p>
-<p align="center"><em>v0.8.24 · Results appear in a row for each source.</em></p>
-
 ### When a source's manga don't match your taste
 
 A source can return manga that all fail your taste matching, often because the source tags its manga poorly or not at all. With **Show looser matches** on, which is the default, that source's row shows up to four of those manga, labelled as looser matches, instead of an empty row.
@@ -139,7 +130,7 @@ If a source takes too long, For You stops that attempt. For You retries temporar
 
 For You pauses retries while offline. After three unsuccessful retries, the source rests. If the site asks for more time, **Try again** is unavailable during that wait.
 
-In the Fix 1 preview, resting sources share one card at the end of the feed instead of returning as error rows. Tap the card to see every name, or **Retry** to try them now. When the wait is over, For You checks up to four of them after the feed has loaded. A source that works again adds its row. One that still fails stays on the card. For You skips these checks while it is saving data.
+In Fix 1, resting sources share one card at the end of the feed instead of returning as error rows. Tap the card to see every name, or **Retry** to try them now. When the wait is over, For You checks up to four of them after the feed has loaded. A source that works again adds its row. One that still fails stays on the card. For You skips these checks while it is saving data.
 
 Choose **Try again** on one source or **Retry** on the failure card above the rows to retry the failed sources together. If a search is still running, the retry waits for it to finish. You can open cards in For You and Top Picks while you wait.
 
@@ -262,9 +253,6 @@ Top Picks, an individual source row, or a rated collection can also be exported 
 
 In a rated list, open the menu for a confirmed group with at least two versions and choose **See group recommendations**. The search uses titles and tags from all confirmed versions. Results appear source by source, and the preview-size setting controls how many appear at first. Leaving the page stops unfinished work; a slow or failing source affects its own row rather than the whole result.
 
-<p align="center"><img src="../visual-guide/group-recommendations.png" width="260" alt="Group recommendations grouped by source"></p>
-<p align="center"><em>From the v0.8.20-fix5 guide · Recommendations for a confirmed group arrive source by source.</em></p>
-
 <p align="center"><a href="../diagrams/guide-flows/recommendations/recommendations-from-a-group.svg"><img src="../diagrams/guide-flows/recommendations/recommendations-from-a-group.svg" width="274" alt="Diagram for Recommendations from a group"></a></p>
 
 ## One source's row
@@ -326,7 +314,7 @@ The name of a title you loved is sent to a source as a search, like any search y
 
 ## Hide manga without rating it
 
-In the Fix 1 preview, you can pass on a manga that isn’t bad but isn’t for you. Press and hold the manga in For You, select any others, then tap **Hide**. Tap **Undo** if you change your mind.
+In Fix 1, you can pass on a manga that isn’t bad but isn’t for you. Press and hold the manga in For You, select any others, then tap **Hide**. Tap **Undo** if you change your mind.
 
 | Choice | What it does |
 | --- | --- |

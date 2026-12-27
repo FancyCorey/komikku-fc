@@ -18,102 +18,35 @@ personal recommendations, source comparison, ratings, and local tracking.
 
 </div>
 
-## Before You Install
+[Join the Komikku FC Discord](https://discord.gg/TCPj3wSswr) for help and feature suggestions.
 
-Download Komikku FC from this fork's Releases page. Read the release's
-compatibility and installation notes before updating. Development builds and
-older screenshots can differ from the published APK.
+## Get started
 
-Komikku FC does not host manga or include content sources. Users choose and
-manage compatible source extensions themselves.
+1. [Download the latest stable release](https://github.com/FancyCorey/komikku-fc/releases/latest). Choose the universal APK if you’re unsure which one fits your device.
+2. [Back up your library](docs/kmk/feature-guides/backups.md) before updating or moving from another app.
+3. Install the APK and follow [Get manga](docs/kmk/user-guide.md#get-manga) to add your first title. You choose and manage your own sources.
 
-<p align="center"><img src="docs/kmk/visual-guide/v0.9.3/backup-options.png" width="280" alt="Back up your library and local tracking before updating."></p>
-<p align="center"><em>v0.9.3 · Back up your library and local tracking before updating.</em></p>
+## What Komikku FC adds
 
-## What Komikku FC Adds
+- **[For You](docs/kmk/feature-guides/recommendations.md)** suggests manga based on your ratings and recent reading. Choose a theme to explore or hide a title without rating it.
+- **[Best Version](docs/kmk/feature-guides/versions.md#preview-pages)** compares the same chapter across sources. In Fix 1, pinch once and keep the same zoom as you scroll.
+- **[Manga groups and local tracking](docs/kmk/feature-guides/local-tracking.md)** link editions and keep your reading status and progress on your device. You can share progress with an external tracker, including MangaBaka or Comick.
+- **[Source checks](docs/kmk/feature-guides/source-evaluation.md)** help you find sources that fit your taste. **[OCR search](docs/kmk/feature-guides/ocr.md)** finds text in downloaded chapters.
+- **[Backup options](docs/kmk/feature-guides/backups.md#what-komikku-fc-adds-to-a-backup)** include ratings, tags, manga groups and local tracking. You can choose which data to include.
 
-- **For You** recommends manga based on your ratings and recent reading. Choose which sources to use or focus on a tag you want to explore.
-- **Manga groups** link versions of the same manga across sources. Rate them together or share reading progress between confirmed versions.
-- **Local tracking** saves your reading status and progress on your device without an online tracker account. To share progress, [connect MangaBaka or Comick](docs/kmk/feature-guides/local-tracking.md#sign-in-to-mangabaka-or-comick) in **Settings > Tracking**.
-- **Source checks and chapter comparison** help you find sources that fit your taste and compare the same chapter before switching versions.
-- **Backup options** add ratings, tags, and manga groups to file backups. Turn on **Ratings, tags and manga groups** to include them when you sync with Google Drive, SyncYomi, or WebDAV.
+<p align="center"><img src="docs/kmk/visual-guide/v0.9.6-fix1/your-taste.png" width="280" alt="Your taste settings with controls to hide known manga and include recent reading"></p>
+<p align="center"><em>Fix 1 · Choose what For You hides and how it uses recent reading.</em></p>
 
-Komikku FC carries over Komikku's library, reader, downloads, file backups, and Google Drive sync. To transfer your **Local tracking** progress, include it in a [file backup](./docs/kmk/feature-guides/backups.md#what-komikku-fc-adds-to-a-backup).
 
-<p align="center"><img src="docs/kmk/visual-guide/v0.8.24/for-you-rows.png" width="280" alt="For You recommendations displayed by source"></p>
-<p align="center"><em>v0.8.24 · For You shows recommendations grouped by source.</em></p>
+[User guide](docs/kmk/user-guide.md) · [Feature guides](docs/kmk/feature-guides/README.md) · [Screenshots](docs/kmk/visual-guide/README.md) · [Release notes](docs/kmk/release-notes.md)
 
-## Screenshots
+## Coming in v0.9.7
 
-### Compare chapters across sources
+Work in progress. Sub-categories will help organize your Library, and **Find duplicates** will be available from the Library menu.
 
-<img src="./docs/kmk/visual-guide/v0.9.3/best-version-comparison-phone.png" width="300" alt="Compare manga editions with an exact chapter match, a nearby chapter and an unavailable chapter"/>
+## Help and bug reports
 
-*Komikku FC v0.9.3 · Sample titles. Source B has chapter 24. Source C offers chapter 23 as the closest match.*
-
-[Compare versions](./docs/kmk/feature-guides/versions.md#compare-from-search-or-the-reader) · [More v0.9.3 screens](./docs/kmk/visual-guide/README.md#komikku-fc-v093)
-
-### Back up your library
-
-Open **Settings > Data and storage > Create backup** and choose what to include.
-
-<img src="./docs/kmk/visual-guide/v0.9.1/create-backup.png" width="300" alt="Create backup with separate options for ratings and manga groups, and local tracking"/>
-
-*Komikku FC v0.9.1. Select ratings and manga groups separately from local tracking.*
-
-[Backups and restores](./docs/kmk/feature-guides/backups.md)
-
-### Preload chapters while reading
-
-<img src="./docs/kmk/visual-guide/v0.9.1/preload-while-reading.png" width="300" alt="Downloads settings with Preload while reading online turned on"/>
-
-*Komikku FC v0.9.1. Preload while reading online is on.*
-
-[Download ahead](./docs/kmk/feature-guides/downloads.md#preload-while-reading-online) · [More screenshots](./docs/kmk/visual-guide/README.md#komikku-fc-v091)
-
-## Get Started
-
-Browse the [user guide](./docs/kmk/user-guide.md) for instructions or the
-[feature guides](./docs/kmk/feature-guides/README.md) for a closer look at individual tools.
-The [documentation index](./docs/kmk/README.md) links to release notes and contributor resources.
-
-1. Open the [latest release](https://github.com/FancyCorey/komikku-fc/releases/latest).
-2. Read its compatibility, signing, and update notes.
-3. Choose the universal APK if you are unsure which file fits your device.
-4. Back up your library before updating or moving from another app.
-5. Install the APK, follow [Get manga](./docs/kmk/user-guide.md#get-manga), and add your first title to the Library.
-
-<p align="center"><img src="docs/kmk/visual-guide/v0.9.0/how-to-get-manga.png" width="280" alt="Get Started — Find the source setup instructions"></p>
-<p align="center"><em>v0.9.0 development build · Find the source setup instructions.</em></p>
-
-## Keeping Up to Date
-
-Use **More > About > Check for updates** to look for a newer published release.
-Background checks need network access, and update notifications need Android
-notification permission. Back up your library, then install an update over
-your current public app. See the [release notes](./docs/kmk/release-notes.md#app-updates)
-for update compatibility details.
-
-<p align="center"><img src="docs/kmk/visual-guide/v0.9.3-fix2/about.png" width="300" alt="Stable About screen shows Check for updates and the Komikku FC feature version"></p>
-<p align="center"><em>v0.9.3-fix2 · Find the public update check in About.</em></p>
-
-## Help and Bug Reports
-
-For a Komikku FC problem, start with [Troubleshooting](./docs/kmk/feature-guides/troubleshooting.md)
-and the [release notes](https://github.com/FancyCorey/komikku-fc/releases). The
-[Komikku FAQ](https://komikku-app.github.io/docs/faq/general) covers shared reader behavior.
-
-When reporting a bug, include:
-
-- the Komikku FC version from **More > About > What’s new in Komikku FC**;
-- clear steps that reproduce the problem;
-- what you expected and what happened instead; and
-- a screenshot or crash log when it helps explain the issue.
-
-GitHub Issues is currently disabled for this fork.
-
-<p align="center"><img src="docs/kmk/visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Help and Bug Reports — Locate diagnostics when a source fails"></p>
-<p align="center"><em>v0.8.25 development build · Locate diagnostics when a source fails.</em></p>
+Start with [Troubleshooting](docs/kmk/feature-guides/troubleshooting.md) or ask on Discord. For a reproducible bug, [open a GitHub issue](https://github.com/FancyCorey/komikku-fc/issues/new/choose) with your version from **More > About** and the steps that triggered it.
 
 ## Contributing
 
