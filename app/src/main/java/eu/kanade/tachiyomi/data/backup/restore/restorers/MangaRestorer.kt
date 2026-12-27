@@ -158,7 +158,16 @@ class MangaRestorer(
         // KMK: sync already chose the library event independently of the metadata version.
         val merged = if (manga.version > dbManga.version) dbManga.copyFrom(manga) else manga.copyFrom(dbManga)
         val date = if (isSync && manga.favorite && manga.dateAdded > 0) manga.dateAdded else merged.dateAdded
-        return updateManga(merged.copy(id = dbManga.id, dateAdded = date))
+        // A replayed Drive candidate can predate the version bump for tied display edits.
+        val useDriveFlags = isSync && resolvedDriveState && manga.version == dbManga.version
+        return updateManga(
+            merged.copy(
+                id = dbManga.id,
+                dateAdded = date,
+                chapterFlags = if (useDriveFlags) manga.chapterFlags else merged.chapterFlags,
+                viewerFlags = if (useDriveFlags) manga.viewerFlags else merged.viewerFlags,
+            ),
+        )
     }
 
     private fun Manga.copyFrom(newer: Manga): Manga {

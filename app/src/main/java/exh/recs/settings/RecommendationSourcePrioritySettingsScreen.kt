@@ -238,7 +238,7 @@ class RecommendationSourcePrioritySettingsScreen(
                         val looserMatches by looserPreference.collectPreferenceAsState()
                         SwitchPreferenceWidget(
                             title = stringResource(KMR.strings.rec_looser_matches_title),
-                            subtitle = stringResource(KMR.strings.rec_looser_matches_summary),
+                            subtitle = recommendationSummary(stringResource(KMR.strings.rec_looser_matches_summary)),
                             checked = looserMatches,
                             onCheckedChanged = { looserPreference.set(it) },
                         )
@@ -246,7 +246,7 @@ class RecommendationSourcePrioritySettingsScreen(
                     item(key = "preview_for_you") {
                         TextPreferenceWidget(
                             title = stringResource(KMR.strings.rec_preview_for_you_title),
-                            subtitle = stringResource(KMR.strings.rec_preview_for_you_summary),
+                            subtitle = recommendationSummary(stringResource(KMR.strings.rec_preview_for_you_summary)),
                             onPreferenceClick = { showForYouPreview = true },
                         )
                     }
@@ -272,7 +272,7 @@ class RecommendationSourcePrioritySettingsScreen(
                     item(key = "exploration") {
                         SwitchPreferenceWidget(
                             title = stringResource(KMR.strings.rec_exploration),
-                            subtitle = stringResource(KMR.strings.rec_exploration_summary),
+                            subtitle = recommendationSummary(stringResource(KMR.strings.rec_exploration_summary)),
                             checked = state.explorationEnabled,
                             onCheckedChanged = screenModel::setExplorationEnabled,
                         )
@@ -297,16 +297,18 @@ class RecommendationSourcePrioritySettingsScreen(
                     item(key = "rest_skipped") {
                         SwitchPreferenceWidget(
                             title = stringResource(KMR.strings.rec_rest_skipped),
-                            subtitle = if (state.exposureWindowEnabled) {
-                                pluralStringResource(
-                                    KMR.plurals.rec_rest_skipped_summary,
-                                    state.exposureWindowDays,
-                                    exh.recs.RecommendationExposurePolicy.REST_EXPOSURE_COUNT,
-                                    state.exposureWindowDays,
-                                )
-                            } else {
-                                stringResource(KMR.strings.rec_rest_skipped_needs_lower)
-                            },
+                            subtitle = recommendationSummary(
+                                if (state.exposureWindowEnabled) {
+                                    pluralStringResource(
+                                        KMR.plurals.rec_rest_skipped_summary,
+                                        state.exposureWindowDays,
+                                        exh.recs.RecommendationExposurePolicy.REST_EXPOSURE_COUNT,
+                                        state.exposureWindowDays,
+                                    )
+                                } else {
+                                    stringResource(KMR.strings.rec_rest_skipped_needs_lower)
+                                },
+                            ),
                             checked = state.restSkippedManga && state.exposureWindowEnabled,
                             onCheckedChanged = { if (state.exposureWindowEnabled) screenModel.setRestSkippedManga(it) },
                         )
@@ -319,14 +321,14 @@ class RecommendationSourcePrioritySettingsScreen(
                         // KMK v0.9.0: opens the list of what For You has shown, to clear one manga or all, with Undo
                         TextPreferenceWidget(
                             title = stringResource(KMR.strings.rec_exposure_clear),
-                            subtitle = stringResource(KMR.strings.rec_exposure_clear_summary),
+                            subtitle = recommendationSummary(stringResource(KMR.strings.rec_exposure_clear_summary)),
                             onPreferenceClick = { navigator.push(RepeatHistoryScreen()) },
                         )
                     }
                     item(key = "hidden_manga") {
                         TextPreferenceWidget(
                             title = stringResource(KMR.strings.rec_hidden_manga),
-                            subtitle = stringResource(KMR.strings.rec_hidden_manga_summary),
+                            subtitle = recommendationSummary(stringResource(KMR.strings.rec_hidden_manga_summary)),
                             onPreferenceClick = { navigator.push(HiddenMangaScreen()) },
                         )
                     }

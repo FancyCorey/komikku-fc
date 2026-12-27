@@ -54,6 +54,10 @@ private class Library(snapshot: Backup?) {
     fun memberships(row: BackupManga?) = row?.categories.orEmpty().mapNotNull { categories[it]?.name }.toSet()
 }
 
+// Older backups store the reading mode in viewer instead of viewer_flags.
+internal fun BackupManga.sameDisplayFlags(other: BackupManga): Boolean =
+    chapterFlags == other.chapterFlags && (viewer_flags ?: viewer) == (other.viewer_flags ?: other.viewer)
+
 internal object DriveMerge {
     // Reading mode and chapter sort. If both devices changed one, the shared value wins, as for app
     // settings. Failing here would block every later sync until both devices happened to match.
@@ -101,8 +105,11 @@ internal object DriveMerge {
         remote: Backup,
         sections: Backup,
         options: SyncSettings,
+        priorLocal: Backup? = null,
+        pendingBookmarks: Map<Pair<Long, String>, Set<String>> = emptyMap(),
     ): Backup {
         val old = Library(base)
+        val captured = Library(priorLocal)
         val a = Library(local)
         val b = Library(remote)
         val categories = if (!options.categories) {
@@ -155,7 +162,10 @@ internal object DriveMerge {
                             throw DriveFailure(DriveIssue.NOTES)
                         }
                         row.notes = left.notes.ifEmpty { right.notes }
-                        if (left.notes != right.notes) row.version = maxOf(left.version, right.version) + 1
+                        val tiedDisplayChange = left.version == right.version && !left.sameDisplayFlags(right)
+                        if ((left.notes != right.notes || tiedDisplayChange) && row.version < Long.MAX_VALUE) {
+                            row.version++
+                        }
                     } else {
                         row.notes = notes(prior.notes, left.notes, right.notes)
                         row.chapterFlags = display(prior.chapterFlags, left.chapterFlags, right.chapterFlags)
@@ -197,7 +207,13 @@ internal object DriveMerge {
                 row.chapters = when {
                     !options.chapters -> right?.chapters.orEmpty()
                     right == null -> left.chapters
-                    else -> DriveChapterMerge.merge(prior?.chapters.orEmpty(), left.chapters, right.chapters)
+                    else -> DriveChapterMerge.merge(
+                        prior?.chapters.orEmpty(),
+                        left.chapters,
+                        right.chapters,
+                        captured.rows[key]?.chapters.orEmpty(),
+                        pendingBookmarks[key].orEmpty(),
+                    )
                 }
                 row.history = if (!options.history) {
                     right?.history.orEmpty()

@@ -6,8 +6,8 @@ object CrossSourceIdentityDecisionPolicy {
     const val CURRENT_EVIDENCE_VERSION = 1
     const val MAX_URL_LENGTH = 4096
     const val MAX_REASON_CODES = 8
-    const val MAX_TRANSFER_ROWS = 10_000
-    const val MAX_SYNC_ROWS = MAX_TRANSFER_ROWS * 2
+    // A merged snapshot must fit both restore and the next sync's input.
+    const val MAX_TRANSFER_ROWS = 100_000
     const val MAX_FUTURE_SKEW_MS = 5 * 60 * 1000L
 
     fun canonicalPair(first: CrossSourceRecordKey, second: CrossSourceRecordKey): CrossSourceIdentityPair {

@@ -102,20 +102,26 @@ class AlternateSourceReaderAheadChecker internal constructor(
                         } catch (_: Exception) {
                             null
                         }
-                        (result as? AlternateSourceReaderChapterDiscovery.Available)?.let { available ->
-                            candidate to AlternateSourceReaderAheadPolicy.VersionChapters(
-                                key = keyOf(candidate),
-                                chapterNumbers = available.chapters.map { it.chapterNumber },
-                            )
-                        }
+                        (result as? AlternateSourceReaderChapterDiscovery.Available)?.let { candidate to it }
                     }
                 }
             }.mapNotNull { it.await() }
         }
 
-        val versions = answered.map { it.second }
+        val versions = answered.map { (candidate, available) ->
+            AlternateSourceReaderAheadPolicy.VersionChapters(
+                key = keyOf(candidate),
+                chapterNumbers = available.chapters.map { it.chapterNumber },
+            )
+        }
+        // Downloads can prove a later chapter exists, never that the source has no more.
+        // The extension can also disappear between discovery and the chapter read.
+        val hasDownloadsOnly = answered.any { (candidate, available) ->
+            candidate.availability == AlternateSourceReaderAvailability.DOWNLOADED_ONLY || available.downloadedOnly
+        }
         val ahead = AlternateSourceReaderAheadPolicy.ahead(finishedChapterNumber, versions)
         val complete = !discoveryIncomplete &&
+            !hasDownloadsOnly &&
             versions.size == eligible.size &&
             AlternateSourceReaderAheadPolicy.hasComparableChapters(listOf(finishedChapterNumber)) &&
             versions.all { AlternateSourceReaderAheadPolicy.hasComparableChapters(it.chapterNumbers) }
@@ -123,7 +129,7 @@ class AlternateSourceReaderAheadChecker internal constructor(
             offer = AlternateSourceReaderAheadPolicy.offer(ahead),
             latestByKey = AlternateSourceReaderAheadPolicy.latestByVersion(versions),
             aheadByKey = ahead.associateBy { it.key },
-            candidatesByKey = answered.associate { (candidate, version) -> version.key to candidate },
+            candidatesByKey = answered.associate { (candidate, _) -> keyOf(candidate) to candidate },
             coverage = if (complete) Coverage.COMPLETE else Coverage.PARTIAL,
         )
         return report

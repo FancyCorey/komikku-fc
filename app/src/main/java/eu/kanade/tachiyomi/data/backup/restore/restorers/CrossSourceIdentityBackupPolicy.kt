@@ -58,18 +58,27 @@ internal object CrossSourceIdentityBackupPolicy {
         now: Long,
     ): List<BackupCrossSourceIdentityDecision> {
         fun decodeBounded(rows: List<BackupCrossSourceIdentityDecision>?): Map<CrossSourceIdentityPair, CrossSourceIdentityDecision> {
-            return rows.orEmpty()
-                .take(CrossSourceIdentityDecisionPolicy.MAX_TRANSFER_ROWS)
-                .mapNotNull { decode(it, now) }
-                .groupBy { it.pair }
-                .mapValues { (_, values) -> values.reduce(CrossSourceIdentityDecisionPolicy::merge) }
+            require(rows.orEmpty().size <= CrossSourceIdentityDecisionPolicy.MAX_TRANSFER_ROWS)
+            val decoded = mutableMapOf<CrossSourceIdentityPair, CrossSourceIdentityDecision>()
+            for (row in rows.orEmpty()) {
+                val incoming = decode(row, now) ?: continue
+                val existing = decoded[incoming.pair]
+                decoded[incoming.pair] = if (existing == null) {
+                    incoming
+                } else {
+                    CrossSourceIdentityDecisionPolicy.merge(existing, incoming)
+                }
+            }
+            return decoded
         }
 
         val localRows = decodeBounded(local)
         val remoteRows = decodeBounded(remote)
-        return (localRows.keys + remoteRows.keys)
+        // Never upload a truncated union, which could also discard deletion records.
+        val pairs = localRows.keys + remoteRows.keys
+        require(pairs.size <= CrossSourceIdentityDecisionPolicy.MAX_TRANSFER_ROWS)
+        return pairs
             .sortedWith(compareBy({ it.left.source }, { it.left.url }, { it.right.source }, { it.right.url }))
-            .take(CrossSourceIdentityDecisionPolicy.MAX_SYNC_ROWS)
             .map { pair ->
                 val left = localRows[pair]
                 val right = remoteRows[pair]

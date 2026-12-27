@@ -11,7 +11,7 @@ In the app, open **More > About** and look under **What’s new in Komikku FC** 
 <p align="center"><img src="visual-guide/v0.9.6-fix1/about.png" width="280" alt="Find the feature version under What’s new in Komikku FC."></p>
 <p align="center"><em>v0.9.6-fix1 Dev · Find the feature version under What’s new in Komikku FC.</em></p>
 
-## Preview of v0.9.6-fix1
+## What changed in v0.9.6-fix1
 
 [Read the Fix 1 release notes](releases/v0.9.6-fix1.md) for the changes, download options and update instructions.
 
@@ -20,7 +20,7 @@ In the app, open **More > About** and look under **What’s new in Komikku FC** 
 - **[Google Drive](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#google-drive-sync).** When a device comes back online, sync compares your changes with the last sync it finished. If a sync would remove many titles, you can review the counts before you continue.
 - **[Manga pages](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#what-changes-and-what-stays-familiar).** Saved chapters can appear while extensions start. The app prepares cover colors in the background.
 - **[Sync errors](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#google-drive-sync).** Expand the Google Drive notification to see where sync stopped. If another device is syncing, let it finish and tap **Sync now** again.
-- **[Coming back to the app](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#what-changes-and-what-stays-familiar).** With a storage folder set, Android could close the app soon after you switched to another one. The app now stays open longer, so your manga is there when you come back.
+- **[Returning to the app](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#what-changes-and-what-stays-familiar).** With a storage folder set, the app is less likely to close shortly after you switch to another app.
 - **[Source actions](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#what-changes-and-what-stays-familiar).** When an extension finishes loading, the manga page updates its source name and available actions.
 
 If two devices change reading mode or chapter sorting for the same manga, [Google Drive sync](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#google-drive-sync) can continue. Expand the sync notification to see the reason when manga notes conflict.
@@ -37,19 +37,19 @@ If two devices change reading mode or chapter sorting for the same manga, [Googl
 ### Recommendations
 
 - **[Scrolling](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#where-you-find-it).** For You, your rated lists and Tracked manga keep nearby covers ready as you scroll. In **Your taste**, choose how much recent reading shapes your feed.
-- **[Hide](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#hide-manga-without-rating-it).** Not interested in rating it? Press and hold a manga in For You and tap **Hide**. Manga you keep passing also rest for a while.
-- **[Resting sources](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#when-a-source-fails).** Sources that keep failing share one card at the end of For You. The app checks them quietly and brings back the ones that work.
+- **[Hide a manga](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#hide-manga-without-rating-it).** Press and hold a manga in For You and tap **Hide**. Recommendations you see several times without opening can be set aside temporarily.
+- **[Sources that keep failing](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#when-a-source-fails).** Look for one card at the end of For You. The app checks failed sources again in the background and restores the ones that work.
 - **[Recommendations](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendation-settings.md#your-taste).** Tag suggestions and diagnostics now show when they’re loading. If the check fails, tap **Retry**.
 - **[For You](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#where-you-find-it).** Return from a manga or from settings to the same feed. It updates when you change a rating, group or setting, or when you pull down to refresh.
 - **[Similar manga](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#more-recommendations-for-a-manga).** Similar manga now favor distinctive shared themes. Tap a tag to narrow the results. Installed sources try fewer genres if a search comes up empty.
 
 ### Groups and trackers
 
-- **[Change main source](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#manage-groups-you-already-have).** Long-press a group, tap **Select all** or pick a few, then tap **Change main source** in the toolbar. On phones, look for the two opposing arrows. You see how many groups will change first, and one **Undo** reverses them all.
+- **[Change main source](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#manage-groups-you-already-have).** Press and hold a group. Select more groups or tap **Select all**. Tap **Change main source** in the toolbar (two opposing arrows on phones). The dialog shows how many groups will change. One **Undo** reverses the change.
 - **[Repeated sources](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#manage-groups-you-already-have).** A source that lists the same manga more than once takes one row in its group. Tap the line below it to see the others.
 - **[Automatic tracker linking](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker).** When a search for the full title finds one entry, the app can link it even if the tracker uses another name. If it looks like a remake or another edition, you choose.
 - **[Track locally](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#track-several-manga-from-for-you).** **Find group** and **Create a group** now sit beside the group, apart from your external trackers.
-- **[Comick sign-in](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#sign-in-to-mangabaka-or-comick).** Signing in again no longer stops at “ComicK needs a reload”. Check the box that lets the app change your library, then tap **Allow access**.
+- **[Comick sign-in](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#sign-in-to-mangabaka-or-comick).** Sign out and back in without getting stuck on “ComicK needs a reload”. In Comick, allow library changes and tap **Allow access**.
 - **[Local tracking](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#change-automatic-behavior).** A linked tracker can now mark a manga Completed locally even when automatic chapter marking is off.
 
 ## App Updates

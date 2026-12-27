@@ -40,6 +40,7 @@ import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAheadChecker
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAheadPolicy
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderAheadState
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderCandidateGateway
+import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderCandidateOrigin
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderCandidateRequest
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderCandidateRow
 import eu.kanade.tachiyomi.ui.reader.bridge.AlternateSourceReaderChapterDiscovery
@@ -1663,6 +1664,23 @@ class ReaderViewModel @JvmOverloads constructor(
         readNextFromKey: String? = null,
         // KMK v0.8.25: choosing a version from the Next row's list also reads straight on, without a chapter picker
         continueAfterFinished: Boolean = false,
+    ) = loadAlternateSourceChooser(
+        precedingChapterId,
+        followingChapterId,
+        includeLiveSearch,
+        explicitRetry,
+        readNextFromKey,
+        continueAfterFinished,
+    )
+
+    private fun loadAlternateSourceChooser(
+        precedingChapterId: Long,
+        followingChapterId: Long?,
+        includeLiveSearch: Boolean = false,
+        explicitRetry: Boolean = false,
+        readNextFromKey: String? = null,
+        continueAfterFinished: Boolean = false,
+        refreshing: AlternateSourceReaderPresentation.ChoosingSource? = null,
     ) {
         if (isChapterNavigationBlockedBySchedule()) return
         pendingReadNextKey = readNextFromKey
@@ -1678,6 +1696,12 @@ class ReaderViewModel @JvmOverloads constructor(
             }
         lastAlternateSourceCandidateRequest = request
         pendingContinuation = continueAfterFinished
+        // Installation refreshes saved editions locally. Tokens belong to the old chooser generation.
+        val previous = refreshing?.content as? AlternateSourceReaderLoadState.Content
+        val selectedKey = refreshing?.selectedToken?.let { alternateSourceMangaTokens[it]?.candidate }
+            ?.let { AlternateSourceReaderAheadChecker.keyOf(it) }
+        val live = previous?.items.orEmpty().mapNotNull { alternateSourceMangaTokens[it.token]?.candidate }
+            .filter { it.origin == AlternateSourceReaderCandidateOrigin.LIVE_SEARCH }
         launchAlternateSourceCandidateWork {
             clearAlternateSourceSelectionTokens(keepRequest = true)
             mutableAlternateSourcePresentation.value = AlternateSourceReaderPresentation.ChoosingSource(
@@ -1688,10 +1712,17 @@ class ReaderViewModel @JvmOverloads constructor(
                 includeLiveSearch,
                 explicitRetry,
                 // Only a reader request may search. Background end checks and stale Next rows stay local.
-                searchIfEmpty = followingChapterId == null && !continueAfterFinished && readNextFromKey == null,
+                searchIfEmpty = refreshing == null && followingChapterId == null && !continueAfterFinished && readNextFromKey == null,
             )
             currentCoroutineContext().ensureActive()
-            val rows = discovery.candidates.map { candidate ->
+            val candidates = if (live.isEmpty()) {
+                discovery.candidates
+            } else {
+                val retained = live.filter { sourceManager.get(it.manga.source) != null }
+                (discovery.candidates + retained).distinctBy { AlternateSourceReaderAheadChecker.keyOf(it) }
+                    .sortedBy { it.availability }
+            }
+            val rows = candidates.map { candidate ->
                 val token = newAlternateSourceToken()
                 alternateSourceMangaTokens[token] = AlternateSourceMangaSelection(
                     request,
@@ -1717,7 +1748,7 @@ class ReaderViewModel @JvmOverloads constructor(
             val content = when {
                 rows.isNotEmpty() -> AlternateSourceReaderLoadState.Content(
                     items = rows,
-                    hasPartialFailure = discovery.incomplete,
+                    hasPartialFailure = discovery.incomplete || previous?.hasPartialFailure == true,
                 )
                 discovery.incomplete -> AlternateSourceReaderLoadState.Failed(
                     AlternateSourceReaderRecoveryReason.FAILED,
@@ -1730,8 +1761,9 @@ class ReaderViewModel @JvmOverloads constructor(
                 sourcePreferencesForRatingPrompt.sameMangaMatchPreselectionMode().get(),
                 sourcePreferencesForRatingPrompt.sameMangaMatchPreselectResults().get(),
             )
-            selectedAlternateSourceToken = discovery.candidates
+            selectedAlternateSourceToken = candidates
                 .firstOrNull { candidate ->
+                    if (selectedKey != null) return@firstOrNull AlternateSourceReaderAheadChecker.keyOf(candidate) == selectedKey
                     originManga?.let { origin ->
                         SameMangaPreselectionPolicy.shouldSelect(
                             preselectionMode,
@@ -1746,7 +1778,7 @@ class ReaderViewModel @JvmOverloads constructor(
             mutableAlternateSourcePresentation.value = AlternateSourceReaderPresentation.ChoosingSource(
                 content = content,
                 selectedToken = selectedAlternateSourceToken,
-                searchedInstalledSources = discovery.searchedInstalledSources,
+                searchedInstalledSources = discovery.searchedInstalledSources || refreshing?.searchedInstalledSources == true,
                 missingSources = AlternateSourceReaderPresentationPolicy.missingSourceNames(
                     discovery.missing,
                     sourcePreferencesForRatingPrompt.evaluationMode().get(),
@@ -1781,7 +1813,7 @@ class ReaderViewModel @JvmOverloads constructor(
             sourceManager.sources.first { sources -> sources.any { it.id in missing } }
             val open = alternateSourcePresentation.value as? AlternateSourceReaderPresentation.ChoosingSource
             if (open == null || open.continuation || generation != alternateSourceCandidateGeneration) return@launch
-            openAlternateSourceChooser(request.precedingPrimaryChapterId, request.followingPrimaryChapterId)
+            loadAlternateSourceChooser(request.precedingPrimaryChapterId, request.followingPrimaryChapterId, refreshing = open)
         }
     }
 

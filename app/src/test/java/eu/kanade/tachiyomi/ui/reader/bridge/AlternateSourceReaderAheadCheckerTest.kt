@@ -103,6 +103,29 @@ class AlternateSourceReaderAheadCheckerTest {
     }
 
     @Test
+    fun `downloads at the finished chapter cannot establish complete coverage alongside an online version`() = runTest {
+        val offline = candidate(2).copy(availability = AlternateSourceReaderAvailability.DOWNLOADED_ONLY)
+        val candidates = listOf(offline, candidate(3))
+        val checker = checker(candidates, mapOf(2L to chapters(34f), 3L to chapters(33f)))
+
+        val report = checker.check(request, 34f)
+        assertEquals(Offer.None, report.offer)
+        assertEquals(mapOf("2:/m/2" to 34f, "3:/m/3" to 33f), report.latestByKey)
+        assertEquals(AlternateSourceReaderAheadChecker.Coverage.PARTIAL, report.coverage)
+    }
+
+    @Test
+    fun `manual check keeps a later download but reports partial coverage if the extension disappears`() = runTest {
+        val edition = candidate(2)
+        val checker = checker(listOf(edition), mapOf(2L to chapters(35f).copy(downloadedOnly = true)))
+
+        val report = checker.checkVisible(34f, listOf(edition), discoveryIncomplete = false)
+        assertEquals(35f, (report.offer as Offer.One).ahead.nextChapter)
+        assertEquals(edition, report.candidatesByKey.getValue("2:/m/2"))
+        assertEquals(AlternateSourceReaderAheadChecker.Coverage.PARTIAL, report.coverage)
+    }
+
+    @Test
     fun `versions without their extension leave every check to the ones that can answer`() = runTest {
         val calls = AtomicInteger()
         val missing = (10L..17L).map {

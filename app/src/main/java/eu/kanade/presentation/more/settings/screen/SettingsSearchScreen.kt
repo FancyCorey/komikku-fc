@@ -49,7 +49,9 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.components.UpIcon
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.util.Screen
+import exh.recs.settings.HiddenMangaScreen
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -164,8 +166,9 @@ private fun SearchResult(
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
 
     val index = getIndex()
+    val hiddenManga = hiddenMangaSearchResult(searchKey)
     val result by produceState<List<SearchResultItem>?>(initialValue = null, searchKey) {
-        value = index.asSequence()
+        val preferences = index.asSequence()
             .flatMap { settingsData ->
                 settingsData.contents.asSequence()
                     // Only search from enabled prefs and one with valid title
@@ -207,7 +210,8 @@ private fun SearchResult(
                         )
                     }
             }
-            .take(10) // Just take top 10 result for quicker result
+        value = (listOfNotNull(hiddenManga).asSequence() + preferences)
+            .take(10)
             .toList()
     }
 
@@ -309,9 +313,23 @@ private data class SettingsData(
     val contents: List<Preference>,
 )
 
-private data class SearchResultItem(
+// Recommendation pages are Voyager destinations outside the SearchableSettings preference tree.
+@Composable
+internal fun hiddenMangaSearchResult(query: String): SearchResultItem? {
+    val title = stringResource(KMR.strings.rec_hidden_manga)
+    val summary = stringResource(KMR.strings.rec_hidden_manga_summary)
+    if (query.isBlank() || (!title.contains(query, true) && !summary.contains(query, true))) return null
+    return SearchResultItem(
+        route = HiddenMangaScreen(),
+        title = title,
+        breadcrumbs = stringResource(KMR.strings.for_you_settings_entry),
+        highlightKey = null,
+    )
+}
+
+internal data class SearchResultItem(
     val route: VoyagerScreen,
     val title: String,
     val breadcrumbs: String,
-    val highlightKey: String,
+    val highlightKey: String?,
 )

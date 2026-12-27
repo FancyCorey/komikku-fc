@@ -45,14 +45,25 @@ internal class DriveJournal(root: File) {
         @ProtoNumber(7) val revisionHash: String = "",
         @ProtoNumber(8) val rejected: Boolean = false,
         @ProtoNumber(9) val ancestor: Int = 0,
+        @ProtoNumber(10) val pendingFileHash: String = "",
+        @ProtoNumber(11) val deletingOwnerHash: String = "",
+        // Zero refers to the first capture in recovery, including older journals.
+        @ProtoNumber(12) val latestLocal: Int = 0,
+        @ProtoNumber(13) val beforeAttempt: Int = 0,
     )
+
+    // A rejected upload never established a new comparison point on Drive.
+    private fun State.retryCapture() = if (rejected) beforeAttempt else latestLocal
 
     private fun State.slots() = buildList {
         addAll(baselines.map { it.slot })
         add(recovery)
         if (remote != 0) add(remote)
         pending?.let { add(it.slot) }
-        if (ancestor != 0) add(ancestor)
+        // An interrupted import can use the original recovery slot as its merge base.
+        if (ancestor != 0 && ancestor != recovery) add(ancestor)
+        if (latestLocal != 0) add(latestLocal)
+        if (beforeAttempt != 0) add(beforeAttempt)
     }
 
     fun baseline(scope: String): Backup? = locked { state ->
@@ -86,6 +97,41 @@ internal class DriveJournal(root: File) {
 
     fun checkCanCreate() = locked { state ->
         if (state?.pending != null) conflict()
+    }
+
+    // Settings can change before deletion. Bind cleanup to account, device and file.
+    private fun String.fileKey() = substringBeforeLast('\u0000')
+    private fun String.fileHash() = fileKey().digest()
+    private fun String.ownerHash() = fileKey().substringBeforeLast('\u0000').digest()
+
+    // Persist intent first so process death after Drive's response cannot strand the token.
+    // The service serializes deletion and sync under the same connection lock.
+    fun beginDeletion(scope: String): Boolean = locked(mutate = true) { state ->
+        val pending = state?.pending ?: return@locked false
+        if (pending.scopeHash != scope.digest() && state.pendingFileHash != scope.fileHash()) return@locked false
+        publish(state.copy(pendingFileHash = scope.fileHash(), deletingOwnerHash = scope.ownerHash()))
+        true
+    }
+
+    fun deleteFile(scope: String, delete: () -> Unit) {
+        val marked = beginDeletion(scope)
+        // A transport failure can follow a successful delete. Leave intent intact
+        // until the next complete lookup identifies the surviving file, if any.
+        delete()
+        if (marked) reconcileDeletion(scope, null)
+    }
+
+    // Only an acknowledged delete or a complete lookup following recorded intent
+    // can retire a pending file. Never promote its candidate. Keep both preimages.
+    fun reconcileDeletion(ownerScope: String, currentScope: String?) = locked(mutate = true) { state ->
+        val pending = state?.pending ?: return@locked
+        if (state.deletingOwnerHash != ownerScope.ownerHash()) return@locked
+        if (currentScope != null && currentScope.ownerHash() != state.deletingOwnerHash) return@locked
+        if (currentScope?.fileHash() == state.pendingFileHash) {
+            publish(state.copy(deletingOwnerHash = ""))
+        } else {
+            publish(State(state.baselines.filterNot { it.scopeHash == pending.scopeHash }, state.recovery, state.remote))
+        }
     }
 
     // A process can stop between two imported books. Replay only when every captured
@@ -126,61 +172,91 @@ internal class DriveJournal(root: File) {
         }
     }
 
+    // Compare edits against the last local capture whose upload was not rejected.
+    // The pending merge can also contain cloud rows never imported on this device.
+    class Retry(
+        val priorLocal: Backup?,
+        val pendingBookmarks: Map<Pair<Long, String>, Set<String>> = emptyMap(),
+    )
+
+    // A crash before PUT leaves a local toggle staged but not yet reflected on Drive.
+    // Carry only those differences across retries, without using unapplied imports as a baseline.
+    private fun pendingBookmarks(remote: Backup, candidate: Backup): Map<Pair<Long, String>, Set<String>> {
+        val rows = remote.backupManga.associateBy { it.source to it.url }
+        return buildMap {
+            for (row in candidate.backupManga) {
+                val key = row.source to row.url
+                val old = rows[key]?.chapters?.associate { it.url to it.bookmark } ?: continue
+                val changed = row.chapters.mapNotNullTo(mutableSetOf()) { chapter ->
+                    chapter.url.takeIf { old[it] == !chapter.bookmark }
+                }
+                if (changed.isNotEmpty()) put(key, changed)
+            }
+        }
+    }
+
     fun resolve(
         scope: String,
         local: Backup,
         remote: Backup,
         revision: String?,
         verify: (Backup) -> Unit = {},
-        merge: (Backup?) -> Backup,
+        merge: Retry.(Backup?) -> Backup,
     ): Resolution = locked(mutate = true) { state ->
         val hash = scope.digest()
         val pending = state?.pending
         if (pending != null && pending.scopeHash != hash) conflict()
         val completed = state?.baselines?.firstOrNull { it.scopeHash == hash }?.let { snapshot(it.slot) }
         val names = completed?.backupCategories?.mapTo(mutableSetOf()) { it.name }.orEmpty()
+        var retry = Retry(null)
         var ancestor = state?.ancestor ?: 0
         val inputHash = local.digest()
         val revisionHash = strongDriveRevision(revision).digest()
         if (state != null && pending != null) {
             // Verify both recovery points before allowing any replacement.
-            val before = snapshot(state.recovery)
+            val original = snapshot(state.recovery)
+            val capture = state.retryCapture()
+            val before = if (capture == 0) original else snapshot(capture)
             val previousRemote = state.remote.takeIf { it != 0 }?.let { snapshot(it) }
+            val sharedHash = remote.digest()
+            // A strong revision cannot describe two different bodies.
+            if (revisionHash == state.revisionHash && previousRemote?.digest() != sharedHash) conflict()
+            val staged = snapshot(pending.slot)
+            retry = Retry(before, previousRemote?.let { pendingBookmarks(it, staged) }.orEmpty())
             if (!state.rejected) {
-                val candidateHash = snapshot(pending.slot).digest()
-                val sharedHash = remote.digest()
-                when {
-                    sharedHash == candidateHash -> {
-                        if (inputHash == state.inputHash || inputHash == candidateHash ||
-                            (
-                                state.inputHash != candidateHash && before.digest() == state.inputHash &&
-                                    partialImport(before, local, remote)
-                                )
-                        ) {
-                            // No additional local edits. Finish the accepted restore without
-                            // rewriting Drive, rotating recovery, or inferring any deletions.
-                            verify(remote)
-                            return@locked Resolution(remote, state.token, true, names)
+                val candidateHash = staged.digest()
+                if (sharedHash == candidateHash) {
+                    if (inputHash == state.inputHash || inputHash == candidateHash ||
+                        (
+                            state.inputHash != candidateHash && before.digest() == state.inputHash &&
+                                partialImport(before, local, remote)
+                            )
+                    ) {
+                        verify(remote)
+                        // A replay can observe a completed or partial local import.
+                        // Remember what was actually on the device, even without a PUT.
+                        if (inputHash != state.inputHash) {
+                            val slot = stage(local, state.slots().toMutableSet())
+                            publish(state.copy(latestLocal = slot, beforeAttempt = 0, inputHash = inputHash))
                         }
-                        // Only rebase a changed capture if this device already held the
-                        // full candidate. Otherwise missing rows could be unapplied imports.
-                        if (state.inputHash != candidateHash) conflict()
-                        ancestor = pending.slot
+                        return@locked Resolution(remote, state.token, true, names)
                     }
-                    // Same validator AND content prove the previous request did not
-                    // change Drive. A different head after an unknown outcome is ambiguous.
-                    revisionHash != state.revisionHash || previousRemote?.digest() != sharedHash -> conflict()
+                    // Missing rows can be unapplied imports. Only use the uploaded
+                    // candidate as a base if the device already held all of it.
+                    ancestor = if (state.inputHash == candidateHash) pending.slot else state.recovery
                 }
+                // A different head may include another device's edits. Merge both live
+                // captures from the last proven base and verify before replacing the token.
             }
         }
         val base = if (ancestor == 0) completed else snapshot(ancestor)
-        val candidate = merge(base)
+        val candidate = retry.merge(base)
         verify(candidate)
-        val token = stageAttempt(state, hash, local, remote, candidate, inputHash, revisionHash, ancestor)
+        val token = stageAttempt(state, scope, local, remote, candidate, inputHash, revisionHash, ancestor)
         Resolution(candidate, token, false, names)
     }
 
-    /** Only an explicit precondition rejection permits a retry against an unrelated new head. */
+    /** A precondition rejection proves this candidate was never accepted. */
     fun rejected(token: String) = locked(mutate = true) { state ->
         if (state == null || state.pending == null || token != state.token || state.remote == 0) conflict()
         publish(state.copy(rejected = true))
@@ -189,12 +265,19 @@ internal class DriveJournal(root: File) {
     // Stage a new file only once Drive has returned its identity.
     fun prepare(scope: String, local: Backup, remote: Backup?, merged: Backup): String = locked(mutate = true) { old ->
         if (old?.pending != null) conflict()
-        stageAttempt(old, scope.digest(), local, remote, merged, local.digest(), "", 0)
+        stageAttempt(old, scope, local, remote, merged, local.digest(), "", 0)
+    }
+
+    private fun stage(backup: Backup, used: MutableSet<Int>): Int {
+        val slot = (1..MAX_SLOTS).first { used.add(it) }
+        if (!Files.notExists(file(slot).toPath(), NOFOLLOW_LINKS)) throw IOException("Unsafe journal slot")
+        write(file(slot), ProtoBuf.encodeToByteArray(Backup.serializer(), backup), MAX_BYTES)
+        return slot
     }
 
     private fun stageAttempt(
         old: State?,
-        hash: String,
+        scope: String,
         local: Backup,
         remote: Backup?,
         merged: Backup,
@@ -204,19 +287,20 @@ internal class DriveJournal(root: File) {
     ): String {
         // Stage in unused slots. A failed write leaves the entire prior generation intact.
         val used = old?.slots().orEmpty().toMutableSet()
-        fun stage(backup: Backup): Int {
-            val slot = (1..MAX_SLOTS).first { used.add(it) }
-            if (!Files.notExists(file(slot).toPath(), NOFOLLOW_LINKS)) throw IOException("Unsafe journal slot")
-            write(file(slot), ProtoBuf.encodeToByteArray(Backup.serializer(), backup), MAX_BYTES)
-            return slot
-        }
+        fun stageInput(backup: Backup) = stage(backup, used)
 
+        // Rotate only after the entire next generation is durable. Never overwrite
+        // the first recovery image or infer the local input from merged cloud data.
+        val previous = old?.takeIf { it.pending != null }
         val next = State(
             baselines = old?.baselines.orEmpty(),
-            recovery = old?.takeIf { it.pending != null }?.recovery ?: stage(local),
+            recovery = previous?.recovery ?: stageInput(local),
+            latestLocal = if (previous == null) 0 else stageInput(local),
+            beforeAttempt = previous?.retryCapture() ?: 0,
             // A 412 changes the remote preimage. Keep the one this attempt can overwrite.
-            remote = remote?.let { stage(it) } ?: 0,
-            pending = Entry(hash, stage(merged)),
+            remote = remote?.let { stageInput(it) } ?: 0,
+            pending = Entry(scope.digest(), stageInput(merged)),
+            pendingFileHash = scope.fileHash(),
             token = UUID.randomUUID().toString(),
             inputHash = inputHash,
             revisionHash = revisionHash,
@@ -237,7 +321,8 @@ internal class DriveJournal(root: File) {
         true
     }
 
-    private fun file(slot: Int) = File(directory, "$slot.pb.gz")
+    // Numeric names beyond the original ten are not owned by this journal.
+    private fun file(slot: Int) = File(directory, if (slot <= 10) "$slot.pb.gz" else "retry-$slot.pb.gz")
 
     private fun snapshot(slot: Int): Backup =
         ProtoBuf.decodeFromByteArray(Backup.serializer(), read(file(slot), MAX_BYTES))
@@ -248,7 +333,10 @@ internal class DriveJournal(root: File) {
         val slots = state.slots()
         if (state.baselines.size > MAX_BASELINES || slots.any { it !in 1..MAX_SLOTS } ||
             slots.distinct().size != slots.size || (state.pending == null) != state.token.isEmpty() ||
-            (state.pending == null && (state.rejected || state.ancestor != 0))
+            (
+                state.pending == null &&
+                    (state.rejected || state.ancestor != 0 || state.latestLocal != 0 || state.beforeAttempt != 0)
+                )
         ) {
             throw IOException("Invalid Drive journal index")
         }
@@ -335,7 +423,8 @@ internal class DriveJournal(root: File) {
     private companion object {
         val lock = Any()
         const val MAX_BASELINES = 4
-        const val MAX_SLOTS = MAX_BASELINES + 6 // Four active slots plus two staged replacements on rebase.
+        // Recovery, remote, pending, ancestor, two captures and three staged replacements.
+        const val MAX_SLOTS = MAX_BASELINES + 6 + 3
         const val MAX_BYTES = 32 * 1024 * 1024
         const val INDEX_BYTES = 4096
         const val GZIP_OVERHEAD = 64 * 1024

@@ -613,6 +613,15 @@ class BatchTrackerLinkModelTest {
         assertEquals(choice, decide(entry("Tower Farming (Remake)")))
         assertEquals(choice, decide(match, own = "$title Remake"))
         assertEquals(choice, decide(entry("Tower Farming 2")))
+        val sequel = entry("Moon Garden 2") { alternativeTitles = listOf("Flower Moon", "Garden 3") }
+        assertEquals(choice, decide(sequel, own = "Moon Garden"))
+        val alias = entry("Moon Garden 2") { alternativeTitles = listOf("Moon Garden") }
+        assertEquals(choice, decide(alias, own = "Moon Garden"))
+        val names = listOf("Moon Garden", "Garden of the Moon")
+        assertEquals(choice, TrackerMatchPolicy.decide(names, listOf(emptyList(), listOf(alias))))
+        assertEquals(choice, TrackerMatchPolicy.decide(names, listOf(listOf(sequel), listOf(sequel))))
+        assertEquals(choice, decide(sequel, own = "Moon Garden 3"))
+        assertEquals(TrackerMatchPolicy.Verdict.Match(sequel), decide(sequel, own = "Garden of the Moon 02"))
         assertEquals(choice, decide(match, own = "$title 2"))
         assertEquals(choice, decide(entry { publishing_type = "light novel" }))
 
@@ -621,6 +630,30 @@ class BatchTrackerLinkModelTest {
         assertEquals(TrackerMatchPolicy.Verdict.NoMatch, decide(match, submitted = "Solo Farming"))
         assertEquals(TrackerMatchPolicy.Verdict.NoMatch, decide(match, own = "Kiss"))
         assertEquals(TrackerMatchPolicy.Verdict.NoMatch, decide(entry("Kiss")))
+    }
+
+    @Test
+    fun soleSequelWithUnnumberedAliasRequiresChoiceWithoutBinding() = runBlocking {
+        verifySequelNeedsChoice("2")
+    }
+
+    @Test
+    fun fullWidthSequelNumberRequiresChoiceWithoutBinding() = runBlocking {
+        verifySequelNeedsChoice("\uFF12")
+    }
+
+    @Test
+    fun arabicIndicSequelNumberRequiresChoiceWithoutBinding() = runBlocking {
+        verifySequelNeedsChoice("\u0662")
+    }
+
+    private suspend fun verifySequelNeedsChoice(number: String) {
+        val sequel = result("Moon Garden $number", 7).apply { alternativeTitles = listOf("Flower Moon") }
+        coEvery { tracker.search("Moon Garden") } returns listOf(sequel)
+        coEvery { titles.await(1L) } returns Manga.create().copy(id = 1L, ogTitle = "Moon Garden")
+        TrackerAutoLinker.linkAll(listOf(1), linker())
+        assertEquals(setOf(TrackerAutoLinker.Key(1, 1)), latest.choiceKeys)
+        verifyNoWrites()
     }
 
     @Test

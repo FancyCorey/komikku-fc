@@ -70,7 +70,7 @@ class KmkRecsReleaseNotesTest {
     }
 
     private val recommendationStrings = File("../i18n-kmk/src/commonMain/moko-resources/base/strings.xml").readText()
-    private val publicReleaseNotes = File("../docs/kmk/release-notes.md").readText()
+    private val publicReleaseNotes = File("../docs/kmk/release-notes.md").readText().replace("\r\n", "\n")
 
     private val headingRegex = Regex("(?m)^\\s*## KMK-Recs (v\\S+)\\s*$")
 
@@ -743,13 +743,13 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `v096 fix1 preview keeps the guide links and change descriptions in sync`() {
+    fun `v096 fix1 release keeps the guide links and change descriptions in sync`() {
         val file = File("../docs/kmk/releases/v0.9.6-fix1.md").readText()
         val app = sectionBodies().first { it.first == "v0.9.6-fix1" }.second
-        val preview = publicReleaseNotes.substringAfter("## Preview of v0.9.6-fix1").substringBefore("\n## ")
+        val history = publicReleaseNotes.substringAfter("## What changed in v0.9.6-fix1\n").substringBefore("\n## ")
         val bullets = file.lines().filter { it.startsWith("- ") }
         assertEquals(21, bullets.size)
-        assertEquals(bullets, preview.lines().filter { it.startsWith("- ") })
+        assertEquals(bullets, history.lines().filter { it.startsWith("- ") })
         for (bullet in bullets) {
             assertTrue(bullet.substringAfter("](").substringBefore(")") in app)
             assertTrue(bullet.substringAfter(").** ") in app)
@@ -759,7 +759,7 @@ class KmkRecsReleaseNotesTest {
     @Test
     fun `v096 changelogs cover the same changes and guide links`() {
         val body = File("../docs/kmk/releases/v0.9.6.md").readText()
-        val history = publicReleaseNotes.substringAfter("## What changed in v0.9.6").substringBefore("\n## ")
+        val history = publicReleaseNotes.substringAfter("## What changed in v0.9.6\n").substringBefore("\n## ")
         val app = sectionBodies().first { it.first == "v0.9.6" }.second
         val bullets = body.lines().filter { it.startsWith("- ") }
         assertEquals("# Komikku FC v0.9.6", body.lineSequence().first())

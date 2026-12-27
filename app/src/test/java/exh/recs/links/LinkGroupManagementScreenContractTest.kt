@@ -1,12 +1,40 @@
 package exh.recs.links
 
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
 
 class LinkGroupManagementScreenContractTest {
     private val screen = File("src/main/java/exh/recs/links/LinkGroupManagementScreen.kt").readText()
+
+    @Test
+    fun `merge requires every selected group after a failed page and retry`() = runBlocking {
+        fun group(id: String) = mockk<CatalogueName> { every { groupId } returns id }
+        val first = group("a")
+        val second = group("b")
+        val last = group("c")
+        val picked = listOf("c", "a", "b")
+        val initial = CatalogueDirectory(mockk(), listOf(first, second), hasMore = true, initialListing = true)
+        var fail = true
+        val window = CatalogueWindow(initial, this) {
+            if (fail) error("Page unavailable")
+            CatalogueDirectory(initial.inputs, listOf(last), hasMore = false, initialListing = false)
+        }
+
+        assertFalse(window.loadAll())
+        assertNull(selectedGroupsForMerge(window.groups, picked))
+        assertEquals(listOf("c", "a", "b"), picked)
+        fail = false
+        assertTrue(window.loadAll())
+        assertEquals(listOf(last, first, second), selectedGroupsForMerge(window.groups, picked))
+        assertNull(selectedGroupsForMerge(window.groups, listOf("a", "b", "missing")))
+    }
 
     private val dialog = File("src/main/java/exh/recs/links/ManageGroupDialog.kt").readText()
 

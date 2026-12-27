@@ -70,27 +70,53 @@ class MangaRestoreSyncFlagsTest {
         )
     }
 
+    private fun restorer(handler: AndroidDatabaseHandler, sync: Boolean, drive: Boolean = false) = MangaRestorer(
+        isSync = sync,
+        resolvedDriveState = drive,
+        handler = handler,
+        getCategories = mockk { coEvery { await() } returns emptyList() },
+        getMangaByUrlAndSourceId = GetMangaByUrlAndSourceId(MangaRepositoryImpl(handler)),
+        getChaptersByMangaId = GetChaptersByMangaId(ChapterRepositoryImpl(handler)),
+        updateManga = mockk(relaxed = true),
+        getTracks = mockk { coEvery { await(any<Long>()) } returns emptyList() },
+        insertTrack = mockk(relaxed = true),
+        fetchInterval = mockk<FetchInterval> { every { getWindow(any()) } returns (0L to 0L) },
+        setCustomMangaInfo = mockk(),
+        insertFlatMetadata = mockk(),
+        getFlatMetadataById = mockk(),
+    )
+
+    @Test
+    fun `only resolved Drive restores replace equal version display flags`() = runTest {
+        TestInjektSupport.ensureCustomMangaInfoBound()
+        for ((sync, drive) in listOf(false to false, true to false, true to true)) {
+            JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+                val db = catalogueTestDatabase(driver)
+                seed(driver)
+                val saved = db.mangasQueries.getMangaById(41L).executeAsOne()
+                val incoming = BackupManga(
+                    source = 1L,
+                    url = "/target",
+                    title = "Target",
+                    version = saved.version,
+                    viewer_flags = 2,
+                    chapterFlags = 512,
+                )
+                restorer(AndroidDatabaseHandler(db, driver), sync, drive).restore(incoming, emptyList())
+                val restored = db.mangasQueries.getMangaById(41L).executeAsOne()
+                assertEquals(if (drive) 2L else saved.viewer, restored.viewer)
+                assertEquals(if (drive) 512L else saved.chapter_flags, restored.chapter_flags)
+            }
+        }
+    }
+
     @Test
     fun `sync restore clears only the resolved local manga and its flagged chapters`() = runTest {
         TestInjektSupport.ensureCustomMangaInfoBound()
         JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
             val db = catalogueTestDatabase(driver)
             seed(driver)
-            val handler = AndroidDatabaseHandler(db, driver)
-            val restorer = MangaRestorer(
-                isSync = true,
-                handler = handler,
-                getCategories = mockk { coEvery { await() } returns emptyList() },
-                getMangaByUrlAndSourceId = GetMangaByUrlAndSourceId(MangaRepositoryImpl(handler)),
-                getChaptersByMangaId = GetChaptersByMangaId(ChapterRepositoryImpl(handler)),
-                updateManga = mockk(relaxed = true),
-                getTracks = mockk { coEvery { await(any<Long>()) } returns emptyList() },
-                insertTrack = mockk(relaxed = true),
-                fetchInterval = mockk<FetchInterval> { every { getWindow(any()) } returns (0L to 0L) },
-                setCustomMangaInfo = mockk(),
-                insertFlatMetadata = mockk(),
-                getFlatMetadataById = mockk(),
-            )
+            val restorer = restorer(AndroidDatabaseHandler(db, driver), sync = true)
             val entry = BackupManga(
                 source = 1L,
                 url = "/target",

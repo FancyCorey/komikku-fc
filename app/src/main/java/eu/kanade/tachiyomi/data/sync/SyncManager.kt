@@ -27,6 +27,7 @@ import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
 import eu.kanade.tachiyomi.data.sync.service.SyncData
 import eu.kanade.tachiyomi.data.sync.service.SyncYomiSyncService
 import eu.kanade.tachiyomi.data.sync.service.WebDavSyncService
+import eu.kanade.tachiyomi.data.sync.service.sameDisplayFlags
 import eu.kanade.tachiyomi.data.sync.service.snapshotRow
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.preferenceKey
@@ -610,7 +611,7 @@ internal fun driveChanges(local: Backup, remote: Backup, settings: SyncSettings)
         }
         if (saved == null || !saved.favorite || saved.version != row.version ||
             saved.notes != row.notes || !saved.memo.contentEquals(row.memo) ||
-            saved.chapterFlags != row.chapterFlags || saved.viewer_flags != row.viewer_flags ||
+            !saved.sameDisplayFlags(row) ||
             saved.favoriteModifiedAt != row.favoriteModifiedAt ||
             (settings.categories && saved.categories.mapNotNull { here[it] }.toSet() != row.categories.mapNotNull { there[it] }.toSet()) ||
             (settings.tracking && !tracksApplied(saved, row)) ||
@@ -642,6 +643,7 @@ internal fun sameDriveState(actual: Backup, expected: Backup, settings: SyncSett
         val saved = rows[row.source to row.url] ?: return false
         if (saved.favorite != row.favorite) return false
         if (!row.favorite) continue
+        if (!saved.sameDisplayFlags(row)) return false
         if (saved.notes != row.notes || !saved.memo.contentEquals(row.memo)) return false
         if (settings.categories &&
             saved.categories.mapNotNull { here[it] }.toSet() != row.categories.mapNotNull { there[it] }.toSet()

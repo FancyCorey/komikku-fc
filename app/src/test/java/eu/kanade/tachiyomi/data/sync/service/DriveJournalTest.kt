@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.sync.service
 
+import eu.kanade.domain.sync.models.SyncSettings
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
@@ -90,8 +91,15 @@ class DriveJournalTest {
         assertTrue(replay.replay)
         imported.notes = "Edited"
         val shared = Backup(listOf(a, BackupManga(1, "/b", "Second"), c))
-        assertConflict { journal.resolve(scope, partial, shared, "\"1\"") { empty } }
-        assertTrue(journal.complete(token))
+        val retry = journal.resolve(scope, partial, shared, "\"1\"") { base ->
+            assertEquals(listOf("/a"), base!!.backupManga.map { it.url })
+            DriveMerge.merge(base, partial, shared, empty, SyncSettings())
+        }
+        assertFalse(retry.replay)
+        assertEquals("Edited", retry.candidate.backupManga.single { it.url == "/b" }.notes)
+        assertTrue(retry.candidate.backupManga.any { it.url == "/c" })
+        assertFalse(journal.complete(token))
+        assertTrue(journal.complete(retry.token))
         journal.checkCanCreate()
     }
 
@@ -110,6 +118,210 @@ class DriveJournalTest {
     private fun assertConflict(block: () -> Unit) {
         val error = runCatching(block).exceptionOrNull()
         assertEquals(DriveIssue.CONFLICT, (error as DriveFailure).issue)
+    }
+
+    private fun bookmarkBook(marked: Boolean, note: String = "") = Backup(
+        listOf(
+            BackupManga(7, "/book", "Book", favorite = true).apply {
+                notes = note
+                chapters = listOf(BackupChapter("/chapter", "Chapter", bookmark = marked))
+            },
+        ),
+    )
+
+    @Test
+    fun changedHeadPreservesLaterUnbookmarkAndPhoneEditThrough412() {
+        val base = bookmarkBook(false)
+        val uploaded = bookmarkBook(true)
+        val local = bookmarkBook(false)
+        assertTrue(journal.complete(journal.prepare(scope, base, null, base)))
+        val first = journal.resolve(scope, uploaded, base, "\"1\"") { uploaded }
+        fun retry(note: String, revision: String): DriveJournal.Resolution {
+            val remote = bookmarkBook(true, note)
+            return journal.resolve(scope, local, remote, revision) { parent ->
+                DriveMerge.merge(parent, local, remote, empty, SyncSettings(), priorLocal, pendingBookmarks)
+            }.also {
+                val row = it.candidate.backupManga.single()
+                assertEquals(note, row.notes)
+                assertFalse(row.chapters.single().bookmark)
+                assertTrue(row.chapters.single().version > 0)
+                assertTrue(remote.backupManga.single().chapters.single().bookmark)
+            }
+        }
+        val second = retry("phone", "\"2\"")
+        assertFalse(journal.complete(first.token))
+        // Crash before PUT, then retry twice, once with unrelated cloud activity.
+        val unsent = retry("phone", "\"2\"")
+        assertFalse(journal.complete(second.token))
+        val newer = retry("phone edit", "\"2b\"")
+        assertFalse(journal.complete(unsent.token))
+        journal.rejected(newer.token)
+        assertTrue(journal.complete(retry("phone again", "\"3\"").token))
+        assertFalse(journal.baseline(scope)!!.backupManga.single().chapters.single().bookmark)
+    }
+
+    @Test
+    fun repeatedInterruptedUploadsUseLatestLocalBookmarkButKeepFirstRecovery() {
+        fun marked(data: Backup) = data.backupManga.single().chapters.single().bookmark
+        val original = bookmarkBook(false)
+        // Exercise rotation with all baseline slots occupied and a retained ancestor.
+        repeat(3) { assertTrue(journal.complete(journal.prepare("other-$it", empty, null, empty))) }
+        assertTrue(journal.complete(journal.prepare(scope, original, null, original)))
+        var attempt = journal.resolve(scope, original, original, "\"1\"") { original }
+        // Each upload succeeds, but the process stops before restore/complete.
+        // First bookmark locally. Then unbookmark while the phone edits the note.
+        for (step in 1..16) {
+            val local = bookmarkBook(step % 2 == 1)
+            val note = if (step == 1) "" else "phone $step"
+            val remote = if (step == 1) attempt.candidate else bookmarkBook(marked(attempt.candidate), note)
+            val previousToken = attempt.token
+            attempt = journal.resolve(scope, local, remote, "\"${step + 1}\"") { parent ->
+                val captured = checkNotNull(priorLocal)
+                assertEquals(!marked(local), marked(captured))
+                assertEquals("", captured.backupManga.single().notes)
+                DriveMerge.merge(parent, local, remote, empty, SyncSettings(), captured)
+            }
+            assertFalse(attempt.replay)
+            assertFalse(journal.complete(previousToken))
+            assertEquals(marked(local), marked(attempt.candidate))
+            assertEquals(note, attempt.candidate.backupManga.single().notes)
+            assertFalse(marked(checkNotNull(journal.recovery())))
+            assertFalse(marked(checkNotNull(journal.baseline(scope))))
+        }
+        assertTrue(journal.complete(attempt.token))
+        assertFalse(marked(checkNotNull(journal.baseline(scope))))
+        assertEquals(6, folder.root.walkTopDown().count { it.name.endsWith(".pb.gz") })
+    }
+
+    @Test
+    fun replayCapturesAppliedBookmarkBeforeTheNextLocalReversal() {
+        val original = bookmarkBook(false)
+        val accepted = bookmarkBook(true)
+        assertTrue(journal.complete(journal.prepare(scope, original, null, original)))
+        val first = journal.resolve(scope, original, accepted, "\"1\"") { accepted }
+        val replay = journal.resolve(scope, accepted, accepted, "\"2\"") { error("expected replay") }
+        assertTrue(replay.replay)
+        assertEquals(first.token, replay.token)
+        val phone = bookmarkBook(true, "phone")
+        val next = journal.resolve(scope, original, phone, "\"3\"") { parent ->
+            DriveMerge.merge(parent, original, phone, empty, SyncSettings(), priorLocal)
+        }
+        assertFalse(next.candidate.backupManga.single().chapters.single().bookmark)
+        assertEquals("phone", next.candidate.backupManga.single().notes)
+        assertFalse(checkNotNull(journal.recovery()).backupManga.single().chapters.single().bookmark)
+        assertTrue(journal.complete(next.token))
+    }
+
+    @Test
+    fun lostDeleteResponseWaitsForLookupBeforeAllowingRecreation() {
+        val key = driveScope("account", "tablet", "file", SyncSettings())
+        val owner = driveScope("account", "tablet", "", SyncSettings())
+        val token = journal.prepare(key, backup("local"), backup("cloud"), backup("pending"))
+        var current: String? = key
+        val failure = runCatching {
+            journal.deleteFile(key) {
+                current = null
+                throw IOException("lost response")
+            }
+        }.exceptionOrNull()
+        assertEquals("lost response", failure?.message)
+        assertConflict { journal.checkCanCreate() }
+        journal.reconcileDeletion(owner, current)
+        journal.checkCanCreate()
+        assertFalse(journal.complete(token))
+        assertNull(journal.baseline(key))
+        assertEquals(backup("local"), journal.recovery())
+        assertEquals(backup("cloud"), journal.remoteRecovery())
+    }
+
+    @Test
+    fun failedDeleteWithOriginalStillPresentRetainsPendingAndConsumesIntent() {
+        val key = driveScope("account", "tablet", "file", SyncSettings())
+        val owner = driveScope("account", "tablet", "", SyncSettings())
+        val pending = backup("pending")
+        val token = journal.prepare(key, empty, null, pending)
+        val failure = runCatching { journal.deleteFile(key) { throw IOException("offline") } }.exceptionOrNull()
+        assertEquals("offline", failure?.message)
+        journal.reconcileDeletion(owner, key)
+        // An unrelated later absence cannot consume the same intent a second time.
+        journal.reconcileDeletion(owner, null)
+        assertConflict { journal.checkCanCreate() }
+        val replay = journal.resolve(key, empty, pending, "\"1\"") { error("expected replay") }
+        assertTrue(replay.replay)
+        assertEquals(token, replay.token)
+        assertTrue(journal.complete(token))
+    }
+
+    @Test
+    fun explicitDeletionReleasesOnlyTheDeletedFileAndNeverPromotesPendingData() {
+        val options = SyncSettings()
+        val original = driveScope("account", "tablet", "file", options)
+        val replacement = driveScope("account", "tablet", "new", options)
+        val local = backup("tablet")
+        val remote = backup("phone")
+        assertTrue(journal.complete(journal.prepare(original, local, null, local)))
+        val first = journal.resolve(original, local, remote, "\"1\"") { backup("pending") }
+        assertTrue(runCatching { journal.deleteFile(original) { throw IOException("offline") } }.isFailure)
+        assertConflict { journal.checkCanCreate() }
+        val others = listOf(
+            replacement,
+            driveScope("other", "tablet", "file", options),
+            driveScope("account", "phone", "file", options),
+        )
+        for (other in others) {
+            journal.deleteFile(other) {}
+            assertConflict { journal.checkCanCreate() }
+        }
+        assertConflict { journal.resolve(replacement, local, remote, "\"2\"") { empty } }
+        assertEquals(local, journal.baseline(original))
+        val changed = options.copy(chapters = !options.chapters)
+        journal.deleteFile(driveScope("account", "tablet", "file", changed)) {}
+        assertFalse(journal.complete(first.token))
+        assertNull(journal.baseline(original))
+        assertEquals(local, journal.recovery())
+        assertEquals(remote, journal.remoteRecovery())
+        journal.checkCanCreate()
+        val next = journal.resolve(replacement, local, remote, "\"3\"") { parent ->
+            assertNull(parent)
+            assertNull(priorLocal)
+            remote
+        }
+        assertTrue(journal.complete(next.token))
+    }
+
+    @Test
+    fun interruptedDeletionRequiresMatchingIntentAndConfirmedAbsence() {
+        fun key(file: String) = driveScope("account", "tablet", file, SyncSettings())
+        val original = key("original")
+        val owner = key("")
+        val token = journal.prepare(original, empty, null, backup("pending"))
+        journal.reconcileDeletion(owner, null)
+        assertConflict { journal.checkCanCreate() }
+        assertTrue(journal.beginDeletion(original))
+        journal.reconcileDeletion(owner, original)
+        journal.reconcileDeletion(owner, null)
+        assertConflict { journal.checkCanCreate() }
+        assertTrue(journal.beginDeletion(original))
+        journal.reconcileDeletion(driveScope("other", "tablet", "", SyncSettings()), null)
+        assertConflict { journal.checkCanCreate() }
+        journal.reconcileDeletion(owner, key("replacement"))
+        assertFalse(journal.complete(token))
+        journal.checkCanCreate()
+        journal.prepare(original, empty, null, backup("pending"))
+        assertTrue(journal.beginDeletion(original))
+        journal.reconcileDeletion(owner, null)
+        journal.checkCanCreate()
+    }
+
+    @Test
+    fun deletingInterruptedFirstFileAllowsFreshCreation() {
+        val first = journal.prepare(scope, empty, null, backup("pending"))
+        journal.deleteFile(scope) {}
+        journal.checkCanCreate()
+        val next = journal.prepare("new", empty, null, backup("new"))
+        assertFalse(journal.complete(first))
+        assertTrue(journal.complete(next))
+        assertEquals(backup("new"), journal.baseline("new"))
     }
 
     @Test
@@ -159,9 +371,6 @@ class DriveJournalTest {
         val candidate = backup("import")
         val original = backup("before")
         val attempt = journal.resolve(scope, empty, original, "\"1\"") { candidate }
-        assertConflict { journal.resolve(scope, backup("edited"), candidate, "\"2\"") { empty } }
-        assertConflict { journal.resolve(scope, empty, backup("different"), "\"3\"") { empty } }
-        assertConflict { journal.resolve(scope, empty, original, "\"4\"") { empty } }
         assertConflict { journal.resolve(scope, empty, backup("different"), "\"1\"") { empty } }
         assertNull(journal.baseline(scope))
         assertEquals(empty, journal.recovery())
@@ -177,6 +386,50 @@ class DriveJournalTest {
         assertEquals(original, journal.remoteRecovery())
         assertTrue(journal.complete(replay.token))
         assertEquals(candidate, journal.baseline(scope))
+    }
+
+    @Test
+    fun changedHeadAfterInterruptedUploadMergesBothDevicesOnlyAfterVerification() {
+        val base = Backup(listOf(BackupManga(1, "/base", "Base")))
+        val local = Backup(base.backupManga + BackupManga(1, "/local", "Local"))
+        val remote = Backup(base.backupManga + BackupManga(1, "/remote", "Remote"))
+        journal.complete(journal.prepare(scope, base, null, base))
+        val first = journal.resolve(scope, local, base, "\"1\"") { local }
+        val blocked = runCatching {
+            journal.resolve(scope, local, remote, "\"2\"", verify = { throw DriveFailure(DriveIssue.REMOVALS) }) {
+                remote
+            }
+        }
+        assertEquals(DriveIssue.REMOVALS, (blocked.exceptionOrNull() as DriveFailure).issue)
+        assertEquals("/base", journal.remoteRecovery()!!.backupManga.single().url)
+        val retry = journal.resolve(scope, local, remote, "\"2\"") { parent ->
+            assertEquals("/base", parent!!.backupManga.single().url)
+            DriveMerge.merge(parent, local, remote, empty, SyncSettings())
+        }
+        assertFalse(retry.replay)
+        assertEquals(setOf("/base", "/local", "/remote"), retry.candidate.backupManga.map { it.url }.toSet())
+        assertFalse(journal.complete(first.token))
+        assertTrue(journal.complete(retry.token))
+    }
+
+    @Test
+    fun conflictingNotesOnNewHeadKeepTheInterruptedOperationIntact() {
+        fun book(note: String) = Backup(listOf(BackupManga(1, "/a", "A").apply { notes = note }))
+        val base = book("original")
+        val local = book("tablet")
+        val remote = book("phone")
+        journal.complete(journal.prepare(scope, base, null, base))
+        val first = journal.resolve(scope, local, base, "\"1\"") { local }
+        val conflict = runCatching {
+            journal.resolve(scope, local, remote, "\"2\"") {
+                DriveMerge.merge(it, local, remote, empty, SyncSettings())
+            }
+        }
+        assertEquals(DriveIssue.NOTES, (conflict.exceptionOrNull() as DriveFailure).issue)
+        assertEquals("original", journal.remoteRecovery()!!.backupManga.single().notes)
+        val replay = journal.resolve(scope, local, local, "\"3\"") { error("lost pending candidate") }
+        assertEquals(first.token, replay.token)
+        assertTrue(replay.replay)
     }
 
     @Test

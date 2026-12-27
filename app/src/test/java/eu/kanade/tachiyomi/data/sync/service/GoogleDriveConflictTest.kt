@@ -13,6 +13,7 @@ import com.google.api.services.drive.Drive
 import com.google.api.services.drive.model.File
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupMangaTaste
 import exh.util.FakePreferenceStore
 import io.mockk.mockk
@@ -43,6 +44,49 @@ class GoogleDriveConflictTest {
         DriveSnapshot("same-file", SyncRemoteSnapshot(backup, true, "\"$version\""))
 
     private fun failure(code: Int) = HttpResponseException.Builder(code, "test", HttpHeaders()).build()
+
+    @Test
+    fun firstUploadRefusesTooManyDecisionsBeforeCallingDrive() = runTest {
+        val row = mockk<eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceIdentityDecision>()
+        val rows = List(tachiyomi.domain.taste.model.CrossSourceIdentityDecisionPolicy.MAX_TRANSFER_ROWS + 1) { row }
+        val local = SyncData("local", empty.copy(backupCrossSourceIdentityDecisions = rows))
+        var writes = 0
+        val failure = runCatching {
+            sync.transferDriveSnapshot(local, true, read = { null }) { _, _ -> writes++ }
+        }.exceptionOrNull()
+        assertEquals(0, writes)
+        assertEquals(DriveIssue.SIZE, (failure as DriveFailure).issue)
+    }
+
+    @Test
+    fun oversizedFirstUploadMakesZeroDriveRequests() = runTest {
+        var requests = 0
+        val transport = object : MockHttpTransport() {
+            override fun buildRequest(method: String, url: String): LowLevelHttpRequest {
+                requests++
+                error("Unexpected Drive request")
+            }
+        }
+        val drive = Drive.Builder(transport, GsonFactory.getDefaultInstance(), null).setApplicationName("Test").build()
+        // Reuse a compressible payload. Protobuf framing pushes it over the raw limit.
+        val payload = "x".repeat(1024 * 1024)
+        val rows = List(DRIVE_SNAPSHOT_BYTES / payload.length) { BackupManga(7, "/$it", payload) }
+        val local = SyncData("tablet", Backup(rows))
+        val failure = runCatching {
+            sync.transferDriveSnapshot(local, false, read = { null }) { upload, target ->
+                pushDriveSnapshot(drive, upload, target, kotlinx.serialization.protobuf.ProtoBuf, "test.gz") { "empty" }
+            }
+        }.exceptionOrNull()
+        assertEquals(0, requests)
+        assertEquals(DriveIssue.SIZE, (failure as DriveFailure).issue)
+    }
+
+    @Test
+    fun driveSnapshotLimitAppliesBeforeCompressionAndAfterDecompression() {
+        checkDriveSnapshotSize(DRIVE_SNAPSHOT_BYTES)
+        val failure = runCatching { checkDriveSnapshotSize(DRIVE_SNAPSHOT_BYTES + 1) }.exceptionOrNull()
+        assertEquals(DriveIssue.SIZE, (failure as DriveFailure).issue)
+    }
 
     @Test
     fun separatesUnreadableArchivesFromUnsupportedSyncData() {
