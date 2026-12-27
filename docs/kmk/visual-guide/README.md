@@ -1,5 +1,6 @@
 # Visual guide to Komikku FC
 
+- [Komikku FC v0.9.6-fix1](#komikku-fc-v096-fix1)
 - [Komikku FC v0.9.6](#komikku-fc-v096)
 - [Komikku FC v0.9.5](#komikku-fc-v095)
 - [Komikku FC v0.9.4](#komikku-fc-v094)
@@ -11,6 +12,20 @@
 - [Komikku FC v0.9.0](#komikku-fc-v090)
 - [More feature guides](#more-feature-guides)
 - [Screens from earlier versions](#screens-from-earlier-versions)
+
+## Komikku FC v0.9.6-fix1
+
+[Fix 1 release notes](../releases/v0.9.6-fix1.md)
+
+<p align="center"><img src="v0.9.6-fix1/your-taste.png" width="260" alt="Your taste settings with Hide manga you already know and Use recent reading"></p>
+<p align="center"><em>Choose what For You hides and whether it uses recent reading.</em></p>
+
+[Adjust Your taste](../feature-guides/recommendation-settings.md#your-taste)
+
+<p align="center"><img src="v0.9.6-fix1/source-chooser-gear.png" width="260" alt="Alternate-source chooser with Compare sources, a settings gear and one available edition"></p>
+<p align="center"><em>Compare sources or pick an edition directly from the reader.</em></p>
+
+[Switch sources and set a main source](../feature-guides/reading.md#switch-to-another-source)
 
 ## Komikku FC v0.9.6
 

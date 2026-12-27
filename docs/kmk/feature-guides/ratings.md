@@ -8,9 +8,6 @@ Select manga in **For You** and tap **Rate** to see all four ratings. Your rated
 
 On a manga page, tap the rating button below the title and choose **Love**, **Like**, **Dislike**, or **Not interested**. Tap the heart in For You to open a rated collection. Choose **Share rating with other sources** in the rating menu to find matching editions. Select only editions of the same manga, then tap **Group selected sources**. This confirms your picks and merges their existing groups. You can leave other matches unconfirmed. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
 
-<p align="center"><img src="../visual-guide/v0.8.24/manga-page.png" width="260" alt="Manga page with the Like preference selected"></p>
-<p align="center"><em>v0.8.24 · The preference button shows the current choice, here Like.</em></p>
-
 <p align="center"><a href="../diagrams/guide-flows/ratings/where-you-find-it.svg"><img src="../diagrams/guide-flows/ratings/where-you-find-it.svg" width="308" alt="Diagram for Where you find it"></a></p>
 
 ## Choose or clear a rating
@@ -68,12 +65,6 @@ When **Rate a group together** is on, clearing a rating also clears it from conf
 ## Rate a whole group at once
 
 Open a manga's **Trackers**, then choose **Track on other sources** in its **Local tracking** entry. The **Group rating** button above the Track button shows the confirmed group's current rating, or **Not rated**.
-
-<p align="center"><img src="../visual-guide/v0.8.24/track-other-versions.png" width="260" alt="Track it on other sources with the Group rating button (earlier layout)"></p>
-<p align="center"><em>v0.8.24 · Track it on other sources, with Group rating above the Track button (earlier layout).</em></p>
-
-<p align="center"><img src="../visual-guide/v0.8.24/group-rating-menu.png" width="260" alt="Group rating choices"></p>
-<p align="center"><em>v0.8.24 · Choose a rating, or Not rated, for every confirmed version.</em></p>
 
 Select it to choose Love, Like, Dislike, or Not interested, or **Not rated** to clear the rating, for every version you confirmed as the same manga at once. **In v0.8.25** that includes confirmed versions that are not in local tracking; before, only locally tracked ones changed. This includes versions you have not opened yet; versions that are not confirmed are never changed. If existing versions have different ratings, the button uses the most recently updated rating. Loading or saving errors appear on the screen so you can try again.
 

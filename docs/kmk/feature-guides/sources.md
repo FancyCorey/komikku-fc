@@ -78,9 +78,6 @@ Recommendation searches use a source's selector only when its label identifies a
 
 <p align="center"><a href="../diagrams/guide-flows/sources/filter-manga-within-a-source.svg"><img src="../diagrams/guide-flows/sources/filter-manga-within-a-source.svg" width="480" alt="Diagram for Filter manga within a source"></a></p>
 
-<p align="center"><img src="../visual-guide/v0.8.24/for-you-rows.png" width="280" alt="Tap the arrow beside the source name to browse that source from For You."></p>
-<p align="center"><em>v0.8.24 · Tap the arrow beside the source name to browse that source from For You.</em></p>
-
 ## Rate a source
 
 In **Browse > Extensions** or the source list in **Settings > Recommendations > For You feed**, open a source’s menu. **Love** gives it first priority in For You searches. **Like** gives the source a small boost in Top Picks. **Dislike** keeps it out of For You, and **Not interested** hides its suggestion.

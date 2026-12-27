@@ -27,9 +27,6 @@ Someone importing the file sees a review screen. Opening it alone does not add i
 
 If the review offers several extensions for a missing source, compare the store and any version or signing key shown before choosing **Install**. With name hiding on, options with identical labels are numbered. If the extension is installed but the source is still unavailable, tap **Refresh** on that row to check again without reinstalling. If the review asks you to trust the extension, do so in **Browse > Extensions** only if you trust it, then return to the bundle and tap **Refresh**.
 
-<p align="center"><img src="../visual-guide/recommendation-bundle-export.png" width="260" alt="Exporting a recommendation bundle"></p>
-<p align="center"><em>From the v0.8.20-fix5 guide · Exporting Top Picks as a recommendation bundle.</em></p>
-
 **Name hiding does not hide information inside exported files.** Recommendation files can contain real manga titles and links, source and extension names, repository names, cover links, descriptions, genres, recommendation scores, and the preference groups that matched. These details can reveal your reading interests, even without account information.
 
 An extension export contains the selected installed extension package, or an archive of selected packages. It is not a backup of your library, ratings, reading history, or tracker accounts. Share only extensions you trust and have permission to distribute.

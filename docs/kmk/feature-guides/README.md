@@ -23,9 +23,6 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 
 <p align="center"><a href="../diagrams/guide-flows/feature-guides-index/manga-preferences-and-cross-source-tools.svg"><img src="../diagrams/guide-flows/feature-guides-index/manga-preferences-and-cross-source-tools.svg" width="480" alt="Diagram for Manga preferences and cross-source tools"></a></p>
 
-<p align="center"><img src="../visual-guide/v0.8.24/group-rating-menu.png" width="280" alt="Manga preferences and cross-source tools — Review the available group ratings"></p>
-<p align="center"><em>v0.8.24 · Review the available group ratings.</em></p>
-
 ## Reader and local tools
 
 - [Local tracking](local-tracking.md): edit chapter progress, share it between linked versions, and control updates from external trackers. [Connect MangaBaka or Comick](local-tracking.md#sign-in-to-mangabaka-or-comick).

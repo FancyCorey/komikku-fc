@@ -31,24 +31,18 @@ You supply your own extension store or read files from **Local**. See [Managing 
 2. Select the **For You** tab.
 3. Recommendations appear in rows by source, with their strongest matching tags. You can use the rows already shown while others load.
 4. Select a manga card to open its details, or select the arrow at the end of a row to see more results from that source.
-5. Use refresh after changing ratings, filters, source order, or discovery settings.
-
-<p align="center"><a href="diagrams/how-kmk-works/recommendations.svg"><img src="diagrams/how-kmk-works/recommendations.svg" width="230" alt="A For You refresh uses saved choices and recent reading, searches sources, filters results, and remembers what appeared."></a></p>
-
-<p align="center"><img src="visual-guide/for-you-evaluation-mode.png" width="260" alt="For You with personalized manga rows, matching tags, and hidden source names"></p>
-
-*From the v0.8.20-fix5 guide · For You with source names hidden.*
+5. Press **Back** from a manga or settings to keep browsing. For new results, pull down at the top of the feed.
 
 What affects the results:
 
 - **Your filters:** language, blocked genres and tags, source choices, and exclusions apply before a manga is shown.
 - **Minimum chapters:** For You starts by checking the first eight cards in each row for unknown counts. With data saving on, it checks up to 20 titles and skips extra checks as you scroll. Titles below your minimum are removed as their counts come in.
 - **Variety:** personalized matches remain the majority when enough are available. A smaller selection from each source's recent catalogue can add variety, but must pass the same filters.
-- **Repeat display:** untouched cards you have seen repeatedly can move lower. In the Fix 1 preview, cards you pass four times rest for a while. Library manga and rated or tracked manga are not affected by this rule.
+- **Repeat display:** untouched cards you have seen repeatedly can move lower. In Fix 1, recommendations you pass four times can be set aside for a while. Library manga and rated or tracked manga are not affected by this rule.
 
 See [Recommendation settings](feature-guides/recommendation-settings.md) to change these choices and how long repeat display is remembered.
 
-If a source fails, you can still open the results that loaded. Tap **Retry** on the failure card to retry the failed sources together. For one source, use **Try again** on its row.
+If a source fails, you can still open the results that loaded. Tap **Try again** on its row. Sources that keep failing share a card at the end of the feed. Open it to see the names or tap **Retry** to try them again.
 
 A row labelled as looser matches shows a few manga that do not share a tag with your taste. See [Recommendations](feature-guides/recommendations.md#how-a-refresh-finds-manga).
 
@@ -77,9 +71,6 @@ Opening a bundle never adds manga automatically. Invalid structure and unresolve
 
 <p align="center"><a href="diagrams/guide-flows/user-guide/recommendation-bundles.svg"><img src="diagrams/guide-flows/user-guide/recommendation-bundles.svg" width="257" alt="Diagram for Recommendation bundles"></a></p>
 
-<p align="center"><img src="visual-guide/recommendation-bundle-export.png" width="280" alt="Recommendation bundles — Open the export menu in For You"></p>
-<p align="center"><em>From the v0.8.20-fix5 guide · Open the export menu in For You.</em></p>
-
 ### Group recommendations
 
 1. Open a Loved, Liked, Disliked, or linked-version collection.
@@ -88,9 +79,6 @@ Opening a bundle never adds manga automatically. Invalid structure and unresolve
 4. Open a source row to continue beyond its configured initial preview.
 
 <p align="center"><a href="diagrams/guide-flows/user-guide/group-recommendations.svg"><img src="diagrams/guide-flows/user-guide/group-recommendations.svg" width="274" alt="Diagram for Group recommendations"></a></p>
-
-<p align="center"><img src="visual-guide/group-recommendations.png" width="280" alt="Group recommendations — Compare recommendations for the group"></p>
-<p align="center"><em>From the v0.8.20-fix5 guide · Compare recommendations for the group.</em></p>
 
 ## Recommendation settings
 
@@ -143,9 +131,6 @@ Open **History** and tap the clock to [undo supported changes](feature-guides/re
 Action History keeps a limited record in memory, not a permanent backup. Undo is available only while its entry remains, and can refuse to overwrite a newer choice.
 
 <p align="center"><a href="diagrams/how-kmk-works/ratings.svg"><img src="diagrams/how-kmk-works/ratings.svg" width="271" alt="Save a preference for a manga and revisit it to change or clear the rating."></a></p>
-
-<p align="center"><img src="visual-guide/v0.8.24/manga-page.png" width="280" alt="Manga preferences — Look for the current rating below the cover"></p>
-<p align="center"><em>v0.8.24 · Look for the current rating below the cover.</em></p>
 
 ## Local tracking
 
@@ -206,20 +191,13 @@ To find matching versions and share a rating, choose **Share rating with other s
 
 See [Finding and comparing manga versions](feature-guides/versions.md) for search, linking, comparison, and migration handoff.
 
-<p align="center"><img src="visual-guide/linked-versions-evaluation-mode.png" width="260" alt="Matching manga versions grouped under hidden source names"></p>
-
-*From the v0.8.20-fix5 guide · Earlier view of linked editions.*
-
 1. On the manga page, tap **More > Find best version**. If the manga has a saved group, its versions open directly. Otherwise, select matching editions and tap **Group and compare**.
 2. Check which sources have your chapter. Tap **Choose chapter** when a source uses a different number.
-3. Tap **Compare chapters** to compare pages. **Full preview** opens the reader without changing your progress or history. Tap **Back to versions** to return to the chapter list.
+3. Tap **Compare chapters** to compare pages. Pinch once and scroll through the chapter at the same zoom. **Full preview** opens the reader without changing your progress or history. Tap **Back to versions** to return to the chapter list.
 4. Tap **Read** to continue with your chosen edition, or choose **Copy or migrate** to review the library transfer options.
 
 <p align="center"><img src="visual-guide/v0.9.3/best-version-comparison-phone.png" width="300" alt="Chapter 24 is unavailable on Source A, available on Source B, and close to chapter 23 on Source C."></p>
 <p align="center"><em>v0.9.3 · Sample manga. Compare an available chapter or choose a nearby chapter on another source.</em></p>
-
-<p align="center"><img src="visual-guide/best-version-preview-comparison.png" width="300" alt="Two editions with rendered chapter previews in the earlier Best Version layout."></p>
-<p align="center"><em>From the v0.8.20-fix5 guide · Earlier comparison layout with source names hidden.</em></p>
 
 Viewing the comparison leaves your library entry in place. Select another version and confirm **Copy** or **Migrate** to apply the chosen steps. The confirmed link is saved before those steps run.
 
@@ -286,6 +264,13 @@ Enable **Ask for a rating after finishing** under **Settings > Recommendations >
 
 <p align="center"><img src="visual-guide/reader-linked-version-follow-up.png" width="260" alt="Reader follow-up for applying the preference to matching versions"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Earlier follow-up for applying a rating to matching versions.</em></p>
+
+## History and Updates
+
+Open **History** to return to a chapter you’ve opened. Use **Updates** to see new chapters from your library. As you read and download chapters, changes to their progress stay in the existing rows.
+
+Tap the download card when it appears to see the [download queue](feature-guides/downloads.md#open-the-download-queue-from-history).
+
 
 ## About and the original Komikku
 

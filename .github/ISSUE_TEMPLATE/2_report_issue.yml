@@ -2,6 +2,9 @@ name: Issue report
 description: Report a reproducible issue in Komikku FC
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: Ask questions or discuss ideas on the [Komikku FC Discord](https://discord.gg/TCPj3wSswr).
   - type: textarea
     id: reproduce-steps
     attributes:
