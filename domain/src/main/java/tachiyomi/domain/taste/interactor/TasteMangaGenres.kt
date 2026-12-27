@@ -14,14 +14,14 @@ internal suspend fun MangaRepository.genresByMangaId(ids: Collection<Long>): Map
     val result = HashMap<Long, List<String>?>(ids.size)
     for (chunk in ids.distinct().chunked(MAX_IDS_PER_QUERY)) {
         val batch = try {
-            getMangaByIds(chunk)
+            getGenresByIds(chunk)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         }
         if (batch != null) {
-            batch.forEach { result[it.id] = it.genre }
+            result.putAll(batch)
         } else {
             chunk.forEach { id ->
                 runCatching { getMangaById(id) }.getOrNull()?.let { result[id] = it.genre }

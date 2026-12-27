@@ -44,6 +44,11 @@ class GetRecentReadingTagWeights(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
+    private companion object {
+        // Below the 999-value limit of older SQLite versions
+        const val MANGA_LOOKUP_BATCH = 900
+    }
+
     private data class Entry(val groupKey: Pair<Long, String>, val strength: Double, val genres: List<String>)
 
     /**
@@ -85,18 +90,19 @@ class GetRecentReadingTagWeights(
         val groupMembersById = mutableMapOf<String, List<CrossSourceMangaLink>>()
         val decisionsByPair = mutableMapOf<CrossSourceIdentityPair, CrossSourceIdentityDecision?>()
 
-        val entries = activity.mapNotNull { row ->
+        val counted = activity.mapNotNull { row ->
             val directRating = ratingsById[row.mangaId]
             if (directRating != null && directRating.rating < 0) return@mapNotNull null
             val strength = RecentReadingPolicy.strength(row, windowDays, minChapters, now)
-            if (strength <= 0.0) return@mapNotNull null
-            val manga = try {
-                mangaRepository.getMangaById(row.mangaId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                return@mapNotNull null
-            }
+            if (strength <= 0.0) null else Triple(row.mangaId, directRating, strength)
+        }
+        // Hundreds of manga can be in the window, so read them together. One that is gone is left out.
+        val mangaById = counted.map { it.first }.chunked(MANGA_LOOKUP_BATCH)
+            .flatMap { mangaRepository.getMangaByIds(it) }
+            .associateBy { it.id }
+
+        val entries = counted.mapNotNull { (mangaId, directRating, strength) ->
+            val manga = mangaById[mangaId] ?: return@mapNotNull null
             val genres = manga.genre.orEmpty()
             if (genres.isEmpty()) return@mapNotNull null
             val origin = manga.source to manga.url

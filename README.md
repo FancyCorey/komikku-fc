@@ -64,6 +64,8 @@ This version isn't released yet.
 - Import for a MangaBaka library.
 - Search for another source under every name a manga group uses.
 - Press and hold an extension to select several and uninstall them together.
+- A faster Library and History when you have opened thousands of manga.
+- Extensions are no longer marked as orphaned when you’re offline or a repository is down.
 
 Komikku FC carries over Komikku's library, reader, downloads, file backups, and Google Drive sync. To transfer your **Local tracking** progress, include it in a [file backup](./docs/kmk/feature-guides/backups.md#what-komikku-fc-adds-to-a-backup).
 
@@ -157,6 +159,11 @@ Komikku FC is built from the work of contributors to
 [TachiyomiSY](https://github.com/jobobby04/TachiyomiSY),
 [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K), and
 [Mihon](https://github.com/mihonapp/mihon).
+
+Several v0.9.7 features started as ideas from two other Komikku forks,
+[xkana-shii/komikku](https://github.com/xkana-shii/komikku) and
+[Hyoukan](https://github.com/PineappleTwilight/hyoukan). Komikku FC has its own
+versions of them.
 
 The application does not host or provide manga, and its developers are not
 affiliated with content providers. Repository source is generally available

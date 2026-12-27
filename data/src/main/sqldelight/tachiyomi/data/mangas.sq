@@ -89,6 +89,12 @@ SELECT *
 FROM mangas
 WHERE _id IN :ids;
 
+-- KMK: the taste profile only needs the tags of every rated manga
+getGenresByIds:
+SELECT _id, favorite, genre
+FROM mangas
+WHERE _id IN :ids;
+
 deleteOcrRowsWithMangaId:
 DELETE FROM ocr_indexed_page
 WHERE manga_id = :mangaId;
@@ -122,8 +128,11 @@ FROM mangas M
 WHERE M._id IN :mangaIds
 AND (
     M.favorite = 1
-    OR M._id IN (SELECT DISTINCT C.manga_id FROM chapters C WHERE C.read = 1 OR C.last_page_read != 0)
-    OR M._id IN (SELECT DISTINCT C2.manga_id FROM chapters C2 JOIN history H ON H.chapter_id = C2._id WHERE H.last_read > 0)
+    OR EXISTS (SELECT 1 FROM chapters C WHERE C.manga_id = M._id AND (C.read = 1 OR C.last_page_read != 0))
+    OR EXISTS (
+        SELECT 1 FROM chapters C2 JOIN history H ON H.chapter_id = C2._id
+        WHERE C2.manga_id = M._id AND H.last_read > 0
+    )
     OR M._id IN (SELECT T.manga_id FROM manga_taste T WHERE T.manga_id = M._id)
     -- KMK v0.9.0: the same manga on another source is known when a member of its group is
     OR EXISTS (

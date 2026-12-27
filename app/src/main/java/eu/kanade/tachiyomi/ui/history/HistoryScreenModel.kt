@@ -20,8 +20,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
@@ -99,7 +101,13 @@ class HistoryScreenModel(
                     .distinctUntilChanged(),
             ) { query, itemPreferences -> query to itemPreferences }
                 .flatMapLatest { (query, pref) ->
-                    subscribeHistory(query, pref)
+                    flow {
+                        // A long history takes a moment to read, so the page starts with the last reads.
+                        if (state.value.isLoading && query.isNullOrEmpty() && !pref.isActive) {
+                            recentHistory().takeIf { it.isNotEmpty() }?.let { emit(it) }
+                        }
+                        emitAll(subscribeHistory(query, pref))
+                    }
                         // KMK <--
                         .distinctUntilChanged()
                         .catch { error ->
@@ -122,14 +130,7 @@ class HistoryScreenModel(
 
         // KMK -->
         getHistoryItemPreferenceFlow()
-            .map { prefs ->
-                listOf(
-                    prefs.filterUnfinishedManga,
-                    prefs.filterUnfinishedChapter,
-                    prefs.filterNonLibraryManga,
-                )
-                    .any { it != TriState.DISABLED } || prefs.categories.isActive
-            }
+            .map { it.isActive }
             .distinctUntilChanged()
             .onEach {
                 mutableState.update { state ->
@@ -477,6 +478,16 @@ class HistoryScreenModel(
         }
         .distinctUntilChanged()
 
+    /** Only a head start: if it fails, the whole list still loads as usual. */
+    private suspend fun recentHistory(): List<HistoryWithRelations> = try {
+        getHistory.awaitRecent()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logcat(LogPriority.WARN, e) { "Recent history could not be read" }
+        emptyList()
+    }
+
     private fun subscribeHistory(query: String?, pref: ItemPreferences): Flow<List<HistoryWithRelations>> {
         return getHistory.subscribe(
             query ?: "",
@@ -498,7 +509,11 @@ class HistoryScreenModel(
         val filterUnfinishedChapter: TriState,
         val filterNonLibraryManga: TriState,
         val categories: CategoryFilter,
-    )
+    ) {
+        val isActive: Boolean
+            get() = listOf(filterUnfinishedManga, filterUnfinishedChapter, filterNonLibraryManga)
+                .any { it != TriState.DISABLED } || categories.isActive
+    }
 
     private data class CategoryFilter(val included: Set<Long> = emptySet(), val excluded: Set<Long> = emptySet()) {
         val isActive: Boolean get() = included.isNotEmpty() || excluded.isNotEmpty()

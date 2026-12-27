@@ -45,6 +45,51 @@ class HistoryRepositoryImpl(
         }
     }
 
+    // KMK -->
+    override suspend fun getRecentHistory(reads: Long): List<HistoryWithRelations> = handler.awaitList {
+        historyViewQueries.recentHistory(reads) {
+                id,
+                mangaId,
+                chapterId,
+                title,
+                thumbnailUrl,
+                source,
+                favorite,
+                coverLastModified,
+                chapterNumber,
+                chapterFlags,
+                read,
+                lastPageRead,
+                total,
+                readCount,
+                bookmarks,
+                bookmarksRead,
+                readAt,
+                readDuration,
+            ->
+            val onlyBookmarked = chapterFlags and Manga.CHAPTER_SHOW_BOOKMARKED != 0L
+            val notBookmarked = chapterFlags and Manga.CHAPTER_SHOW_NOT_BOOKMARKED != 0L
+            HistoryMapper.mapHistoryWithRelations(
+                id, mangaId, chapterId, title, thumbnailUrl, source, favorite, coverLastModified, chapterNumber,
+                read,
+                lastPageRead,
+                when {
+                    notBookmarked -> total - bookmarks
+                    onlyBookmarked -> bookmarks
+                    else -> total
+                }.toDouble(),
+                when {
+                    notBookmarked -> readCount - bookmarksRead
+                    onlyBookmarked -> bookmarksRead
+                    else -> readCount
+                }.toDouble(),
+                readAt,
+                readDuration,
+            )
+        }
+    }.distinctBy { it.mangaId }
+    // KMK <--
+
     override suspend fun getLastHistory(): HistoryWithRelations? {
         return handler.awaitOneOrNull {
             historyViewQueries.getLatestHistory(

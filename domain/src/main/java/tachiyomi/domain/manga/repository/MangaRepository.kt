@@ -12,6 +12,12 @@ interface MangaRepository {
 
     suspend fun getMangaByIds(ids: Collection<Long>): List<Manga>
 
+    // KMK -->
+    /** Only the tags of these manga, with the reader's own edits. Manga that no longer exist are left out. */
+    suspend fun getGenresByIds(ids: Collection<Long>): Map<Long, List<String>?> =
+        getMangaByIds(ids).associate { it.id to it.genre }
+    // KMK <--
+
     suspend fun getMangaByIdAsFlow(id: Long): Flow<Manga>
 
     suspend fun getMangaByUrlAndSourceId(url: String, sourceId: Long): Manga?

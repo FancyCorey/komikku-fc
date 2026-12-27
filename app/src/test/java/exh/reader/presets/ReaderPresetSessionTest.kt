@@ -63,7 +63,7 @@ class ReaderPresetSessionTest {
         assertTrue(commit.indexOf("applyValues(presetValues)") in 1 until commit.indexOf("commitReaderRoute(candidate, generation)"))
         assertTrue(!vm.contains("beginFor(manga)"), "candidate construction must not change live preferences")
         assertTrue(vm.contains("readerPresetsHolder.value?.endSession()"))
-        assertTrue(File("src/main/java/eu/kanade/tachiyomi/App.kt").readText().contains("ReaderPresets().restorePending()"))
+        assertTrue(File("src/main/java/eu/kanade/tachiyomi/App.kt").readText().contains("ReaderPresets.restorePendingAtStart()"))
         val dialog = File("src/main/java/eu/kanade/presentation/reader/settings/ReaderSettingsDialog.kt").readText()
         assertTrue(!dialog.contains("ReaderPresetPage") && !dialog.contains("reader_presets_tab"), "presets are not a tab of their own")
         val page = File("src/main/java/eu/kanade/presentation/reader/settings/ReadingModePage.kt").readText()

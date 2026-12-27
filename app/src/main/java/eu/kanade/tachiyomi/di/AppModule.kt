@@ -69,6 +69,10 @@ import java.lang.ref.WeakReference
 
 private val lock = Any()
 
+// KMK -->
+private const val JOURNAL_SIZE_LIMIT_BYTES = 8 * 1024 * 1024
+// KMK <--
+
 class AppModule(val app: Application) : InjektModule {
     // SY -->
     private val securityPreferences: SecurityPreferences by injectLazy()
@@ -104,6 +108,9 @@ class AppModule(val app: Application) : InjektModule {
                             override fun createConnection(name: String): SQLiteConnection {
                                 return driver.open(name).apply {
                                     execSQL("PRAGMA busy_timeout = 3000")
+                                    // The write-ahead log never shrinks by itself: one big save can leave it larger
+                                    // than the database for good.
+                                    execSQL("PRAGMA journal_size_limit = $JOURNAL_SIZE_LIMIT_BYTES")
                                 }
                             }
                         }

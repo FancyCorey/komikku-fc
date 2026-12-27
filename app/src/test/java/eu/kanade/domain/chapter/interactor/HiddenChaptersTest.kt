@@ -162,13 +162,13 @@ class HiddenChaptersTest {
         execute("DROP TABLE hidden_chapters")
         execute("DROP TABLE page_bookmarks")
 
-        Database.Schema.migrate(driver, 84L, 85L)
+        Database.Schema.migrate(driver, 84L, Database.Schema.version)
 
         execute("INSERT INTO hidden_chapters(chapter_id, by_user) VALUES (14, 1)")
         execute("INSERT INTO page_bookmarks(chapter_id, page) VALUES (14, 3)")
         number("SELECT totalCount FROM libraryView WHERE _id = 1") shouldBe 3
         number("SELECT count(*) FROM updatesView WHERE mangaId = 1") shouldBe 3
         number("SELECT count(*) FROM historyView") shouldBe 0
-        Database.Schema.version shouldBe 85L
+        Database.Schema.version shouldBe 86L
     }
 }

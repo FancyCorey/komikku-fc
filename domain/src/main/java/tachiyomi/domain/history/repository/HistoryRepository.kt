@@ -20,6 +20,11 @@ interface HistoryRepository {
         // KMK <--
     ): Flow<List<HistoryWithRelations>>
 
+    // KMK -->
+    /** The start of [getHistory] without a search or filters: the manga of the last [reads] chapters read. */
+    suspend fun getRecentHistory(reads: Long): List<HistoryWithRelations> = emptyList()
+    // KMK <--
+
     suspend fun getLastHistory(): HistoryWithRelations?
 
     suspend fun getTotalReadDuration(): Long

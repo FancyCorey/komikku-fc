@@ -30,6 +30,18 @@ class MangaRepositoryImpl(
         return handler.awaitList { mangasQueries.getMangaByIds(ids, MangaMapper::mapManga) }
     }
 
+    // KMK -->
+    override suspend fun getGenresByIds(ids: Collection<Long>): Map<Long, List<String>?> {
+        if (ids.isEmpty()) return emptyMap()
+        return handler.awaitList {
+            mangasQueries.getGenresByIds(ids) { id, favorite, genre ->
+                // Tags the reader edited are kept outside the database, and Manga puts them first
+                id to if (favorite) Manga.create().copy(id = id, favorite = true, ogGenre = genre).genre else genre
+            }
+        }.toMap()
+    }
+    // KMK <--
+
     override suspend fun getMangaByIdAsFlow(id: Long): Flow<Manga> {
         return handler.subscribeToOne { mangasQueries.getMangaById(id, MangaMapper::mapManga) }
     }

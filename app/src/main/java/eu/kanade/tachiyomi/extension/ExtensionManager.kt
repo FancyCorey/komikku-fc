@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.extension.model.LoadResult
 import eu.kanade.tachiyomi.extension.model.findAvailable
 import eu.kanade.tachiyomi.extension.model.identityKey
 import eu.kanade.tachiyomi.extension.model.isOutdatedComparedTo
+import eu.kanade.tachiyomi.extension.model.whenNotListed
 import eu.kanade.tachiyomi.extension.util.ExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
@@ -125,6 +126,8 @@ class ExtensionManager(
     private val availableExtensionMapFlow = MutableStateFlow(emptyMap<String, Extension.Available>())
     private val availableExtensionsLock = Mutex()
     private var availableExtensionsLoaded = false
+    // KMK: false until every enabled store has answered
+    private var availableListComplete = false
     private val mutableCatalogueStatus = MutableStateFlow<ExtensionCatalogueStatus?>(null)
     internal val catalogueStatus = mutableCatalogueStatus.asStateFlow()
 
@@ -305,6 +308,7 @@ class ExtensionManager(
             .groupBy { it.identityKey }
             .mapValues { (_, sameExtensions) -> sameExtensions.maxWith(AvailableExtensionVersionComparator) }
         // KMK <--
+        availableListComplete = catalogue.complete
         updatedInstalledExtensionsStatuses(extensions)
         setupAvailableExtensionsSourcesDataMap(extensions)
         availableExtensionsLoaded = catalogue.status != ExtensionCatalogueStatus.FAILED
@@ -389,15 +393,15 @@ class ExtensionManager(
             // KMK <--
 
             if (availableExt == null &&
-                (!extension.isObsolete || /* KMK --> */ extension.hasUpdate /* KMK <-- */)
+                (
+                    (/* KMK --> */ availableListComplete && /* KMK <-- */ !extension.isObsolete) ||
+                        /* KMK --> */ extension.hasUpdate /* KMK <-- */
+                    )
             ) {
                 // Ext not found: Set isObsolete & clear hasUpdate
-                installedExtensionsMap[pkgName] = extension.copy(
-                    isObsolete = true,
-                    // KMK -->
-                    hasUpdate = false,
-                    // KMK <--
-                )
+                // KMK -->
+                installedExtensionsMap[pkgName] = extension.whenNotListed(availableListComplete)
+                // KMK <--
                 changed = true
                 // SY -->
             } else if (extension.isBlacklisted() && !extension.isRedundant) {

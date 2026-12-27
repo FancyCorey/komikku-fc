@@ -29,3 +29,10 @@ fun Extension.Installed.findAvailable(available: Iterable<Extension.Available>):
 /** Whether [available] has a newer version or a newer extension lib than this installed extension. */
 fun Extension.Installed.isOutdatedComparedTo(available: Extension.Available): Boolean =
     available.versionCode > versionCode || available.libVersion > libVersion
+
+/**
+ * This installed extension when no store lists it. It only becomes obsolete if every store answered ([listComplete]):
+ * being offline, or one store being down, says nothing about whether it is still published.
+ */
+fun Extension.Installed.whenNotListed(listComplete: Boolean): Extension.Installed =
+    copy(isObsolete = isObsolete || listComplete, hasUpdate = false)

@@ -74,7 +74,10 @@ class GetRecentReadingTagWeightsTest {
             coEvery { repository.getRecentReadingActivity(any()) } returns activities
         }
         val mangaRepository = mockk<MangaRepository>()
-        mangas.forEach { coEvery { mangaRepository.getMangaById(it.id) } returns it }
+        coEvery { mangaRepository.getMangaByIds(any()) } answers {
+            val ids = firstArg<Collection<Long>>()
+            mangas.filter { it.id in ids }
+        }
         val getMangaTaste = mockk<GetMangaTaste>()
         coEvery { getMangaTaste.awaitAll() } returns tastes
         val getLinks = identityRepository?.let(::GetCrossSourceMangaLinks) ?: mockk<GetCrossSourceMangaLinks>().also {
@@ -377,7 +380,7 @@ class GetRecentReadingTagWeightsTest {
             listOf(activity(1), activity(2), activity(3)),
             listOf(manga(1, genres = listOf("Action")), manga(3)),
         )
-        // manga 2 has no mocked row: getMangaById throws for it.
+        // manga 2 has no row, so it isn't among the results.
         val repoField = f.interactor
 
         val weights = repoField.await(TasteProfile.EMPTY, emptyMap())

@@ -29,7 +29,8 @@ JOIN history
 ON chapters._id = history.chapter_id
 JOIN (
     SELECT chapters.manga_id,chapters._id AS chapter_id, MAX(history.last_read) AS last_read
-    FROM chapters JOIN history
+    -- KMK: CROSS JOIN keeps this order, so only read chapters are looked up, not every chapter.
+    FROM history CROSS JOIN chapters
     ON chapters._id = history.chapter_id
     GROUP BY chapters.manga_id
 ) AS max_last_read
@@ -49,7 +50,13 @@ LEFT JOIN(
     AND coalesce(chapters.scanlator, '') = excluded_scanlators.scanlator
     LEFT JOIN hidden_chapters
     ON hidden_chapters.chapter_id = chapters._id
-    WHERE ex_scanlator IS NULL
+    WHERE chapters.manga_id IN (
+        SELECT read_chapters.manga_id
+        FROM history CROSS JOIN chapters AS read_chapters
+        ON read_chapters._id = history.chapter_id
+        WHERE history.last_read > 0
+    )
+    AND ex_scanlator IS NULL
     AND hidden_chapters.chapter_id IS NULL
     GROUP BY chapters.manga_id
 ) AS C
@@ -122,6 +129,69 @@ AND mangaId NOT IN (
 AND maxReadAtChapterId = historyView.chapterId
 AND lower(historyView.title) LIKE ('%' || :query || '%')
 ORDER BY readAt DESC;
+
+-- KMK -->
+-- The start of the list above without a search or filters. It only looks at the last reads, so the page has something to
+-- show while the whole list is still being read.
+recentHistory:
+WITH recent AS (
+    SELECT
+        C._id AS chapterId,
+        C.manga_id AS mangaId,
+        C.chapter_number AS chapterNumber,
+        C.read AS read,
+        C.last_page_read AS lastPageRead,
+        H._id AS id,
+        H.last_read AS readAt,
+        H.time_read AS readDuration
+    FROM (SELECT * FROM history WHERE last_read > 0 ORDER BY last_read DESC LIMIT :reads) AS H
+    CROSS JOIN chapters C
+    ON C._id = H.chapter_id
+)
+SELECT
+    R.id,
+    M._id AS mangaId,
+    R.chapterId,
+    M.title,
+    M.thumbnail_url AS thumbnailUrl,
+    M.source,
+    M.favorite,
+    M.cover_last_modified,
+    R.chapterNumber,
+    M.chapter_flags AS chapterFlags,
+    R.read,
+    R.lastPageRead,
+    coalesce(T.total, 0) AS totalCount,
+    coalesce(T.readCount, 0) AS readCount,
+    coalesce(T.bookmarkCount, 0) AS bookmarkCount,
+    coalesce(T.bookmarkReadCount, 0) AS bookmarkReadCount,
+    R.readAt,
+    R.readDuration
+FROM recent R
+JOIN mangas M
+ON M._id = R.mangaId
+LEFT JOIN (
+    SELECT
+        chapters.manga_id,
+        count(*) AS total,
+        sum(read) AS readCount,
+        sum(bookmark) AS bookmarkCount,
+        sum(CASE WHEN bookmark = 1 AND read = 1 THEN 1 ELSE 0 END) AS bookmarkReadCount,
+        excluded_scanlators.scanlator AS ex_scanlator
+    FROM chapters
+    LEFT JOIN excluded_scanlators
+    ON chapters.manga_id = excluded_scanlators.manga_id
+    AND coalesce(chapters.scanlator, '') = excluded_scanlators.scanlator
+    LEFT JOIN hidden_chapters
+    ON hidden_chapters.chapter_id = chapters._id
+    WHERE chapters.manga_id IN (SELECT mangaId FROM recent)
+    AND ex_scanlator IS NULL
+    AND hidden_chapters.chapter_id IS NULL
+    GROUP BY chapters.manga_id
+) AS T
+ON T.manga_id = R.mangaId
+ORDER BY R.readAt DESC;
+-- KMK <--
 
 getLatestHistory:
 SELECT

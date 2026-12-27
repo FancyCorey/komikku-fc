@@ -39,6 +39,8 @@ data class FetchedExtensions(
     val extensions: List<Extension.Available> = emptyList(),
     val changedStores: List<ChangedExtensionStore> = emptyList(),
     val status: ExtensionCatalogueStatus = ExtensionCatalogueStatus.LOADED,
+    /** Every enabled store answered, so an extension that isn't listed really is gone from them. */
+    val complete: Boolean = status != ExtensionCatalogueStatus.FAILED,
 ) {
     companion object {
         fun fromStores(results: List<Result<List<Extension.Available>>>): FetchedExtensions = FetchedExtensions(
@@ -49,6 +51,7 @@ data class FetchedExtensions(
                 results.all { it.isFailure } -> ExtensionCatalogueStatus.FAILED
                 else -> ExtensionCatalogueStatus.LOADED
             },
+            complete = results.all { it.isSuccess || it.exceptionOrNull() is ExtensionStoreChangedException },
         )
     }
 }

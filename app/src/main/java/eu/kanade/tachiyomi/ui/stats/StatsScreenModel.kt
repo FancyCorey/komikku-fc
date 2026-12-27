@@ -10,8 +10,10 @@ import eu.kanade.presentation.more.stats.data.StatsData
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -30,6 +32,9 @@ import tachiyomi.domain.track.model.Track
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+
+// KMK: below the 999-value limit of older SQLite versions
+private const val TRACK_LOOKUP_BATCH = 900
 
 class StatsScreenModel(
     private val downloadManager: DownloadManager = Injekt.get(),
@@ -106,7 +111,10 @@ class StatsScreenModel(
                 )
             }
             // SY -->
-        }.launchIn(screenModelScope)
+        }
+            // KMK: adding everything up kept the screen from drawing
+            .flowOn(Dispatchers.IO)
+            .launchIn(screenModelScope)
         // SY <--
     }
 
@@ -130,12 +138,14 @@ class StatsScreenModel(
 
     private suspend fun getMangaTrackMap(libraryManga: List<LibraryManga>): Map<Long, List<Track>> {
         val loggedInTrackerIds = loggedInTrackers.map { it.id }.toHashSet()
+        // KMK --> one lookup for up to 900 manga instead of one for each
+        val tracksByManga = libraryManga.map { it.id }.chunked(TRACK_LOOKUP_BATCH)
+            .map { getTracks.await(it) }
+            .fold(emptyMap<Long, List<Track>>()) { all, batch -> all + batch }
         return libraryManga.associate { manga ->
-            val tracks = getTracks.await(manga.id)
-                .fastFilter { it.trackerId in loggedInTrackerIds }
-
-            manga.id to tracks
+            manga.id to tracksByManga[manga.id].orEmpty().fastFilter { it.trackerId in loggedInTrackerIds }
         }
+        // KMK <--
     }
 
     private fun getScoredMangaTrackMap(mangaTrackMap: Map<Long, List<Track>>): Map<Long, List<Track>> {

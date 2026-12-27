@@ -174,7 +174,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         // KMK v0.8.25: a reader killed while a series' preset was applied must not leave that look in the global settings
         try {
-            exh.reader.presets.ReaderPresets().restorePending()
+            exh.reader.presets.ReaderPresets.restorePendingAtStart()
         } catch (_: Exception) {
             // nothing to restore, or settings not readable yet
         }

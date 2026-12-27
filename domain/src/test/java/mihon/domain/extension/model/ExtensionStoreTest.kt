@@ -16,6 +16,11 @@ class ExtensionStoreTest {
         FetchedExtensions.fromStores(listOf(failure)).status shouldBe ExtensionCatalogueStatus.FAILED
         FetchedExtensions.fromStores(listOf(emptyResponse)).status shouldBe ExtensionCatalogueStatus.LOADED
         FetchedExtensions.fromStores(listOf(failure, emptyResponse)).status shouldBe ExtensionCatalogueStatus.LOADED
+        FetchedExtensions.fromStores(emptyList()).complete shouldBe true
+        FetchedExtensions.fromStores(listOf(emptyResponse)).complete shouldBe true
+        FetchedExtensions.fromStores(listOf(failure, emptyResponse)).complete shouldBe false
+        FetchedExtensions.fromStores(listOf(failure)).complete shouldBe false
+        FetchedExtensions(status = ExtensionCatalogueStatus.FAILED).complete shouldBe false
     }
 
     @Test

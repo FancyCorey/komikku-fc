@@ -99,6 +99,32 @@ fun GlobalSearchErrorResultItem(
     message: String?,
     action: (@Composable () -> Unit)? = null,
 ) {
+    // KMK -->
+    // Many sources can fail at once. One quiet line for each keeps the sources with results in view.
+    if (action == null) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MaterialTheme.padding.medium)
+                .padding(bottom = MaterialTheme.padding.small),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Error,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = message ?: stringResource(MR.strings.unknown_error),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    // KMK <--
     Column(
         modifier = Modifier
             .padding(

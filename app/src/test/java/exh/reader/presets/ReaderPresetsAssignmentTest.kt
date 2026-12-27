@@ -110,6 +110,20 @@ class ReaderPresetsAssignmentTest {
     }
 
     @Test
+    fun `app start puts back settings a closed reader left behind, and loads nothing when there are none`() {
+        val store = FakePreferenceStore()
+        val theme = ReaderPreferences(store).readerTheme
+        theme.set(1)
+        ReaderPresets.restorePendingAtStart(store) { error("nothing to put back") }
+
+        presets(store).applyValues(mapOf("readerTheme" to "2"))
+        assertEquals(2, theme.get())
+        ReaderPresets.restorePendingAtStart(store) { presets(store) }
+        assertEquals(1, theme.get())
+        ReaderPresets.restorePendingAtStart(store) { error("already put back") }
+    }
+
+    @Test
     fun `Usual settings with no preset anywhere changes nothing`() = runTest {
         val presets = presets()
         presets.assign(a, null)

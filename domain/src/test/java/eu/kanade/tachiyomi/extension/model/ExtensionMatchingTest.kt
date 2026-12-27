@@ -57,6 +57,16 @@ class ExtensionMatchingTest {
     }
 
     @Test
+    fun `An extension no store lists is obsolete only when every store answered`() {
+        val installed = installed(versionCode = 1, signature = YUZONO_KEY).copy(hasUpdate = true)
+
+        installed.whenNotListed(listComplete = true).isObsolete shouldBe true
+        installed.whenNotListed(listComplete = false).isObsolete shouldBe false
+        installed.whenNotListed(listComplete = false).hasUpdate shouldBe false
+        installed.copy(isObsolete = true).whenNotListed(listComplete = false).isObsolete shouldBe true
+    }
+
+    @Test
     fun `Outdated when the version code or extension lib is newer`() {
         val installed = installed(versionCode = 5, signature = YUZONO_KEY, libVersion = 1.4)
 

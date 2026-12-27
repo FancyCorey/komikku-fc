@@ -13,6 +13,15 @@ class GetHistory(
         return repository.getHistoryByMangaId(mangaId)
     }
 
+    // KMK -->
+    /** What an unfiltered [subscribe] starts with, without reading the whole history. */
+    suspend fun awaitRecent(): List<HistoryWithRelations> = repository.getRecentHistory(RECENT_READS)
+
+    private companion object {
+        const val RECENT_READS = 50L
+    }
+    // KMK <--
+
     fun subscribe(
         query: String,
         // KMK -->

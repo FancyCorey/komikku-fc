@@ -4,12 +4,15 @@ import cafe.adriel.voyager.core.annotation.InternalVoyagerApi
 import cafe.adriel.voyager.core.model.ScreenModelStore
 import exh.util.FakePreferenceStore
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -78,6 +81,28 @@ class HistoryCategoryFilterTest {
             assertEquals(everything, state.first { !it.isLoading }.list)
             assertFalse(state.value.hasActiveFilters)
         }
+    }
+
+    @Test
+    fun `the last reads show while the whole list is still loading, but never past a filter`() = runBlocking {
+        val everything = listOf(entry(9), entry(8), entry(7))
+        val recent = everything.take(1)
+        val loaded = CompletableDeferred<Unit>()
+        coEvery { repository.getRecentHistory(any()) } returns recent
+        every { repository.getHistory("", null, null, null) } returns flow {
+            loaded.await()
+            emit(everything)
+        }
+        withModel {
+            assertEquals(recent, state.first { !it.isLoading }.list)
+            loaded.complete(Unit)
+            assertEquals(everything, state.first { it.list.size == 3 }.list)
+        }
+
+        library.historyCategoriesInclude.set(setOf("2"))
+        every { repository.getHistory("", null, null, null, setOf(2L), emptySet()) } returns flowOf(listOf(entry(7)))
+        withModel { assertEquals(7L, state.first { !it.isLoading }.list.single().mangaId) }
+        coVerify(exactly = 1) { repository.getRecentHistory(any()) }
     }
 
     private suspend fun withModel(check: suspend HistoryScreenModel.() -> Unit) {

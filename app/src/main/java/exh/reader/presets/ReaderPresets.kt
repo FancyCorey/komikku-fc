@@ -121,7 +121,7 @@ class ReaderPresets(
 ) {
     private val presetsPref = preferenceStore.getString("reader_presets", "")
     private val assignmentsPref = preferenceStore.getString("reader_preset_assignments", "")
-    private val pendingPref = preferenceStore.getString(Preference.appStateKey("reader_preset_pending_restore"), "")
+    private val pendingPref = preferenceStore.getString(PENDING_KEY, "")
     private val settings = ReaderPresetSettings.all(readerPreferences)
     private val session = ReaderPresetSession(settings, { pendingPref.get() }, { pendingPref.set(it) })
     private val presetListSerializer = ListSerializer(ReaderPreset.serializer())
@@ -286,9 +286,18 @@ class ReaderPresets(
     /** Puts back global settings left behind by a reader that was killed. */
     fun restorePending() = synchronized(editLock) { session.restore() }
 
-    private companion object {
+    companion object {
         // Reader, settings and startup can each hold their own ReaderPresets instance.
-        val editLock = Any()
+        private val editLock = Any()
+        private val PENDING_KEY = Preference.appStateKey("reader_preset_pending_restore")
+
+        /** Runs on the main thread at every start, so the reader settings are only loaded when there is something to put back. */
+        fun restorePendingAtStart(
+            preferenceStore: PreferenceStore = Injekt.get(),
+            presets: () -> ReaderPresets = { ReaderPresets() },
+        ) {
+            if (preferenceStore.getString(PENDING_KEY, "").get().isNotBlank()) presets().restorePending()
+        }
     }
 
     private fun keyOf(manga: Manga) = "${manga.source}|${manga.url}"
