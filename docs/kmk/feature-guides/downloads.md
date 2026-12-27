@@ -50,7 +50,11 @@ Choose an amount in **Auto download while reading**, then turn on **Preload whil
 
 ## Recheck downloaded chapters
 
-**Settings > Downloads > How often to check for downloaded chapters** controls when the app can rescan chapter files on this device. When the interval has elapsed, the app can check the files the next time it needs to update the download list. Choose **Manual** to skip interval-based scans. If you moved files yourself and the download badges still look wrong, use **Settings > Advanced > Reindex downloads** to rescan now.
+The app keeps a list of your downloaded chapters, so it doesn’t have to search the download folder each time. It checks the folder again soon after it opens. When you open or refresh a manga, it checks that manga’s own folder.
+
+**Settings > Downloads > How often to check for downloaded chapters** controls how often the app checks the whole folder while it stays open. Choose **Manual** to turn off these checks. The app then looks only when you refresh a manga or reindex.
+
+If the download badges still look wrong, use **Settings > Advanced > Reindex downloads** to check everything now. It doesn’t delete any chapters.
 
 <p align="center"><a href="../diagrams/guide-flows/downloads/recheck-downloaded-chapters.svg"><img src="../diagrams/guide-flows/downloads/recheck-downloaded-chapters.svg" width="480" alt="Diagram for Recheck downloaded chapters"></a></p>
 

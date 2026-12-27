@@ -748,7 +748,7 @@ class KmkRecsReleaseNotesTest {
         val app = sectionBodies().first { it.first == "v0.9.6-fix1" }.second
         val history = publicReleaseNotes.substringAfter("## What changed in v0.9.6-fix1\n").substringBefore("\n## ")
         val bullets = file.lines().filter { it.startsWith("- ") }
-        assertEquals(21, bullets.size)
+        assertEquals(22, bullets.size)
         assertEquals(bullets, history.lines().filter { it.startsWith("- ") })
         for (bullet in bullets) {
             assertTrue(bullet.substringAfter("](").substringBefore(")") in app)

@@ -435,6 +435,10 @@ class MangaScreenModel(
                         sourceManager,
                     )
                 }
+                // KMK -->
+                // Files may have been added or removed while this page wasn't open.
+                launch { recheckDownloads(byHand = false) }
+                // KMK <--
                 details
                     .combine(downloadCache.chapterStatusChanges) { state, _ -> state }
                     .combine(downloadManager.queueState) { state, _ -> state }
@@ -784,7 +788,17 @@ class MangaScreenModel(
     }
     // KMK <--
 
+    // KMK -->
+    private suspend fun recheckDownloads(byHand: Boolean) {
+        val shown = state.filterIsInstance<State.Success>().first()
+        val owners = shown.mergedData?.manga?.values ?: listOf(shown.manga)
+        withIOContext { owners.forEach { downloadCache.recheckManga(it, byHand) } }
+    }
+    // KMK <--
+
     fun fetchAllFromSource(manualFetch: Boolean = true) {
+        // KMK: on its own, so it also works offline or when the source fails
+        if (manualFetch) screenModelScope.launch { recheckDownloads(byHand = true) }
         screenModelScope.launch {
             updateSuccessState { it.copy(isRefreshingData = true) }
             val refreshed = fetchAllFromSource(

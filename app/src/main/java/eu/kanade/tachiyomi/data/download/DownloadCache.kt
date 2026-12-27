@@ -133,7 +133,14 @@ class DownloadCache(
     init {
         scope.launch {
             try {
-                if (!diskCacheFile.exists()) return@launch
+                if (!diskCacheFile.exists()) {
+                    // KMK: Android may clear the saved list. When it's only renewed by hand, downloads would seem gone.
+                    if (renewInterval < 0L) {
+                        provider.sourceFolderRegistration.filterNotNull().first()
+                        renewCache(force = true)
+                    }
+                    return@launch
+                }
                 val registration = provider.sourceFolderRegistration.filterNotNull().first()
                 val diskCache = diskCacheFile.inputStream().use {
                     ProtoBuf.decodeFromByteArray<RootDirectory>(it.readBytes())
@@ -150,6 +157,9 @@ class DownloadCache(
                                 rootDownloadsDir = diskCache
                                 indexRevision++
                                 lastRenew = System.currentTimeMillis()
+                                // KMK -->
+                                checkSavedList()
+                                // KMK <--
                             } else {
                                 renewCache(force = true)
                             }
@@ -185,6 +195,84 @@ class DownloadCache(
             .onEach { invalidateCache() }
             .launchIn(scope)
     }
+
+    // KMK -->
+    /**
+     * The saved list can be older than the folder: files added or restored while the app was closed, or a chapter that finished
+     * just before it closed. Reading it also restarts the renewal interval, so short visits would never look again. Look once,
+     * shortly after opening, unless the list is only renewed by hand.
+     */
+    private fun checkSavedList() {
+        if (renewInterval < 0L) return
+        val loaded = lastRenew
+        scope.launch {
+            delay(SAVED_LIST_CHECK_DELAY)
+            synchronized(this@DownloadCache) {
+                if (lastRenew == loaded) renewCache(force = true)
+            }
+        }
+    }
+
+    /**
+     * Looks at one manga's own folder, so its page doesn't depend on the last full listing. [byHand] is a refresh by the user;
+     * without it nothing happens when the list is only renewed by hand.
+     */
+    internal suspend fun recheckManga(manga: Manga, byHand: Boolean) {
+        if (manga.isLocal() || (!byHand && renewInterval < 0L)) return
+        try {
+            val registration = provider.currentSourceFolderRegistration ?: return
+            if (storageManager.getDownloadsDirectory() == null) return
+            val source = sourceManager.getOrStub(manga.source)
+            val claimed = provider.claimFoundTitles(registration, manga.source, setOf(provider.getMangaDirName(manga.ogTitle)))
+            // Pages read these folders directly, the index doesn't describe them.
+            val changed = !provider.needsOwnedFolderLookup(manga.id, manga.ogTitle, source, manga.url) &&
+                relistManga(manga, source, registration)
+            // After a refresh the page always looks again: without a listing, or with its own folders, nothing here can tell.
+            if (claimed || changed || byHand) notifyChanges()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logCacheFailure("manga check", e)
+        }
+    }
+
+    /** True when the index changed. The folder is read without the lock, and read again if the index moved on meanwhile. */
+    private suspend fun relistManga(
+        manga: Manga,
+        source: Source,
+        registration: DownloadProvider.SourceFolderRegistration,
+    ): Boolean {
+        repeat(3) {
+            val revision = rootDownloadsDirMutex.withLock { indexRevision }
+            val folder = provider.findMangaDir(manga, source)
+            val names = folder?.listFiles().orEmpty().mapNotNullTo(mutableSetOf()) { file -> file.name?.let(file::chapterIndexName) }
+            rootDownloadsDirMutex.withLock {
+                if (indexRevision != revision) return@repeat
+                // A folder that couldn't be looked up says nothing about its contents.
+                if (provider.currentSourceFolderRegistration !== registration) return false
+                // Without a listing there is nothing to correct: the first one finds everything.
+                val mapping = rootDownloadsDir.folderMapping ?: return false
+                if (rootDownloadsDir.dir?.uri != storageManager.getDownloadsDirectory()?.uri) return false
+                val title = provider.getMangaDirName(manga.ogTitle)
+                val sourceDir = rootDownloadsDir.sourceDirs[manga.source]
+                val listed = sourceDir?.mangaDirs?.get(title)
+                if (listed?.chapterDirs.orEmpty() == names) return false
+                if (folder == null) {
+                    if (sourceDir != null) sourceDir.mangaDirs -= title
+                } else {
+                    val parent = folder.parentFile ?: return false
+                    if (mapping.sources[parent.name?.lowercase()] != manga.source) return false
+                    if (sourceDir != null && sourceDir.dir?.uri != parent.uri) return false
+                    val target = sourceDir ?: SourceDirectory(parent).also { rootDownloadsDir.sourceDirs += manga.source to it }
+                    target.mangaDirs += title to MangaDirectory(folder, names)
+                }
+                indexRevision++
+                return true
+            }
+        }
+        return false
+    }
+    // KMK <--
 
     /**
      * Returns true if the chapter is downloaded.
@@ -508,7 +596,17 @@ class DownloadCache(
                             } == true
                         }
                     }
-                    if (published) break
+                    if (published) {
+                        // KMK -->
+                        // Folders of manga added since the app started, such as after restoring a backup or choosing the folder
+                        var claimed = false
+                        scan?.root?.sourceDirs.orEmpty().forEach { (sourceId, sourceDir) ->
+                            if (provider.claimFoundTitles(registration, sourceId, sourceDir.mangaDirs.keys.toSet(), listed = true)) claimed = true
+                        }
+                        if (claimed) notifyChanges()
+                        // KMK <--
+                        break
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -588,13 +686,10 @@ class DownloadCache(
 
     private suspend fun writeDiskCache(registration: DownloadProvider.SourceFolderRegistration) {
         val writer = currentCoroutineContext()
-        val sources = getSourceMap()
         val snapshot = rootDownloadsDirMutex.withLock {
-            if (rootDownloadsDir.folderMapping?.sources != sources ||
-                provider.currentSourceFolderRegistration !== registration
-            ) {
-                return
-            }
+            // KMK: saved with the sources it was made for, and compared with the current ones when it's read. Another source
+            // can become known at any time; not saving after that lost the chapters downloaded in the meantime.
+            if (rootDownloadsDir.folderMapping == null || provider.currentSourceFolderRegistration !== registration) return
             val root = rootDownloadsDir.dir?.uri ?: return
             DiskSnapshot(root, indexRevision, ProtoBuf.encodeToByteArray(rootDownloadsDir))
         }
@@ -630,6 +725,13 @@ class DownloadCache(
     }
 
     private var updateDiskCacheJob: Job? = null
+
+    // KMK -->
+    private companion object {
+        /** Long enough to stay out of the way while the app opens. */
+        val SAVED_LIST_CHECK_DELAY = 5.seconds
+    }
+    // KMK <--
 }
 
 /**
