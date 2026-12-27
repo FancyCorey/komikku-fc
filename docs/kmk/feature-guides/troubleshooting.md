@@ -124,3 +124,7 @@ For interrupted restores and supported Undo actions, see [Backups](backups.md) a
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/advanced.png" width="280" alt="The app closes or an action stops partway through — Find Share crash logs under Advanced"></p>
 <p align="center"><em>v0.9.3 development build · Find Share crash logs under Advanced.</em></p>
+
+## Notifications
+
+In v0.9.7, tapping a notification opens the page it’s about. If it concerns a setting, the app opens Settings and briefly highlights that setting.

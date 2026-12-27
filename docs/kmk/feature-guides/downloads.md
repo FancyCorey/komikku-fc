@@ -129,6 +129,8 @@ Go to **Settings > Data and storage > Storage cleanup**. Choose what to remove.
 
 Clearing either cache asks for confirmation. Your downloaded chapters stay on the device.
 
+In v0.9.7, **Settings > Data and storage > Space used by downloads** lists the manga that take the most space. Delete the downloads of one manga there. The manga stays in your library.
+
 <p align="center"><a href="../diagrams/guide-flows/downloads/free-up-space.svg"><img src="../diagrams/guide-flows/downloads/free-up-space.svg" width="480" alt="Diagram for Free up space"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3/storage-cleanup.png" width="300" alt="Data and storage settings with separate options for downloads, chapter pages and previews"></p>
@@ -144,3 +146,7 @@ In **Storage cleanup**, **Delete downloads outside library** starts immediately.
 For more cleanup options, open **Settings > Advanced > Clean up downloaded chapters**.
 
 See [Troubleshooting](troubleshooting.md) when a source keeps failing.
+
+## App size
+
+From v0.9.7, the app leaves out debugging data from its image reader. The download is smaller, and nothing changes in how you use it.

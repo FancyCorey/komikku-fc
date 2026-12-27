@@ -89,6 +89,16 @@ You can back up and restore a local file on any supported device. Local backups 
 <p align="center"><img src="../visual-guide/v0.9.6-fix1/drive-sync.png" width="280" alt="In Data and storage, select Google Drive, sign in and choose what to sync."></p>
 <p align="center"><em>v0.9.6-fix1 Dev · In Data and storage, select Google Drive, sign in and choose what to sync.</em></p>
 
+## Import a MangaBaka library
+
+In v0.9.7, you can bring in a list you keep on MangaBaka.
+
+1. On mangabaka.org, go to **Library > Import / Export** and save your list as a file.
+2. In the app, open **Settings > Data and storage > Import a MangaBaka library** and choose the file.
+3. The app looks for each title in your pinned sources, or in all of them if none are pinned. Check the results, then add the ones you want.
+
+Your read chapters, score and dates come along. Only titles with exactly the same name are matched. For the rest, tap the title to search yourself. Nothing is sent to MangaBaka.
+
 ## Protect your backup
 
 Keep the backup somewhere you trust. It can reveal your library, ratings, reading preferences, and any sensitive settings you included. Hiding its location in a settings summary does not encrypt the file or make it safe to share publicly.

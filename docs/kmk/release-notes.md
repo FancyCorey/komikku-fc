@@ -11,6 +11,40 @@ In the app, open **More > About** and look under **What’s new in Komikku FC** 
 <p align="center"><img src="visual-guide/v0.9.6-fix1/about.png" width="280" alt="Find the feature version under What’s new in Komikku FC."></p>
 <p align="center"><em>v0.9.6-fix1 Dev · Find the feature version under What’s new in Komikku FC.</em></p>
 
+## Preview of v0.9.7
+
+[v0.9.7 is being built](releases/v0.9.7.md) and isn’t released yet.
+
+### Library and chapters
+
+- **[Sub-categories](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#sub-categories).** Put a category inside another one. Tap the arrow beside the open category to show or hide its sub-categories.
+- **[Categories](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#let-a-category-do-more).** A category can have its own reading mode, check for new chapters less often, and fill itself from the reading status on your tracker.
+- **[Find duplicates](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#find-duplicates).** In the Library menu, find manga you saved from more than one source and group them.
+- **[Bookmarked pages](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#bookmark-a-page).** Press and hold a page while reading and tap **Bookmark page**. Find it again under **Bookmarked pages** on the manga page.
+- **[Chapter list](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#tidy-the-chapter-list).** Hide chapters you don’t want to see, or turn on **Show each chapter once** when several groups release the same chapter.
+- **[Read again](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#read-a-manga-again).** Once you’ve read every chapter, you can start a manga over. Your history and ratings stay.
+- **[Library and History](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#history-and-sorting).** Both open faster when you’ve opened thousands of manga. History can be filtered by category.
+
+### Find manga
+
+- **[On AniList](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#on-anilist).** At the end of For You, see what’s trending, popular and top rated on AniList. You don’t need an account.
+- **[Sequels and prequels](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#sequels-and-prequels).** If a manga is linked to AniList, its page can list the stories that come before and after it.
+- **[MangaBaka library](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#import-a-mangabaka-library).** Import your list from a file. The app looks for each title in your sources, and you choose what to add.
+- **[Search](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#search-and-saved-searches).** Search only the sources in one category. Press and hold a saved search to rename or delete it.
+- **[Switching sources](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#switch-to-another-source).** The search uses every name a manga has in its group. If the app isn’t sure two versions match, it shows both so you can compare them.
+
+### Extensions, downloads and updates
+
+- **[Uninstall several extensions](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/extensions.md#install-and-remove).** Press and hold an extension, tap the others, then tap **Uninstall selected**.
+- **[Automatic extension updates](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/extensions.md#update-extensions-automatically).** Turn this on in **Settings > Advanced** to install updates when you open the app.
+- **[Space used by downloads](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md#free-up-space).** See which manga take the most space and delete their downloads.
+- **[Save mobile data](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#loading-and-storage).** Load only the next 2 pages ahead when you’re not on Wi-Fi.
+- **[Extension problems](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/extensions.md#if-an-extension-cannot-load).** When an installed extension doesn’t work, the top of the Extensions list says why.
+- **[Smaller download](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md#app-size).** The app no longer includes debugging data that you never use.
+- **[Orphaned extensions](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/extensions.md#if-an-extension-cannot-load).** Extensions are no longer marked as orphaned when you’re offline or a repository is down.
+- **[Google Drive](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#google-drive-sync).** An interrupted sync no longer blocks the next one. The app continues from the last sync that finished.
+- **[Notifications](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md#notifications).** Tapping a notification opens the page it’s about.
+
 ## Preview of v0.9.6-fix1
 
 [Read the Fix 1 release notes](releases/v0.9.6-fix1.md) for the changes, download options and update instructions.

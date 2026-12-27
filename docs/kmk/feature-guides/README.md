@@ -26,6 +26,7 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 ## Reader and local tools
 
 - [Local tracking](local-tracking.md): edit chapter progress, share it between linked versions, and control updates from external trackers. [Connect MangaBaka or Comick](local-tracking.md#sign-in-to-mangabaka-or-comick).
+- [Library and chapters](library.md): use sub-categories, find duplicates, hide chapters and read a manga again.
 - [Reading and chapter navigation](reading.md): adjust the reader, use timers and schedules, switch sources, and jump to your last-read position.
 - [Downloads](downloads.md): download one copy of each chapter or one scanlator's chapters, and see why a download failed.
 - [Searching downloaded pages with OCR](ocr.md): recognize and search page text, open matching pages, and clear saved text.

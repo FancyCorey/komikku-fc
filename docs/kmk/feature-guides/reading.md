@@ -217,6 +217,10 @@ The Smart scale and Pinch to zoom choices are described in the first table. Chec
 <p align="center"><img src="../visual-guide/v0.9.3-dev/reader-long-strip-gaps-navigation.png" width="280" alt="Navigation and actions — Set up volume keys and long presses"></p>
 <p align="center"><em>v0.9.3 development build · Set up volume keys and long presses.</em></p>
 
+### Bookmark a page
+
+In v0.9.7, press and hold a page and tap **Bookmark page**. To return to it, open the menu on the manga page and tap **Bookmarked pages**. Press and hold the page again to remove its bookmark. Backups and sync include your bookmarked pages.
+
 ### Loading and storage
 
 Under **Settings > Reader > Page downloading**, choose how much the reader loads ahead:
@@ -224,6 +228,7 @@ Under **Settings > Reader > Page downloading**, choose how much the reader loads
 | Setting | What it changes |
 | --- | --- |
 | Pages to load ahead | Loads nearby pages ahead of your reading position. Larger amounts use more data and temporary storage; they do not guarantee that every page will be ready. |
+| Save mobile data | In v0.9.7, loads only the next 2 pages ahead when you’re on mobile data. |
 | Pages loading at once | Load 1 to 4 pages at a time. If a source limits requests, lower this number. A saved value of 0 from an older version displays as 1. |
 | Reader cache size | Sets the space available for temporary reader images. This is not a chapter-download backup; cached pages can be removed and need loading again. |
 | Load the whole chapter in advance | Queues the entire chapter for loading instead of only loading around your current page. It can use data for pages you never reach. |

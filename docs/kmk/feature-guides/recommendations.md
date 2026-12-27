@@ -74,6 +74,14 @@ In Fix 1, each source starts with up to five genres it supports. If it finds not
 
 <p align="center"><a href="../diagrams/guide-flows/recommendations/more-recommendations-for-a-manga.svg"><img src="../diagrams/guide-flows/recommendations/more-recommendations-for-a-manga.svg" width="331" alt="Diagram for More recommendations for a manga"></a></p>
 
+## Sequels and prequels
+
+In v0.9.7, a manga linked to AniList can show **Sequels and prequels** on its page. Tap a story to open your copy, or to search your sources if you don’t have it. The button only appears when AniList lists something.
+
+## On AniList
+
+In v0.9.7, the **On AniList** row at the end of For You has **Trending**, **Popular** and **Top rated**. Tap a manga to open your copy or search your sources for it. You don’t need an AniList account, and nothing about your library is sent. Tags you block stay out.
+
 ## Rate a source in Extensions
 
 In **Browse > Extensions**, tap the three-dot menu on an installed or available extension. If the extension contains several sources, pick one first. Ratings stay saved when you uninstall the extension. **Not interested** hides the source from suggestions. You can show it again from the same menu.

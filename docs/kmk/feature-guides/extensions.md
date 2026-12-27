@@ -45,6 +45,8 @@ Set the installer for source checks under **Settings > Recommendations > Find ne
 
 Read its trust or compatibility warning in **Browse > Extensions**. Resolve the warning only if you trust the extension, or choose another one. Repeatedly retrying its manga will not fix an incompatible extension. Other extensions may still work. See [Safety](safety.md) and [Troubleshooting](troubleshooting.md).
 
+In v0.9.7, extensions that are installed but don’t work are at the top of the list, with the reason. When you’re offline or a repository is down, your other extensions keep their usual label.
+
 <p align="center"><a href="../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg"><img src="../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg" width="480" alt="Diagram for If an extension cannot load"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-extensions.png" width="280" alt="Extension rows in Browse with update and management controls."></p>
@@ -60,6 +62,10 @@ Do not assume the requested version was installed just because you pressed its b
 <p align="center"><em>v0.9.3 development build · Update an extension from its row, or open its More menu to manage it.</em></p>
 
 To remove several extensions at once, press and hold one in **Browse > Extensions**, tap the others, then tap **Uninstall selected**. The buttons stay at the top while you scroll. Android asks about each extension that other apps can use too.
+
+## Update extensions automatically
+
+In v0.9.7, turn on **Update extensions automatically** in **Settings > Advanced**. Updates install when you open the app. If Android needs your permission, you get a notification instead. The switch is unavailable when your installer or Android version can’t do this.
 
 ## Exported-file cleanup
 

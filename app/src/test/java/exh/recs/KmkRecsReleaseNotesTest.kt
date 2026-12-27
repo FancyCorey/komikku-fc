@@ -159,9 +159,9 @@ class KmkRecsReleaseNotesTest {
     fun `the candidate highlights cover the user-visible changes`() {
         val highlights = KmkRecsReleaseNotes.HIGHLIGHTS
         assertEquals(3, highlights.size)
-        assertTrue(highlights.any { "Google Drive" in it })
-        assertTrue(highlights.any { "phone width" in it })
-        assertTrue(highlights.any { "zoom" in it })
+        assertTrue(highlights.any { "sub-categories" in it })
+        assertTrue(highlights.any { "pages" in it })
+        assertTrue(highlights.any { "AniList" in it })
     }
 
     @Test
@@ -177,7 +177,7 @@ class KmkRecsReleaseNotesTest {
 
     @Test
     fun `the display version uses the approved forward-facing product name`() {
-        assertEquals("Komikku FC v0.9.6-fix1", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
+        assertEquals("Komikku FC v0.9.7", KmkRecsReleaseNotes.DISPLAY_VERSION_NAME)
         assertTrue(KmkRecsReleaseNotes.VERSION_NAME.startsWith("KMK-Recs "))
     }
 
@@ -341,10 +341,10 @@ class KmkRecsReleaseNotesTest {
     fun `headings are in strictly descending chronological order as written (newest-first)`() {
         // The renderer relies on source order for "newest first" -- verify the file wasn't
         // accidentally reordered. The candidate precedes the published release.
-        val all = headings().drop(11)
+        val all = headings().drop(12)
         assertEquals(
-            listOf("v0.9.6-fix1", "v0.9.6", "v0.9.5", "v0.9.4", "v0.9.3-fix2", "v0.9.3-fix1", "v0.9.3", "v0.9.2", "v0.9.1-fix1", "v0.9.1", "v0.9.0"),
-            headings().take(11),
+            listOf("v0.9.7", "v0.9.6-fix1", "v0.9.6", "v0.9.5", "v0.9.4", "v0.9.3-fix2", "v0.9.3-fix1", "v0.9.3", "v0.9.2", "v0.9.1-fix1", "v0.9.1", "v0.9.0"),
+            headings().take(12),
         )
         assertEquals("v0.8.25", all[0])
         assertEquals("v0.8.24", all[1])
@@ -440,13 +440,13 @@ class KmkRecsReleaseNotesTest {
 
     // KMK v0.8.23.1 -->
     @Test
-    fun `v096 fix1 advances both version codes beyond the diagnostic`() {
+    fun `v097 advances both version codes beyond v096 fix1`() {
         val androidCode = File("../app/build.gradle.kts").readLines()
             .single { it.startsWith("private val defaultAndroidVersionCode = ") }
             .substringAfter(" = ").trim().toInt()
-        assertEquals(112, androidCode)
-        assertEquals(803, KmkRecsReleaseNotes.VERSION_CODE)
-        assertEquals("KMK-Recs v0.9.6-fix1", KmkRecsReleaseNotes.VERSION_NAME)
+        assertEquals(113, androidCode)
+        assertEquals(804, KmkRecsReleaseNotes.VERSION_CODE)
+        assertEquals("KMK-Recs v0.9.7", KmkRecsReleaseNotes.VERSION_NAME)
         assertFalse("v0.9.2-fix1" in headings())
     }
 
@@ -740,6 +740,26 @@ class KmkRecsReleaseNotesTest {
                 assertTrue(phrase in notes, "Missing automatic linking guidance: $phrase")
             }
         }
+    }
+
+    @Test
+    fun `v097 notes say the same in the app, the release page and the preview, and their guide links exist`() {
+        val file = File("../docs/kmk/releases/v0.9.7.md").readText()
+        val app = sectionBodies().first { it.first == "v0.9.7" }.second
+        val preview = publicReleaseNotes.substringAfter("## Preview of v0.9.7").substringBefore("\n## ")
+        val bullets = file.lines().filter { it.startsWith("- ") }
+        assertEquals(21, bullets.size)
+        assertEquals(bullets, preview.lines().filter { it.startsWith("- ") })
+        for (bullet in bullets) {
+            val url = bullet.substringAfter("](").substringBefore(")")
+            assertTrue(url in app, bullet)
+            assertTrue(bullet.substringAfter(").** ") in app, bullet)
+            val guide = File("../docs/kmk/feature-guides/" + url.substringAfter("feature-guides/").substringBefore("#"))
+            val anchors = guide.readLines().filter { it.startsWith("#") }
+                .map { it.trimStart('#').trim().lowercase().replace(Regex("[^a-z0-9 -]"), "").replace(' ', '-') }
+            if ('#' in url) assertTrue(url.substringAfter("#") in anchors, "No such guide section: $url")
+        }
+        for (fork in listOf("https://github.com/xkana-shii/komikku", "https://github.com/PineappleTwilight/hyoukan")) assertTrue(fork in file)
     }
 
     @Test
