@@ -70,8 +70,9 @@ class MangaRestoreSyncFlagsTest {
         )
     }
 
-    private fun restorer(handler: AndroidDatabaseHandler, resolvedDriveState: Boolean = false) = MangaRestorer(
-        isSync = true,
+    private fun restorer(handler: AndroidDatabaseHandler, sync: Boolean = true, drive: Boolean = false) = MangaRestorer(
+        isSync = sync,
+        resolvedDriveState = drive,
         handler = handler,
         getCategories = mockk { coEvery { await() } returns emptyList() },
         getMangaByUrlAndSourceId = GetMangaByUrlAndSourceId(MangaRepositoryImpl(handler)),
@@ -83,7 +84,6 @@ class MangaRestoreSyncFlagsTest {
         setCustomMangaInfo = mockk(),
         insertFlatMetadata = mockk(),
         getFlatMetadataById = mockk(),
-        resolvedDriveState = resolvedDriveState,
     )
 
     @Test
@@ -95,7 +95,7 @@ class MangaRestoreSyncFlagsTest {
                 val db = catalogueTestDatabase(driver)
                 seed(driver)
                 driver.execute(null, "UPDATE mangas SET favorite=1, version=5, notes='tablet' WHERE _id=41", 0)
-                restorer(AndroidDatabaseHandler(db, driver), resolvedDriveState = true).restore(
+                restorer(AndroidDatabaseHandler(db, driver), drive = true).restore(
                     BackupManga(
                         source = 1L,
                         url = "/target",
@@ -115,6 +115,30 @@ class MangaRestoreSyncFlagsTest {
                 assertEquals(2L, saved.chapter_flags)
                 assertEquals(3L, saved.viewer)
                 assertEquals(5L, saved.version)
+            }
+        }
+    }
+
+    @Test
+    fun `only resolved Drive restores replace equal version display flags`() = runTest {
+        TestInjektSupport.ensureCustomMangaInfoBound()
+        for ((sync, drive) in listOf(false to false, true to false, true to true)) {
+            JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).use { driver ->
+                val db = catalogueTestDatabase(driver)
+                seed(driver)
+                val saved = db.mangasQueries.getMangaById(41L).executeAsOne()
+                val incoming = BackupManga(
+                    source = 1L,
+                    url = "/target",
+                    title = "Target",
+                    version = saved.version,
+                    viewer_flags = 2,
+                    chapterFlags = 512,
+                )
+                restorer(AndroidDatabaseHandler(db, driver), sync, drive).restore(incoming, emptyList())
+                val restored = db.mangasQueries.getMangaById(41L).executeAsOne()
+                assertEquals(if (drive) 2L else saved.viewer, restored.viewer)
+                assertEquals(if (drive) 512L else saved.chapter_flags, restored.chapter_flags)
             }
         }
     }

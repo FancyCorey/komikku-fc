@@ -2,8 +2,10 @@ package exh.recs.settings
 
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -18,7 +20,9 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.Source
 import exh.recs.ForYouHiddenManga
 import exh.recs.MangaTasteKey
+import exh.util.EvaluationModeFormatter
 import exh.util.FakePreferenceStore
+import exh.util.LocalEvaluationMode
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -43,29 +47,45 @@ class HiddenMangaScreenTest {
     private val preferences = SourcePreferences(FakePreferenceStore())
     private val hidden = ForYouHiddenManga(preferences.forYouHiddenManga())
 
+    private val evaluation = mutableStateOf(false)
+
     private fun show() {
         val getManga = mockk<GetManga>()
         coEvery { getManga.await(any<String>(), any()) } returns null
-        val source = mockk<Source> { every { name } returns "Source A" }
+        val source = mockk<Source> { every { name } returns "Catalog North" }
         val sources = mockk<SourceManager> { every { getOrStub(any()) } returns source }
         val model = HiddenMangaScreenModel(getManga, sources, preferences, Dispatchers.Unconfined)
         compose.setContent {
-            MaterialTheme {
-                val state by model.state.collectAsState()
-                HiddenMangaContent(
-                    state = state,
-                    onBack = {},
-                    onToggle = model::toggle,
-                    onSelectAll = model::selectAll,
-                    onClearSelection = model::clearSelection,
-                    onUnhideSelected = model::unhideSelected,
-                    onUnhideAll = model::unhideAll,
-                    onUndo = model::undo,
-                    onMessageShown = model::messageShown,
-                )
+            CompositionLocalProvider(LocalEvaluationMode provides evaluation.value) {
+                MaterialTheme {
+                    val state by model.state.collectAsState()
+                    HiddenMangaContent(
+                        state = state,
+                        onBack = {},
+                        onToggle = model::toggle,
+                        onSelectAll = model::selectAll,
+                        onClearSelection = model::clearSelection,
+                        onUnhideSelected = model::unhideSelected,
+                        onUnhideAll = model::unhideAll,
+                        onUndo = model::undo,
+                        onMessageShown = model::messageShown,
+                    )
+                }
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun evaluationModeMasksTheSourceEvenForMissingMangaAndUpdatesInPlace() {
+        hidden.hide(listOf(MangaTasteKey(17L, "/missing")), 1L)
+        show()
+        compose.onNodeWithText("Catalog North").assertIsDisplayed()
+        compose.runOnIdle { evaluation.value = true }
+        compose.onNodeWithText("Catalog North", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(EvaluationModeFormatter.sourceLabel(17L)).assertIsDisplayed()
+        compose.runOnIdle { evaluation.value = false }
+        compose.onNodeWithText("Catalog North").assertIsDisplayed()
     }
 
     @Test

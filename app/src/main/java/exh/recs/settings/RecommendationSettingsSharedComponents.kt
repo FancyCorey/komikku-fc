@@ -9,6 +9,8 @@ package exh.recs.settings
 // behavior change. `internal` visibility (not `private`) so every screen in this package can use
 // them without duplication.
 
+import android.text.BidiFormatter
+import android.text.TextDirectionHeuristics
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -172,6 +174,17 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource as androidStringResource
 
+// English fallback sentences can start with localized digits. Keep punctuation inside the
+// sentence's reading direction while leaving the RTL layout and native RTL paragraphs alone.
+@Composable
+internal fun recommendationSummary(text: String): String {
+    if (LocalLayoutDirection.current != LayoutDirection.Rtl) return text
+    val formatter = BidiFormatter.getInstance(true)
+    return text.split('\n').joinToString("\n") { paragraph ->
+        formatter.unicodeWrap(paragraph, TextDirectionHeuristics.FIRSTSTRONG_RTL)
+    }
+}
+
 // KMK v0.8.7: optional one-line state summary under the title (plan section 5.2). Derived from
 // state by the caller (never hardcoded) so it updates automatically whenever the underlying
 // preference/process state changes, same as any other Compose recomposition.
@@ -187,7 +200,7 @@ internal fun SectionHeader(title: String, summary: String? = null) {
         PreferenceGroupHeader(title = title)
         if (summary != null) {
             Text(
-                text = summary,
+                text = recommendationSummary(summary),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .padding(horizontal = PrefsHorizontalPadding)
@@ -268,7 +281,7 @@ internal fun HideKnownMangaRow(
 ) {
     SwitchPreferenceWidget(
         title = stringResource(KMR.strings.rec_hide_known_manga),
-        subtitle = stringResource(KMR.strings.rec_hide_known_manga_summary),
+        subtitle = recommendationSummary(stringResource(KMR.strings.rec_hide_known_manga_summary)),
         checked = enabled,
         onCheckedChanged = { onToggle() },
     )
@@ -300,7 +313,7 @@ internal fun RatedVisibilityContent(
         }
         if (coveredByHideKnown) {
             Text(
-                text = stringResource(KMR.strings.rec_rated_visibility_covered_by_known),
+                text = recommendationSummary(stringResource(KMR.strings.rec_rated_visibility_covered_by_known)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = MaterialTheme.padding.small),
@@ -723,7 +736,7 @@ internal fun SameMangaListPrefRow(
     ListPreferenceWidget(
         value = current,
         title = title,
-        subtitle = "${valueLabel(current)}\n$summary",
+        subtitle = "${valueLabel(current)}\n${recommendationSummary(summary)}",
         icon = null,
         entries = options.associateWith(valueLabel),
         onValueChange = onSelect,
@@ -740,7 +753,7 @@ internal fun SameMangaSwitchRow(
 ) {
     SwitchPreferenceWidget(
         title = title,
-        subtitle = summary,
+        subtitle = recommendationSummary(summary),
         checked = enabled,
         onCheckedChanged = { onToggle() },
     )
@@ -771,7 +784,7 @@ internal fun BoundedIntPreferenceRow(
     onEnabledChange?.let { onToggle ->
         SwitchPreferenceWidget(
             title = title,
-            subtitle = summary,
+            subtitle = recommendationSummary(summary),
             checked = enabled,
             onCheckedChanged = onToggle,
         )
@@ -779,7 +792,7 @@ internal fun BoundedIntPreferenceRow(
     TextPreferenceWidget(
         title = if (hasSwitch) valueTitle else title,
         subtitle = when {
-            !hasSwitch -> "${summary}\n${valueLabel(current)}"
+            !hasSwitch -> "${recommendationSummary(summary)}\n${valueLabel(current)}"
             !enabled -> stringResource(MR.strings.off)
             else -> valueLabel(current)
         },

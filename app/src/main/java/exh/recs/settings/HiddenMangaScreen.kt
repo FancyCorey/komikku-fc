@@ -49,6 +49,7 @@ import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.Screen
 import exh.recs.ForYouHiddenManga
 import exh.recs.MangaTasteKey
+import exh.util.rememberEvaluationModeEnabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
@@ -186,6 +187,7 @@ internal fun HiddenMangaContent(
     onUndo: (HiddenMangaScreenModel.Unhidden) -> Unit,
     onMessageShown: (HiddenMangaScreenModel.Unhidden) -> Unit,
 ) {
+    val evaluationModeEnabled = rememberEvaluationModeEnabled()
     val snackbar = remember { SnackbarHostState() }
     val undoLabel = stringResource(MR.strings.action_undo)
     val count = state.unhidden?.rows?.size ?: 0
@@ -240,7 +242,12 @@ internal fun HiddenMangaContent(
                     )
                 }
                 items(state.rows, key = { "${it.entry.source}|${it.entry.url}" }, contentType = { "manga" }) { row ->
-                    HiddenMangaRow(row, selected = row.entry.key in state.selected, onToggle = { onToggle(row) })
+                    HiddenMangaRow(
+                        row = row,
+                        evaluationModeEnabled = evaluationModeEnabled,
+                        selected = row.entry.key in state.selected,
+                        onToggle = { onToggle(row) },
+                    )
                     HorizontalDivider()
                 }
             }
@@ -249,7 +256,12 @@ internal fun HiddenMangaContent(
 }
 
 @Composable
-private fun HiddenMangaRow(row: HiddenMangaScreenModel.Row, selected: Boolean, onToggle: () -> Unit) {
+private fun HiddenMangaRow(
+    row: HiddenMangaScreenModel.Row,
+    evaluationModeEnabled: Boolean,
+    selected: Boolean,
+    onToggle: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -264,7 +276,10 @@ private fun HiddenMangaRow(row: HiddenMangaScreenModel.Row, selected: Boolean, o
         val title = row.title ?: stringResource(KMR.strings.rec_repeat_history_untitled)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(row.sourceName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val sourceLabel = QualitySignalSourceLabelPolicy.resolve(evaluationModeEnabled, row.entry.source) {
+                row.sourceName
+            }
+            Text(sourceLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

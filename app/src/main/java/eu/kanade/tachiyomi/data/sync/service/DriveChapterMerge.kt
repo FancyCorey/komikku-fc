@@ -8,18 +8,27 @@ internal object DriveChapterMerge {
         base: List<BackupChapter>,
         local: List<BackupChapter>,
         remote: List<BackupChapter>,
+        priorLocal: List<BackupChapter> = emptyList(),
+        pendingBookmarks: Set<String> = emptySet(),
     ): List<BackupChapter> {
         val ancestors = base.associateBy { it.url }
+        val captured = priorLocal.associateBy { it.url }
         val left = local.associateBy { it.url }
         val right = remote.associateBy { it.url }
         return (left.keys + right.keys).map { url ->
             val a = left[url] ?: right.getValue(url)
             val b = right[url] ?: a
-            mergeChapter(ancestors[url], a, b)
+            val localToggle = captured[url]?.let { it.bookmark != a.bookmark || url in pendingBookmarks } == true
+            mergeChapter(ancestors[url], a, b, localToggle)
         }
     }
 
-    private fun mergeChapter(base: BackupChapter?, a: BackupChapter, b: BackupChapter): BackupChapter {
+    private fun mergeChapter(
+        base: BackupChapter?,
+        a: BackupChapter,
+        b: BackupChapter,
+        localToggle: Boolean,
+    ): BackupChapter {
         val metadata = if (a.version >= b.version) a else b
         val read = mergeFlag(base?.read, a.read, b.read)
         // A read -> unread transition starts a new reading pass. Within a pass, opening
@@ -29,7 +38,13 @@ internal object DriveChapterMerge {
             base != null && base.read == read -> maxOf(base.lastPageRead, a.lastPageRead, b.lastPageRead)
             else -> maxOf(a.lastPageRead, b.lastPageRead)
         }
-        val bookmark = mergeFlag(base?.bookmark, a.bookmark, b.bookmark)
+        // A local toggle after capture outranks the old baseline, even if a
+        // different cloud edit changed the whole snapshot digest before retry.
+        val bookmark = if (localToggle) {
+            a.bookmark
+        } else {
+            mergeFlag(base?.bookmark, a.bookmark, b.bookmark)
+        }
         val memo = mergeMemo(base, a, b, metadata)
 
         // Sync skips equal counters. Advance past any replica at the ceiling that

@@ -284,7 +284,7 @@ private fun HubRow(
         title = stringResource(destination.hubTitleRes()),
         subcomponent = {
             Text(
-                text = summary,
+                text = recommendationSummary(summary),
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .secondaryItemAlpha(),

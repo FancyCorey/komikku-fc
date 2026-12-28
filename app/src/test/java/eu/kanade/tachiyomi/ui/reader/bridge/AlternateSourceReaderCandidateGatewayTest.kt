@@ -319,6 +319,8 @@ class AlternateSourceReaderCandidateGatewayTest {
 
         val offline = reads.chapters(saved) as AlternateSourceReaderChapterDiscovery.Available
         assertEquals(listOf("/c/2"), offline.chapters.map { it.url })
+        assertTrue(offline.downloadedOnly)
+        assertEquals(offline, reads.chaptersWithoutSaving(saved))
         verify { sync wasNot Called }
 
         every { downloads.getDownloadCount(saved) } returns 0

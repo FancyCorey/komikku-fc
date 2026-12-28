@@ -127,9 +127,10 @@ class ImportMangaBakaTitleTest {
             RecommendationBundleLibraryAdder.AddResult(manga, RecommendationBundleLibraryAdder.Outcome.Added)
         coEvery { insertTrack.insertIfAbsent(capture(saved)) } returns true
         coEvery { updateFromRemote(any(), manga, true, true, any(), any(), any()) } returns Result.success(mockk())
-        coEvery { getChapters.await(50) } returns (1..5).map {
+        val chapters = (1..5).map {
             Chapter.create().copy(id = it.toLong(), mangaId = 50, chapterNumber = it.toDouble(), sourceOrder = 10L - it, read = it == 1)
         }
+        coEvery { getChapters.await(50) } returns chapters
         coEvery { updateChapter.awaitAll(capture(marked)) } returns true
 
         importer.add(title("The Title", chapter = 3.0), manga) shouldBe ImportMangaBakaTitle.Added.WITH_CHAPTERS
@@ -137,8 +138,12 @@ class ImportMangaBakaTitleTest {
         saved.captured.private shouldBe true
         marked.captured.map { it.id to it.read } shouldBe listOf(2L to true, 3L to true)
 
+        coEvery { getChapters.await(50) } returns chapters.map { it.copy(sourceOrder = it.id) }
+        importer.add(title("The Title", chapter = 3.0), manga) shouldBe ImportMangaBakaTitle.Added.WITH_CHAPTERS
+        marked.captured.map { it.id to it.read } shouldBe listOf(2L to true, 3L to true)
+
         coEvery { updateFromRemote(any(), manga, true, true, any(), any(), any()) } returns Result.failure(IOException("fixture"))
         importer.add(title("The Title", chapter = 3.0), manga) shouldBe ImportMangaBakaTitle.Added.WITHOUT_CHAPTERS
-        coVerify(exactly = 1) { updateChapter.awaitAll(any()) }
+        coVerify(exactly = 2) { updateChapter.awaitAll(any()) }
     }
 }

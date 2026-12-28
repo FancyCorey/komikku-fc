@@ -46,6 +46,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.ConfirmedMangaGroupTargets
+import exh.recs.matching.SameMangaPreselectionMode
 import exh.util.FakePreferenceStore
 import io.mockk.clearMocks
 import io.mockk.coEvery
@@ -1622,6 +1623,81 @@ class ReaderViewModelAlternateSourceGenerationTest {
             assertTrue(recovered.missingSources.isEmpty())
             assertEquals("the chooser never searched by itself", 0, current.searchCalls.get())
             assertEquals(FIRST_CHAPTER_ID, current.viewModel.currentChapter?.id)
+        } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
+    fun installingSavedExtensionKeepsSelectedLiveResultWithSameUrlWithoutSearchingAgain() =
+        checkInstalledSource(returning = false, SameMangaPreselectionMode.ALL)
+
+    @Test
+    fun installationWhilePickingAChapterUpdatesTheListOnReturnWithoutSearchingAgain() =
+        checkInstalledSource(returning = true, SameMangaPreselectionMode.EXACT_NAME)
+
+    @Test
+    fun returningAfterInstallationClearsSelectionWithAll() =
+        checkInstalledSource(returning = true, SameMangaPreselectionMode.ALL)
+
+    private fun checkInstalledSource(returning: Boolean, mode: SameMangaPreselectionMode) = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        try {
+            fixture = retainedFixture()
+            val current = requireNotNull(fixture)
+            SourcePreferences(current.preferenceStore).sameMangaMatchPreselectionMode().set(mode.storedValue)
+            val liveId = 81_031L
+            val live = httpSource(liveId, "Live")
+            val installed = MutableStateFlow<List<Source>>(listOf(live))
+            val calls = AtomicInteger()
+            every { current.sourceManager.sources } returns installed
+            every { current.sourceManager.getVisibleSources() } returns listOf(live)
+            every { current.sourceManager.get(liveId) } returns live
+            every { current.sourceManager.getOrStub(liveId) } returns live
+            every { current.sourceManager.get(CANDIDATE_SOURCE_ID) } returns null
+            every { current.sourceManager.getOrStub(CANDIDATE_SOURCE_ID) } returns StubSource(CANDIDATE_SOURCE_ID, "en", "Saved source")
+            coEvery { live.getSearchManga(any(), any(), any<FilterList>()) } coAnswers {
+                calls.incrementAndGet()
+                val result = SManga.create().apply {
+                    title = CANDIDATE_TITLE
+                    url = CANDIDATE_MANGA_URL
+                }
+                MangasPage(listOf(result), hasNextPage = false)
+            }
+            val model = current.viewModel
+            assertTrue(model.init(MANGA_ID, FIRST_CHAPTER_ID, page = null).getOrThrow())
+            model.openAlternateSourceChooser(FIRST_CHAPTER_ID, SECOND_CHAPTER_ID, includeLiveSearch = true)
+            val before = awaitReal(5_000) {
+                model.alternateSourcePresentation.first {
+                    (it as? AlternateSourceReaderPresentation.ChoosingSource)?.content is AlternateSourceReaderLoadState.Content
+                }
+            } as AlternateSourceReaderPresentation.ChoosingSource
+            assertTrue(before.missingSources.isNotEmpty())
+            val row = (before.content as AlternateSourceReaderLoadState.Content).items.single()
+            assertEquals(row.token, before.selectedToken)
+            model.toggleAlternateSourceCandidate(row.token)
+            if (returning) model.confirmAlternateSourceCandidate()
+
+            every { current.sourceManager.get(CANDIDATE_SOURCE_ID) } returns current.candidateSource
+            installed.value = listOf(live, current.candidateSource)
+            if (returning) model.chooseDifferentAlternateSource()
+            val after = awaitReal(5_000) {
+                model.alternateSourcePresentation.first {
+                    it is AlternateSourceReaderPresentation.ChoosingSource && it.missingSources.isEmpty() &&
+                        it.content is AlternateSourceReaderLoadState.Content
+                }
+            } as AlternateSourceReaderPresentation.ChoosingSource
+            val rows = (after.content as AlternateSourceReaderLoadState.Content).items
+            assertEquals(2, rows.size)
+            if (returning) {
+                assertTrue(after.selectedToken == null)
+                assertTrue(rows.any { it.secondaryLabel == "Live" })
+            } else {
+                assertEquals("Live", rows.single { it.token == after.selectedToken }.secondaryLabel)
+            }
+            assertTrue(after.searchedInstalledSources)
+            assertEquals(1, calls.get())
         } finally {
             closeRetainedFixture(fixture)
         }

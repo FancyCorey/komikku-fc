@@ -451,6 +451,10 @@ class MangaScreenModel(
                         sourceManager,
                     )
                 }
+                // KMK -->
+                // Files may have been added or removed while this page wasn't open.
+                launch { recheckDownloads(byHand = false) }
+                // KMK <--
                 details
                     .combine(downloadCache.chapterStatusChanges) { state, _ -> state }
                     .combine(downloadManager.queueState) { state, _ -> state }
@@ -829,7 +833,17 @@ class MangaScreenModel(
     }
     // KMK <--
 
+    // KMK -->
+    private suspend fun recheckDownloads(byHand: Boolean) {
+        val shown = state.filterIsInstance<State.Success>().first()
+        val owners = shown.mergedData?.manga?.values ?: listOf(shown.manga)
+        withIOContext { owners.forEach { downloadCache.recheckManga(it, byHand) } }
+    }
+    // KMK <--
+
     fun fetchAllFromSource(manualFetch: Boolean = true) {
+        // KMK: on its own, so it also works offline or when the source fails
+        if (manualFetch) screenModelScope.launch { recheckDownloads(byHand = true) }
         screenModelScope.launch {
             updateSuccessState { it.copy(isRefreshingData = true) }
             val refreshed = fetchAllFromSource(
@@ -2932,8 +2946,28 @@ internal class ChapterPresentation(
             return@lazy processedChapters
         }
 
+        // KMK -->
+        // Source order and upload dates don't guarantee a direction for chapter numbers.
+        // A restarted sequence has no reliable boundary for a missing-chapter label.
+        var descending: Boolean? = null
+        if (manga.sorting != Manga.CHAPTER_SORTING_NUMBER) {
+            var previous = -1
+            for (item in processedChapters) {
+                val number = item.chapter.chapterNumber
+                if (!number.isFinite() || number < 0) continue
+                val current = number.toInt()
+                if (previous >= 0 && current != previous) {
+                    val falls = current < previous
+                    if (descending != null && descending != falls) return@lazy processedChapters
+                    descending = falls
+                }
+                previous = current
+            }
+        }
+        val numbersDescend = descending ?: manga.sortDescending()
+        // KMK <--
         processedChapters.insertSeparators { before, after ->
-            val (lowerChapter, higherChapter) = if (manga.sortDescending()) {
+            val (lowerChapter, higherChapter) = if (numbersDescend) {
                 after to before
             } else {
                 before to after

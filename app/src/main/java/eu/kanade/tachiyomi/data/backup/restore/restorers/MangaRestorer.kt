@@ -171,14 +171,21 @@ class MangaRestorer(
             newer.copy(
                 notes = manga.notes,
                 memo = manga.memo,
-                chapterFlags = manga.chapterFlags,
-                viewerFlags = manga.viewerFlags,
             )
         } else {
             newer
         }
         val date = if (isSync && manga.favorite && manga.dateAdded > 0) manga.dateAdded else merged.dateAdded
-        return updateManga(merged.copy(id = dbManga.id, dateAdded = date))
+        // The resolved Drive snapshot owns display choices, even for a legacy version-zero replay.
+        val useDriveFlags = isSync && resolvedDriveState
+        return updateManga(
+            merged.copy(
+                id = dbManga.id,
+                dateAdded = date,
+                chapterFlags = if (useDriveFlags) manga.chapterFlags else merged.chapterFlags,
+                viewerFlags = if (useDriveFlags) manga.viewerFlags else merged.viewerFlags,
+            ),
+        )
     }
 
     private fun Manga.copyFrom(newer: Manga): Manga {

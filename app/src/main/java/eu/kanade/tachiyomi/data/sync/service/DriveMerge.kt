@@ -60,6 +60,10 @@ private class Library(snapshot: Backup?) {
     fun memberships(row: BackupManga?) = row?.categories.orEmpty().mapNotNull { categories[it]?.key }.toSet()
 }
 
+// Older backups store the reading mode in viewer instead of viewer_flags.
+internal fun BackupManga.sameDisplayFlags(other: BackupManga): Boolean =
+    chapterFlags == other.chapterFlags && (viewer_flags ?: viewer) == (other.viewer_flags ?: other.viewer)
+
 internal object DriveMerge {
     // Reading mode and chapter sort. If both devices changed one, the shared value wins, as for app
     // settings. Failing here would block every later sync until both devices happened to match.
@@ -107,6 +111,9 @@ internal object DriveMerge {
         remote: Backup,
         sections: Backup,
         options: SyncSettings,
+        priorLocal: Backup? = null,
+        pendingBookmarks: Map<Pair<Long, String>, Set<String>> = emptyMap(),
+        pendingMarks: Map<Pair<Long, String>, DriveJournal.PendingMarks> = emptyMap(),
     ): Backup {
         // KMK: agree on where each category belongs, then match them by main category and name
         val aligned = if (options.categories) alignCategories(base, local, remote) else AlignedCategories(base, local, remote)
@@ -114,6 +121,7 @@ internal object DriveMerge {
         val local = aligned.local
         val remote = aligned.remote
         val old = Library(base)
+        val captured = Library(priorLocal)
         val a = Library(local)
         val b = Library(remote)
         val categories = if (!options.categories) {
@@ -166,11 +174,18 @@ internal object DriveMerge {
                             throw DriveFailure(DriveIssue.NOTES)
                         }
                         row.notes = left.notes.ifEmpty { right.notes }
-                        if (left.notes != right.notes) row.version = maxOf(left.version, right.version) + 1
+                        val tiedDisplayChange = left.version == right.version && !left.sameDisplayFlags(right)
+                        if ((left.notes != right.notes || tiedDisplayChange) && row.version < Long.MAX_VALUE) {
+                            row.version++
+                        }
                     } else {
                         row.notes = notes(prior.notes, left.notes, right.notes)
                         row.chapterFlags = display(prior.chapterFlags, left.chapterFlags, right.chapterFlags)
-                        row.viewer_flags = display(prior.viewer_flags, left.viewer_flags, right.viewer_flags)
+                        row.viewer_flags = display(
+                            prior.viewer_flags ?: prior.viewer,
+                            left.viewer_flags ?: left.viewer,
+                            right.viewer_flags ?: right.viewer,
+                        )
                         row.memo = when {
                             left.memo.contentEquals(right.memo) || right.memo.contentEquals(prior.memo) -> left.memo
                             left.memo.contentEquals(prior.memo) -> right.memo
@@ -180,7 +195,7 @@ internal object DriveMerge {
                         if (listOf(left, right).any {
                                 it.version >= row.version && (
                                     it.notes != row.notes || !it.memo.contentEquals(row.memo) ||
-                                        it.chapterFlags != row.chapterFlags || it.viewer_flags != row.viewer_flags
+                                        !it.sameDisplayFlags(row)
                                     )
                             }
                         ) {
@@ -209,22 +224,38 @@ internal object DriveMerge {
                 row.chapters = when {
                     !options.chapters -> right?.chapters.orEmpty()
                     right == null -> left.chapters
-                    else -> DriveChapterMerge.merge(prior?.chapters.orEmpty(), left.chapters, right.chapters)
+                    else -> DriveChapterMerge.merge(
+                        prior?.chapters.orEmpty(),
+                        left.chapters,
+                        right.chapters,
+                        captured.rows[key]?.chapters.orEmpty(),
+                        pendingBookmarks[key].orEmpty(),
+                    )
                 }
                 if (right != null) {
                     if (options.chapters) {
                         // Hiding a chapter, bookmarking a page or undoing that on one device counts for both. An older version says nothing.
-                        fun <T> merged(marks: (BackupManga) -> List<T>): Set<T> {
+                        fun <T> merged(pending: Set<T>, marks: (BackupManga) -> List<T>): Set<T> {
                             val before = prior?.let(marks).orEmpty().toSet()
                             val here = if (left.savesChapterMarks) marks(left).toSet() else before
                             val there = if (right.savesChapterMarks) marks(right).toSet() else before
-                            return (here + there).filterTo(linkedSetOf()) { it !in before || (it in here && it in there) }
+                            val capture = captured.rows[key]?.takeIf { left.savesChapterMarks && it.savesChapterMarks }
+                                ?.let(marks)?.toSet()
+                            // A reversal since an interrupted upload wins only for the marks edited here.
+                            return (here + there).filterTo(linkedSetOf()) { mark ->
+                                if (capture != null && ((mark in capture) != (mark in here) || mark in pending)) {
+                                    mark in here
+                                } else {
+                                    mark !in before || (mark in here && mark in there)
+                                }
+                            }
                         }
                         val urls = row.chapters.map { it.url }
-                        val hidden = merged { it.hiddenChapters }
+                        val pending = pendingMarks[key]
+                        val hidden = merged(pending?.hidden.orEmpty()) { it.hiddenChapters }
                         row.hiddenChapters = urls.filter { it in hidden }
                         val known = urls.toSet()
-                        row.bookmarkedPages = merged { it.bookmarkedPages }.filter { it.url in known }
+                        row.bookmarkedPages = merged(pending?.pages.orEmpty()) { it.bookmarkedPages }.filter { it.url in known }
                         row.savesChapterMarks = left.savesChapterMarks || right.savesChapterMarks
                     } else {
                         row.hiddenChapters = right.hiddenChapters

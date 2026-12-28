@@ -304,6 +304,45 @@ class DownloadProvider(
         return claimTitle(manga, oldName, registration) != null
     }
 
+    // KMK -->
+    /**
+     * Assigns folders in the source's own folder to the manga with that title, as registering the sources does when the app
+     * starts. True when one was assigned. Without [listed] each folder is looked up first, as it may not exist.
+     */
+    internal suspend fun claimFoundTitles(
+        registration: SourceFolderRegistration,
+        sourceId: Long,
+        folders: Set<String>,
+        listed: Boolean = false,
+    ): Boolean {
+        val claims = ownership.snapshot() ?: return false
+        if (claims.sharedSourceNames(sourceId).isNotEmpty()) return false
+        val unassigned = folders.filterNot { claims.isTitleClaimed(sourceId, it) }
+        if (unassigned.isEmpty()) return false
+        val found = if (listed) {
+            unassigned
+        } else {
+            val root = downloadsDir ?: return false
+            val parents = claims.sources.filter { it.source == sourceId && claims.sourceClaimants(it.name) == setOf(sourceId) }
+                .mapNotNull { root.findFile(it.name)?.takeIf(UniFile::isDirectory) }
+            unassigned.mapNotNull { name ->
+                parents.firstNotNullOfOrNull { parent -> parent.findFile(name)?.takeIf(UniFile::isDirectory)?.name }
+            }
+        }.associateBy { it.lowercase() }
+        if (found.isEmpty()) return false
+        val titles = mangaRows(sourceId).orEmpty().mapNotNull { manga ->
+            val title = found[getMangaDirName(manga.ogTitle).lowercase()] ?: return@mapNotNull null
+            DownloadFolderOwnership.TitleFolder(sourceId, DownloadFolderOwnership.MangaOwner(manga.id, manga.url), title)
+        }
+        if (titles.isEmpty()) return false
+        val coroutine = currentCoroutineContext()
+        return withCurrentSourceFolders(registration) {
+            coroutine.ensureActive()
+            ownership.recordTitles(titles) != null
+        } == true
+    }
+    // KMK <--
+
     private suspend fun claimTitle(
         manga: Manga,
         name: String,

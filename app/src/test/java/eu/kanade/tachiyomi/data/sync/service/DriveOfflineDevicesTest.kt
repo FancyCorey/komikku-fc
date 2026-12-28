@@ -169,6 +169,33 @@ class DriveOfflineDevicesTest {
     }
 
     @Test
+    fun firstSyncResolvesTiedDisplayFlagsAndVerifiesEachBeforeCompletion() {
+        val settings = SyncSettings()
+        val tablet = Backup(listOf(entry(1).apply { version = 7L }))
+        val phone = wire(tablet).apply {
+            backupManga.single().viewer_flags = 2
+            backupManga.single().chapterFlags = 512
+        }
+        val accepted = wire(merge(null, tablet, phone))
+        val row = accepted.backupManga.single()
+        assertEquals(8L, row.version)
+        assertEquals(2, row.viewer_flags)
+        assertEquals(512, row.chapterFlags)
+        assertEquals(1, driveChanges(tablet, accepted, settings).first.size)
+        val staleMode = wire(accepted).apply { backupManga.single().viewer_flags = 1 }
+        val staleSort = wire(accepted).apply { backupManga.single().chapterFlags = 256 }
+        assertFalse(sameDriveState(staleMode, accepted, settings))
+        assertFalse(sameDriveState(staleSort, accepted, settings))
+        val legacy = wire(accepted).apply {
+            backupManga.single().viewer_flags = null
+            backupManga.single().viewer = 2
+        }
+        assertTrue(sameDriveState(legacy, accepted, settings))
+        assertTrue(driveChanges(legacy, accepted, settings).first.isEmpty())
+        assertEquals(8L, merge(null, legacy, accepted).backupManga.single().version)
+    }
+
+    @Test
     fun differentDisplayChoicesOnEachDeviceDoNotStopSync() {
         val base = Backup(listOf(entry(1)))
         val tablet = wire(base).apply {
@@ -225,5 +252,33 @@ class DriveOfflineDevicesTest {
         assertEquals(setOf("/1", "/3"), result.backup.backupManga.map { it.url }.toSet())
         assertFalse(result.backup.backupManga.any { it.url == "/2" })
         assertTrue(result.restoreOrdinary)
+    }
+
+    @Test
+    fun unchangedLegacyRemoteCannotUndoLocalReadingMode() {
+        val base = Backup(
+            listOf(
+                entry(1).apply {
+                    viewer_flags = 1
+                    version = 7L
+                },
+            ),
+        )
+        val local = wire(base).apply {
+            backupManga.single().viewer_flags = 2
+        }
+        val legacy = wire(base).apply {
+            backupManga.single().viewer_flags = null
+            backupManga.single().viewer = 1
+        }
+
+        val accepted = wire(merge(base, local, legacy))
+        val row = accepted.backupManga.single()
+        assertEquals(2, row.viewer_flags)
+        assertEquals(8L, row.version)
+
+        val replay = merge(accepted, wire(accepted), accepted)
+        assertEquals(8L, replay.backupManga.single().version)
+        assertTrue(sameDriveState(accepted, replay, SyncSettings()))
     }
 }

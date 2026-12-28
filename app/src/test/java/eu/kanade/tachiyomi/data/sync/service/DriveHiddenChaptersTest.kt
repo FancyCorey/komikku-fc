@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPageBookmark
 import eu.kanade.tachiyomi.data.sync.driveChanges
+import eu.kanade.tachiyomi.data.sync.sameDriveState
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -24,6 +25,19 @@ class DriveHiddenChaptersTest {
 
     private fun merge(base: Backup?, local: Backup, remote: Backup) =
         DriveMerge.merge(base, local, remote, Backup(emptyList()), settings)
+
+    @Test
+    fun `retry respects local reversals and keeps unrelated phone marks`() {
+        val capture = marked(3).apply { backupManga.single().hiddenChapters = listOf("/a") }
+        val phone = marked(3, 7).apply { backupManga.single().hiddenChapters = listOf("/a", "/b") }
+        val result = DriveMerge.merge(library(), library(), phone, Backup(emptyList()), settings, capture)
+        result.hidden() shouldBe listOf("/b")
+        result.pages() shouldBe listOf(7)
+        sameDriveState(result, result, settings) shouldBe true
+        sameDriveState(marked(7), result, settings) shouldBe false
+        sameDriveState(library("/b"), result, settings) shouldBe false
+        sameDriveState(library(), result, settings.copy(chapters = false)) shouldBe true
+    }
 
     private fun Backup.hidden() = backupManga.single().hiddenChapters.sorted()
 
@@ -66,5 +80,48 @@ class DriveHiddenChaptersTest {
         merged.hidden() shouldBe emptyList()
         driveChanges(local, merged, settings).first.size shouldBe 1
         driveChanges(merged, merged, settings).first shouldBe emptyList()
+    }
+
+    @Test
+    fun `staged mark removals survive another interruption before upload`(
+        @org.junit.jupiter.api.io.TempDir dir: java.io.File,
+    ) {
+        val journal = DriveJournal(dir)
+        val scope = "marks"
+        val base = library()
+        val first = marked(3).apply {
+            backupManga.single().hiddenChapters = listOf("/a")
+        }
+        val phone = marked(3, 7).apply {
+            backupManga.single().hiddenChapters = listOf("/a", "/b")
+        }
+        val local = library()
+
+        journal.complete(journal.prepare(scope, base, null, base)) shouldBe true
+        journal.resolve(scope, first, base, "\"1\"") { first }
+
+        fun retry() = journal.resolve(scope, local, phone, "\"2\"") { parent ->
+            DriveMerge.merge(
+                parent,
+                local,
+                phone,
+                Backup(emptyList()),
+                settings,
+                priorLocal,
+                pendingBookmarks,
+                pendingMarks,
+            )
+        }
+
+        val staged = retry()
+        staged.candidate.hidden() shouldBe listOf("/b")
+        staged.candidate.pages() shouldBe listOf(7)
+
+        // Process stops before PUT. Drive still contains the old marks.
+        val next = retry()
+        next.candidate.hidden() shouldBe listOf("/b")
+        next.candidate.pages() shouldBe listOf(7)
+        journal.complete(staged.token) shouldBe false
+        journal.complete(next.token) shouldBe true
     }
 }

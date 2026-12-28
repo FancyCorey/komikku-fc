@@ -15,7 +15,7 @@ internal class CrossSourceIdentityDecisionRestorer(
         if (rows.size > CrossSourceIdentityDecisionPolicy.MAX_TRANSFER_ROWS) {
             errors += "Identity decisions: transfer limit exceeded; excess rows skipped"
         }
-        // Most rows are already here. Read them once and look again under the lock only for real changes.
+        // A retry can contain thousands of decisions that were already applied.
         val saved = repository.getAllCrossSourceIdentityDecisions().associateBy { it.pair }
         rows.take(CrossSourceIdentityDecisionPolicy.MAX_TRANSFER_ROWS).forEach { backup ->
             try {

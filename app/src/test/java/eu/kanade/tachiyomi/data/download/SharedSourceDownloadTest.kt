@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -494,11 +495,7 @@ class SharedSourceDownloadTest {
         advanceTimeBy(1000)
         runCurrent()
 
-        Injekt.addSingleton<Application>(mockk())
-        uris.values.forEach { uri ->
-            val spelling = uri.toString()
-            every { Uri.parse(spelling) } returns uri
-        }
+        makeSavedListReadable()
         val coldCache = fixture.newCache(backgroundScope)
         runCurrent()
         assertEquals(0, coldCache.getDownloadCount(first))
@@ -515,6 +512,253 @@ class SharedSourceDownloadTest {
         )
         runCurrent()
         assertEquals(2, root.scans)
+    }
+
+    @Test
+    fun `chapters added while the app was closed appear soon after it opens, without reindexing`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        val folder = downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle)
+        writeCbz(folder, chapter(manga, 1), "page", null, null)
+        val root = fixture.countedRoot(downloads)
+        saveList(fixture)
+        assertEquals(1, root.scans)
+
+        writeCbz(folder, chapter(manga, 2), "page", null, null)
+        val reopened = fixture.newCache(backgroundScope)
+        runCurrent()
+        // The saved list is there straight away.
+        assertEquals(1, reopened.getDownloadCount(manga))
+        assertEquals(1, root.scans)
+
+        advanceTimeBy(6_000)
+        runCurrent()
+        assertEquals(2, reopened.getDownloadCount(manga))
+        assertEquals(2, root.scans)
+
+        // Once per launch.
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(2, root.scans)
+    }
+
+    @Test
+    fun `a check asked for right after opening is not repeated`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        writeCbz(downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle), chapter(manga, 1), "page", null, null)
+        val root = fixture.countedRoot(downloads)
+        saveList(fixture)
+
+        val reopened = fixture.newCache(backgroundScope)
+        runCurrent()
+        reopened.invalidateCache()
+        runCurrent()
+        assertEquals(2, root.scans)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(2, root.scans)
+    }
+
+    @Test
+    fun `with manual checks the saved list is kept as it is, and only a missing one is built`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        Injekt.get<DownloadPreferences>().downloadCacheRenewInterval.set(-1)
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        val folder = downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle)
+        writeCbz(folder, chapter(manga, 1), "page", null, null)
+        val root = fixture.countedRoot(downloads)
+        runCurrent()
+        assertEquals(0, root.scans)
+
+        // Android may have cleared the saved list.
+        fixture.registerFolders(listOf(alpha))
+        runCurrent()
+        assertEquals(1, fixture.cache.getDownloadCount(manga))
+        assertEquals(1, root.scans)
+        advanceTimeBy(1000)
+        runCurrent()
+
+        makeSavedListReadable()
+        writeCbz(folder, chapter(manga, 2), "page", null, null)
+        val reopened = fixture.newCache(backgroundScope)
+        runCurrent()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(1, reopened.getDownloadCount(manga))
+        assertEquals(1, root.scans)
+    }
+
+    @Test
+    fun `reindexing finds downloads of manga added after the app started, as when a backup is restored`() = runTest {
+        val manga = row(10, alpha, "/restored", "Restored title")
+        val sameTitle = row(11, alpha, "/one", "Same title")
+        val rows = mutableListOf<Manga>()
+        val fixture = Fixture(listOf(alpha), rows, cacheScope = backgroundScope)
+        val source = downloads.resolve(fixture.provider.getSourceDirName(alpha))
+        writeCbz(source.resolve(manga.ogTitle), chapter(manga, 1), "page", null, null)
+        writeCbz(source.resolve(sameTitle.ogTitle), chapter(sameTitle, 1), "page", null, null)
+        fixture.registerFolders(listOf(alpha))
+        fixture.cache.invalidateCache()
+        runCurrent()
+
+        rows += listOf(manga, sameTitle, row(12, alpha, "/two", "Same title"))
+        fixture.cache.invalidateCache()
+        runCurrent()
+        val details = DownloadProvider.DetailDownloads(manga, listOf(chapter(manga, 1), chapter(manga, 2)))
+        assertEquals(setOf(chapter(manga, 1).id), fixture.cache.downloadedChapterIds(details, emptySet()))
+        assertEquals(1, fixture.cache.getDownloadCount(manga))
+        // A folder two manga could own still belongs to neither.
+        assertEquals(0, fixture.cache.getDownloadCount(sameTitle))
+    }
+
+    @Test
+    fun `opening or refreshing a manga looks at its own folder only`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        val other = row(11, alpha, "/other", "Other title")
+        val fixture = Fixture(listOf(alpha), listOf(manga, other), cacheScope = backgroundScope)
+        val source = downloads.resolve(fixture.provider.getSourceDirName(alpha))
+        val first = writeCbz(source.resolve(manga.ogTitle), chapter(manga, 1), "page", null, null)
+        writeCbz(source.resolve(other.ogTitle), chapter(other, 1), "page", null, null)
+        val root = fixture.countedRoot(downloads)
+        fixture.registerFolders(listOf(alpha))
+        fixture.cache.invalidateCache()
+        runCurrent()
+        assertEquals(1, fixture.cache.getDownloadCount(manga))
+
+        assertTrue(first.delete())
+        writeCbz(source.resolve(manga.ogTitle), chapter(manga, 2), "page", null, null)
+        writeCbz(source.resolve(manga.ogTitle), chapter(manga, 3), "page", null, null)
+        writeCbz(source.resolve(other.ogTitle), chapter(other, 2), "page", null, null)
+        fixture.cache.recheckManga(manga, byHand = false)
+        assertEquals(2, fixture.cache.getDownloadCount(manga))
+        val details = DownloadProvider.DetailDownloads(manga, (1..3).map { chapter(manga, it) })
+        assertEquals(setOf(chapter(manga, 2).id, chapter(manga, 3).id), fixture.cache.downloadedChapterIds(details, emptySet()))
+        // The other manga waits for its own turn, and the whole folder wasn't listed again.
+        assertEquals(1, fixture.cache.getDownloadCount(other))
+        assertEquals(1, root.scans)
+
+        // The folder itself went away.
+        assertTrue(source.resolve(manga.ogTitle).deleteRecursively())
+        fixture.cache.recheckManga(manga, byHand = false)
+        assertEquals(0, fixture.cache.getDownloadCount(manga))
+    }
+
+    @Test
+    fun `with manual checks only a refresh by hand looks at the manga's folder`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        Injekt.get<DownloadPreferences>().downloadCacheRenewInterval.set(-1)
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        val folder = downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle)
+        writeCbz(folder, chapter(manga, 1), "page", null, null)
+        fixture.registerFolders(listOf(alpha))
+        runCurrent()
+
+        writeCbz(folder, chapter(manga, 2), "page", null, null)
+        fixture.cache.recheckManga(manga, byHand = false)
+        assertEquals(1, fixture.cache.getDownloadCount(manga))
+        fixture.cache.recheckManga(manga, byHand = true)
+        assertEquals(2, fixture.cache.getDownloadCount(manga))
+    }
+
+    @Test
+    fun `opening a restored manga finds its downloads without a full listing`() = runTest {
+        val manga = row(10, alpha, "/restored", "Restored title")
+        val rows = mutableListOf<Manga>()
+        val fixture = Fixture(listOf(alpha), rows, cacheScope = backgroundScope)
+        writeCbz(downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle), chapter(manga, 1), "page", null, null)
+        val root = fixture.countedRoot(downloads)
+        fixture.registerFolders(listOf(alpha))
+        fixture.cache.invalidateCache()
+        runCurrent()
+        rows += manga
+
+        fixture.cache.recheckManga(manga, byHand = false)
+        val details = DownloadProvider.DetailDownloads(manga, listOf(chapter(manga, 1)))
+        assertEquals(setOf(chapter(manga, 1).id), fixture.cache.downloadedChapterIds(details, emptySet()))
+        assertEquals(1, root.scans)
+    }
+
+    @Test
+    fun `a manga's list is kept while its folder can't be looked up`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        writeCbz(downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle), chapter(manga, 1), "page", null, null)
+        val root = fixture.countedRoot(downloads)
+        fixture.registerFolders(listOf(alpha))
+        fixture.cache.invalidateCache()
+        runCurrent()
+
+        fixture.setDownloadsRoot(null)
+        fixture.cache.recheckManga(manga, byHand = true)
+        fixture.setDownloadsRoot(root.file)
+        fixture.provider.beginSourceRegistration()
+        fixture.cache.recheckManga(manga, byHand = true)
+        fixture.registerFolders(listOf(alpha))
+        assertEquals(1, fixture.cache.getDownloadCount(manga))
+        assertEquals(1, root.scans)
+    }
+
+    @Test
+    fun `a chapter downloaded after another source became known is still saved for the next launch`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        val folder = downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle)
+        writeCbz(folder, chapter(manga, 1), "page", null, null)
+        saveList(fixture)
+
+        // Opening a manga whose extension isn't installed adds its source to the known ones, for this session.
+        every { fixture.sourceManager.getStubSources() } returns listOf(StubSource(99, "en", "Not installed"))
+        writeCbz(folder, chapter(manga, 2), "page", null, null)
+        fixture.cache.addChapter(chapter(manga, 2).name, requireNotNull(fixture.provider.findMangaDir(manga, alpha)), manga)
+        advanceTimeBy(1000)
+        runCurrent()
+
+        every { fixture.sourceManager.getStubSources() } returns emptyList()
+        makeSavedListReadable()
+        val reopened = fixture.newCache(backgroundScope)
+        runCurrent()
+        assertEquals(2, reopened.getDownloadCount(manga))
+    }
+
+    @Test
+    fun `refreshing a manga updates its page before there is any list, as after the app's cache was cleared`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        val folder = downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle)
+        writeCbz(folder, chapter(manga, 1), "page", null, null)
+        val root = fixture.countedRoot(downloads)
+        fixture.registerFolders(listOf(alpha))
+        var updates = 0
+        backgroundScope.launch { fixture.cache.changes.collect { updates++ } }
+        runCurrent()
+        val shown = updates
+
+        writeCbz(folder, chapter(manga, 2), "page", null, null)
+        fixture.cache.recheckManga(manga, byHand = true)
+        runCurrent()
+        assertEquals(shown + 1, updates)
+        val details = DownloadProvider.DetailDownloads(manga, (1..2).map { chapter(manga, it) })
+        assertEquals(setOf(chapter(manga, 1).id, chapter(manga, 2).id), fixture.cache.downloadedChapterIds(details, emptySet()))
+        assertEquals(0, root.scans)
+    }
+
+    /** Looks at the downloads and saves the list, for the next launch to read. */
+    private suspend fun TestScope.saveList(fixture: Fixture) {
+        fixture.registerFolders(listOf(alpha))
+        fixture.cache.getTotalDownloadCount()
+        runCurrent()
+        advanceTimeBy(1000)
+        runCurrent()
+        makeSavedListReadable()
+    }
+
+    private fun makeSavedListReadable() {
+        Injekt.addSingleton<Application>(mockk())
+        uris.values.forEach { uri ->
+            val spelling = uri.toString()
+            every { Uri.parse(spelling) } returns uri
+        }
     }
 
     @Test

@@ -99,11 +99,16 @@ internal object TrackerMatchPolicy {
         val editions = editionTitles.mapTo(mutableSetOf(), ::normalize)
         // A shortened query (MyAnimeList sends 64 characters) didn't search for the whole title
         val searchedOwnTitle = normalize(ownTitle) == keys[0] && normalize(submitted[0]) == keys[0]
-        if (searchedOwnTitle) verifiedTitleMatch(keys, responses, submitted, editions, complete)?.let { return it }
+        fun Verdict.checkPrimaryNumber(): Verdict {
+            if (this !is Verdict.Match) return this
+            val primary = numbers(entry.title)
+            return if (primary.isNotEmpty() && primary != numbers(ownTitle)) Verdict.NeedsChoice else this
+        }
+        if (searchedOwnTitle) verifiedTitleMatch(keys, responses, submitted, editions, complete)?.let { return it.checkPrimaryNumber() }
         // A later page could hold another entry with the same name, or the right one
         if (complete.any { !it }) return Verdict.NeedsChoice
         val verdict = evidenceMatch(keys, responses, submitted, editions)
-        if (verdict != Verdict.NoMatch || !searchedOwnTitle) return verdict
+        if (verdict != Verdict.NoMatch || !searchedOwnTitle) return verdict.checkPrimaryNumber()
         return onlyTitleResult(keys, responses, ownTitle, creators) ?: verdict
     }
 
@@ -126,10 +131,11 @@ internal object TrackerMatchPolicy {
 
     /** A redone manga usually keeps its name, so compare what still differs: numbers, edition words, type and creators. */
     private fun mayBeAnotherEdition(entry: TrackSearch, ownTitle: String, creators: List<String>): Boolean {
-        fun numbers(title: String) = NUMBER.findAll(title).map { it.value.trimStart('0') }.toSet()
         fun editionWords(title: String) = EDITION_WORD.findAll(title).map { it.value.lowercase(Locale.ROOT) }.toSet()
-        val titles = listOf(entry.title) + entry.alternativeTitles
-        if (titles.none { numbers(it) == numbers(ownTitle) }) return true
+        val expected = numbers(ownTitle)
+        val primary = numbers(entry.title)
+        // A translated title can omit a number, but an alias cannot override a conflicting primary number.
+        if (primary != expected && (primary.isNotEmpty() || entry.alternativeTitles.none { numbers(it) == expected })) return true
         if (editionWords(entry.title) != editionWords(ownTitle)) return true
         if (entry.publishing_type.contains("novel", ignoreCase = true)) return true
         // Services order and spell names differently: one shared part is enough. Names in another script prove nothing.
@@ -143,7 +149,12 @@ internal object TrackerMatchPolicy {
         LATIN_NAME_PART.findAll(plain).map { it.value }
     }
 
-    private val NUMBER = Regex("[0-9]+")
+    private fun numbers(title: String) = NUMBER.findAll(title).map { match ->
+        val digits = buildString { match.value.codePoints().forEach { append(Character.digit(it, 10)) } }
+        digits.trimStart('0').ifEmpty { "0" }
+    }.toSet()
+
+    private val NUMBER = Regex("\\p{Nd}+")
     private val EDITION_WORD = Regex(
         "\\b(remake|remade|remaster|remastered|reboot|redraw|redrawn|revised|new edition|sequel|gaiden|side story|spin-?off|" +
             "anthology|doujinshi|pilot|one-?shot|novel)\\b",

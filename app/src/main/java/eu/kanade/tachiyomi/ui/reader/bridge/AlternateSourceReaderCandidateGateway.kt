@@ -103,7 +103,10 @@ data class AlternateSourceReaderChapterCandidate internal constructor(
 )
 
 sealed interface AlternateSourceReaderChapterDiscovery {
-    data class Available(val chapters: List<AlternateSourceReaderChapterCandidate>) : AlternateSourceReaderChapterDiscovery
+    data class Available(
+        val chapters: List<AlternateSourceReaderChapterCandidate>,
+        val downloadedOnly: Boolean = false,
+    ) : AlternateSourceReaderChapterDiscovery
     data object Empty : AlternateSourceReaderChapterDiscovery
     data object SourceUnavailable : AlternateSourceReaderChapterDiscovery
     data object Failed : AlternateSourceReaderChapterDiscovery
@@ -495,7 +498,7 @@ internal class DefaultAlternateSourceReaderCandidateReads(
                 downloadManager.isChapterDownloaded(it.name, it.scanlator, it.url, manga.ogTitle, manga.source, manga.id)
             }
             .map { it.toSChapter() }
-        visibleChapters(manga, chapters).takeIf { it is AlternateSourceReaderChapterDiscovery.Available }
+        visibleChapters(manga, chapters, downloadedOnly = true).takeIf { it is AlternateSourceReaderChapterDiscovery.Available }
             ?: AlternateSourceReaderChapterDiscovery.SourceUnavailable
     }
 
@@ -550,7 +553,11 @@ internal class DefaultAlternateSourceReaderCandidateReads(
         )
     }
 
-    private fun visibleChapters(manga: Manga, chapters: List<SChapter>): AlternateSourceReaderChapterDiscovery {
+    private fun visibleChapters(
+        manga: Manga,
+        chapters: List<SChapter>,
+        downloadedOnly: Boolean = false,
+    ): AlternateSourceReaderChapterDiscovery {
         val visible = AlternateSourceReaderChapterPolicy.normalizeAndSort(manga.title, chapters)
             .map {
                 AlternateSourceReaderChapterCandidate(
@@ -561,6 +568,7 @@ internal class DefaultAlternateSourceReaderCandidateReads(
                 )
             }
             .toList()
-        return if (visible.isEmpty()) AlternateSourceReaderChapterDiscovery.Empty else AlternateSourceReaderChapterDiscovery.Available(visible)
+        if (visible.isEmpty()) return AlternateSourceReaderChapterDiscovery.Empty
+        return AlternateSourceReaderChapterDiscovery.Available(visible, downloadedOnly)
     }
 }

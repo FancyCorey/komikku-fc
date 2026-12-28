@@ -110,6 +110,12 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import androidx.compose.ui.res.stringResource as androidString
 
+internal fun selectedGroupsForMerge(loaded: List<CatalogueName>, picked: List<String>): List<CatalogueName>? {
+    if (picked.size < 2) return null
+    val byId = loaded.associateBy { it.groupId }
+    return picked.map { byId[it] ?: return null }
+}
+
 class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Screen() {
     @Composable
     override fun Content() {
@@ -351,14 +357,16 @@ class LinkGroupManagementScreen(private val focusedGroupId: String? = null) : Sc
         if (mergingPicked) {
             val loaded = window?.groups
             val pickedGroups = remember(loaded, picked) {
-                val byId = loaded.orEmpty().associateBy { it.groupId }
-                picked.mapNotNull(byId::get)
+                selectedGroupsForMerge(loaded.orEmpty(), picked)
             }
-            if (pickedGroups.size < picked.size && window != null && window.hasMore && window.status !is CatalogueRead.Failed) {
-                // The list starts over after a change, so a selected group can be on a page that is not read yet.
-                LaunchedEffect(window) { window.loadAll() }
-            } else if (pickedGroups.size < 2) {
-                mergingPicked = false
+            if (pickedGroups == null) {
+                // A reload can move selected groups to later pages. Never offer a subset on failure.
+                if (picked.size >= 2 && window != null && window.hasMore && window.status !is CatalogueRead.Failed) {
+                    LaunchedEffect(window) { window.loadAll() }
+                } else {
+                    mergingPicked = false
+                    if (picked.size >= 2) operationFailed = true
+                }
             } else {
                 MergeSelectedGroupsDialog(
                     groups = pickedGroups,

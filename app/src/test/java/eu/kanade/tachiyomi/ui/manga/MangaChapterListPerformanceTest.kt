@@ -218,6 +218,30 @@ class MangaChapterListPerformanceTest {
         assertEquals("Source A", indexChapterSourceNames(sources) { "Source A" }[1L]?.value)
     }
 
+    @Test
+    fun `source order uses the displayed chapter numbers for gaps without reordering them`() = withPreferences {
+        fun check(numbers: List<Double>, expected: List<Int>) {
+            val initial = state()
+            val rows = numbers.mapIndexed { index, number ->
+                val item = chapter(index.toLong() + 1, Download.State.NOT_DOWNLOADED)
+                item.copy(chapter = item.chapter.copy(sourceOrder = index.toLong(), chapterNumber = number))
+            }
+            val shown = initial.copy(
+                manga = initial.manga.copy(chapterFlags = Manga.CHAPTER_SORTING_SOURCE or Manga.CHAPTER_SORT_DESC),
+                chapters = rows,
+            ).chapterListItems
+            assertEquals(numbers, shown.filterIsInstance<ChapterList.Item>().map { it.chapter.chapterNumber })
+            assertEquals(expected, shown.filterIsInstance<ChapterList.MissingCount>().map { it.count })
+        }
+        check(listOf(1.0, 2.0, 3.0, 4.0), emptyList())
+        check(listOf(1.0, 3.0, 4.0), listOf(1))
+        check(listOf(4.0, 3.0, 1.0), listOf(1))
+        check(listOf(1.0, 3.0, 2.0, 4.0), emptyList())
+        check(listOf(1.0, 1.5, 2.0, 3.0), emptyList())
+        check(listOf(1.0, -1.0, 3.0), emptyList())
+        check(listOf(3.0), listOf(2))
+    }
+
     private fun state(): MangaScreenModel.State.Success = MangaScreenModel.State.Success(
         manga = Manga.create().copy(source = 7L, chapterFlags = Manga.CHAPTER_SORTING_NUMBER),
         source = mockk(),

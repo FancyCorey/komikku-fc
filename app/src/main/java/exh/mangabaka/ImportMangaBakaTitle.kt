@@ -132,8 +132,17 @@ class ImportMangaBakaTitle(
 
     private suspend fun markRead(mangaId: Long, title: MangaBakaTitle) {
         val chapters = getChapters.await(mangaId).filter { it.isRecognizedNumber }.sortedByDescending { it.sourceOrder }
-        val target = TrackerChapterProgressMappingPolicy.resolve(chapters, title.chapter) ?: return
-        updateChapter.awaitAll(chapters.unreadUpTo(target).map { ChapterUpdate(id = it.id, read = true) })
+        // A few sources return the oldest upload first. Reverse only a wholly descending
+        // sequence so the shared progress guard still stops on mixed or restarted numbering.
+        val ordered = if (chapters.size > 1 && chapters.first().chapterNumber > chapters.last().chapterNumber &&
+            (1 until chapters.size).all { chapters[it - 1].chapterNumber >= chapters[it].chapterNumber }
+        ) {
+            chapters.asReversed()
+        } else {
+            chapters
+        }
+        val target = TrackerChapterProgressMappingPolicy.resolve(ordered, title.chapter) ?: return
+        updateChapter.awaitAll(ordered.unreadUpTo(target).map { ChapterUpdate(id = it.id, read = true) })
     }
 
     private fun MangaBakaTitle.toTrack(mangaId: Long, remoteId: Long) = Track(
