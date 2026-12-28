@@ -221,6 +221,9 @@ The Smart scale and Pinch to zoom choices are described in the first table. Chec
 
 In v0.9.7, press and hold a page and tap **Bookmark page**. To return to it, open the menu on the manga page and tap **Bookmarked pages**. Press and hold the page again to remove its bookmark. Backups and sync include your bookmarked pages.
 
+<p align="center"><img src="../visual-guide/v0.9.7/bookmark-page.png" width="300" alt="The reader’s long-press menu with Bookmark page below the sharing actions"></p>
+<p align="center"><em>Press and hold the page you want to find again.</em></p>
+
 ### Loading and storage
 
 Under **Settings > Reader > Page downloading**, choose how much the reader loads ahead:

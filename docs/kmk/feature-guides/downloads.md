@@ -50,7 +50,11 @@ Choose an amount in **Auto download while reading**, then turn on **Preload whil
 
 ## Recheck downloaded chapters
 
-**Settings > Downloads > How often to check for downloaded chapters** controls when the app can rescan chapter files on this device. When the interval has elapsed, the app can check the files the next time it needs to update the download list. Choose **Manual** to skip interval-based scans. If you moved files yourself and the download badges still look wrong, use **Settings > Advanced > Reindex downloads** to rescan now.
+The app keeps a list of your downloaded chapters, so it doesn’t have to search the download folder each time. It checks the folder again soon after it opens. When you open or refresh a manga, it checks that manga’s own folder.
+
+**Settings > Downloads > How often to check for downloaded chapters** controls how often the app checks the whole folder while it stays open. Choose **Manual** to turn off these checks. The app then looks only when you refresh a manga or reindex.
+
+If the download badges still look wrong, use **Settings > Advanced > Reindex downloads** to check everything now. It doesn’t delete any chapters.
 
 <p align="center"><a href="../diagrams/guide-flows/downloads/recheck-downloaded-chapters.svg"><img src="../diagrams/guide-flows/downloads/recheck-downloaded-chapters.svg" width="480" alt="Diagram for Recheck downloaded chapters"></a></p>
 
@@ -129,7 +133,10 @@ Go to **Settings > Data and storage > Storage cleanup**. Choose what to remove.
 
 Clearing either cache asks for confirmation. Your downloaded chapters stay on the device.
 
-In v0.9.7, **Settings > Data and storage > Space used by downloads** lists the manga that take the most space. Delete the downloads of one manga there. The manga stays in your library.
+In v0.9.7, go to **More > Data and storage > Space used by downloads** to see which manga take the most space. You can delete one manga’s downloads there.
+
+<p align="center"><img src="../visual-guide/v0.9.7/data-storage.png" width="440" alt="Tablet view of Data and storage with Space used by downloads under Storage cleanup"></p>
+<p align="center"><em>Tap Space used by downloads to check individual manga.</em></p>
 
 <p align="center"><a href="../diagrams/guide-flows/downloads/free-up-space.svg"><img src="../diagrams/guide-flows/downloads/free-up-space.svg" width="480" alt="Diagram for Free up space"></a></p>
 

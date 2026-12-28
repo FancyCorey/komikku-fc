@@ -1,5 +1,6 @@
 # Visual guide to Komikku FC
 
+- [Komikku FC v0.9.7](#komikku-fc-v097)
 - [Komikku FC v0.9.6-fix1](#komikku-fc-v096-fix1)
 - [Komikku FC v0.9.6](#komikku-fc-v096)
 - [Komikku FC v0.9.5](#komikku-fc-v095)
@@ -12,6 +13,20 @@
 - [Komikku FC v0.9.0](#komikku-fc-v090)
 - [More feature guides](#more-feature-guides)
 - [Screens from earlier versions](#screens-from-earlier-versions)
+
+## Komikku FC v0.9.7
+
+[Preview the changes](../releases/v0.9.7.md)
+
+<p align="center"><img src="v0.9.7/parent-category.png" width="300" alt="Edit Adventure with Move other categories in here"></p>
+<p align="center"><em>Choose which categories belong under Adventure.</em></p>
+
+[Organize the library](../feature-guides/library.md#sub-categories) · [Find duplicates](../feature-guides/library.md#find-duplicates) · [Bookmark a page](../feature-guides/reading.md#bookmark-a-page)
+
+<p align="center"><img src="v0.9.7/mangabaka-library.png" width="300" alt="Two imported titles already in the library and zero selected to add"></p>
+<p align="center"><em>Check which titles you already have before importing.</em></p>
+
+[Import a MangaBaka library](../feature-guides/backups.md#import-a-mangabaka-library)
 
 ## Komikku FC v0.9.6-fix1
 

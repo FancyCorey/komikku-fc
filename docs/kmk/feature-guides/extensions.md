@@ -45,7 +45,7 @@ Set the installer for source checks under **Settings > Recommendations > Find ne
 
 Read its trust or compatibility warning in **Browse > Extensions**. Resolve the warning only if you trust the extension, or choose another one. Repeatedly retrying its manga will not fix an incompatible extension. Other extensions may still work. See [Safety](safety.md) and [Troubleshooting](troubleshooting.md).
 
-In v0.9.7, extensions that are installed but don’t work are at the top of the list, with the reason. When you’re offline or a repository is down, your other extensions keep their usual label.
+In v0.9.7, extensions that are installed but don’t work are at the top of the list, with the reason. A failed connection alone won’t mark an extension as **Orphaned**. You may still see that label if you have no extension stores enabled or none of them list the extension.
 
 <p align="center"><a href="../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg"><img src="../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg" width="480" alt="Diagram for If an extension cannot load"></a></p>
 

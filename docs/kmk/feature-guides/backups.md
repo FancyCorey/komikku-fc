@@ -91,13 +91,21 @@ You can back up and restore a local file on any supported device. Local backups 
 
 ## Import a MangaBaka library
 
-In v0.9.7, you can bring in a list you keep on MangaBaka.
+In v0.9.7, you can import your MangaBaka list from a file.
 
 1. On mangabaka.org, go to **Library > Import / Export** and save your list as a file.
 2. In the app, open **Settings > Data and storage > Import a MangaBaka library** and choose the file.
 3. The app looks for each title in your pinned sources, or in all of them if none are pinned. Check the results, then add the ones you want.
 
-Your read chapters, score and dates come along. Only titles with exactly the same name are matched. For the rest, tap the title to search yourself. Nothing is sent to MangaBaka.
+<p align="center"><img src="../visual-guide/v0.9.7/mangabaka-import.png" width="300" alt="Import a MangaBaka library in the Export section of Data and storage"></p>
+<p align="center"><em>Choose Import a MangaBaka library, then select your file.</em></p>
+
+The app checks for an exact match using the names in your file. Tap a title marked **Not found** to search for it yourself. Titles already in your library show **In library**.
+
+<p align="center"><img src="../visual-guide/v0.9.7/sample-match.png" width="300" alt="One checked match at chapter 2 and one title marked Not found"></p>
+<p align="center"><em>Only the checked title will be added.</em></p>
+
+The import brings over your score and dates. It marks chapters as read up to your saved progress when it can match the chapters. Nothing is sent to MangaBaka.
 
 ## Protect your backup
 

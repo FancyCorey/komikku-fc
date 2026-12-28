@@ -42,6 +42,9 @@ The order can change as new results arrive and previously shown manga move lower
 
 <p align="center"><a href="../diagrams/guide-flows/recommendations/what-you-see-on-the-page.svg"><img src="../diagrams/guide-flows/recommendations/what-you-see-on-the-page.svg" width="480" alt="Diagram for What you see on the page"></a></p>
 
+<p align="center"><img src="../visual-guide/v0.9.7/offline.png" width="300" alt="For You showing the offline message and Retry"></p>
+<p align="center"><em>If there are no saved recommendations, reconnect and tap Retry.</em></p>
+
 ## When For You adds manga to your groups
 
 Turn on **Settings > Recommendations > Groups and ratings > Group the same manga automatically**. When it’s on, For You can add eligible exact-title matches to your [saved manga groups](local-tracking.md#join-a-group-with-add-here). The notice shows the group if all the manga joined the same one, or a count if they joined different groups. Tap **Added to** to open that group. **See all** opens the [Track locally page](local-tracking.md) with every manga that joined. Either one dismisses the notice; later joins show a new one. If one is in the wrong group, tap **Already in** to move it to another group or remove it from the group; that page offers its own **Undo**. On the notice, **Undo** reverses all the joins it covers. The notice closes after 30 seconds. Closing it keeps the changes. If group membership is restored but some shared changes still need to be undone, use **Finish restoring groups** when offered.
