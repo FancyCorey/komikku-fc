@@ -57,6 +57,8 @@ class SyncChaptersWithSource(
         source: Source,
         manualFetch: Boolean = false,
         fetchWindow: Pair<Long, Long> = Pair(0, 0),
+        // KMK: compare with the existing rows before a new translation can become the visible copy.
+        onRepeatCopies: ((Set<Long>) -> Unit)? = null,
     ): List<Chapter> {
         if (rawSourceChapters.isEmpty() && !source.isLocal()) {
             throw NoChaptersException()
@@ -262,8 +264,31 @@ class SyncChaptersWithSource(
         val hidden = hiddenChapters.refreshCopies(manga.id)
         // KMK <--
 
-        return updatedToAdd.filterNot {
+        val visible = updatedToAdd.filterNot {
             it.url in changedOrDuplicateReadUrls || it.scanlator in excludedScanlators || /* KMK --> */ it.id in hidden /* KMK <-- */
         }
+        // KMK -->
+        if (onRepeatCopies != null && manga.showsEachChapterOnce && visible.isNotEmpty()) {
+            val hiddenUrls = hiddenChapters.getUrls(manga.id).toHashSet()
+            val removedIds = removedChapters.mapTo(hashSetOf()) { it.id }
+            val previous = dbChapters.asSequence().filterNot {
+                it.id in removedIds || it.url in hiddenUrls || it.scanlator in excludedScanlators
+            }
+            onRepeatCopies(repeatCopyIds(previous, visible))
+        }
+        return visible
+        // KMK <--
     }
+}
+
+// KMK: leave same-team parts and unnumbered extras alone, just as the chapter list does.
+internal fun repeatCopyIds(previous: Sequence<Chapter>, visible: List<Chapter>): Set<Long> {
+    val numbers = visible.filter { it.isRecognizedNumber }.mapTo(hashSetOf()) { it.chapterNumber }
+    if (numbers.isEmpty()) return emptySet()
+    val existing = previous.filter { it.chapterNumber in numbers }
+        .groupBy({ it.chapterNumber }, { it.scanlator.orEmpty().trim() })
+    return visible.filter { chapter ->
+        val groups = existing[chapter.chapterNumber]
+        groups != null && chapter.scanlator.orEmpty().trim() !in groups
+    }.mapTo(hashSetOf()) { it.id }
 }

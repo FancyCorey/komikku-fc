@@ -18,7 +18,11 @@ class ReaderRouteRestoreSourceTest {
     @Test
     fun `restore reopens the saved edition exactly and falls back to the intent`() {
         val init = viewModel.substringAfter("    suspend fun init(").substringBefore("    suspend fun openFromIntent(")
-        assertTrue(init.contains("savedState.get<Long>(KEY_ROUTE_MANGA_ID)?.takeIf { chapterId >= 0 && it != mangaId }"))
+        assertTrue(init.contains("val recoveryId = savedState.get<Long>(KEY_ROUTE_MANGA_ID) ?: mangaId"))
+        assertTrue(init.contains("val recoveryAllowed = !preview && chapterId >= 0 &&"))
+        assertTrue(init.contains("!getIncognitoState.await(getManga.await(recoveryId)?.source)"))
+        assertTrue(init.contains("val restoredMangaId = savedState.get<Long>(KEY_ROUTE_MANGA_ID)"))
+        assertTrue(init.contains("?.takeIf { chapterId >= 0 && recoveryAllowed && it != mangaId }"))
         assertTrue(init.contains("restoredMangaId ?: mangaId"))
         assertTrue(init.contains("requireExactChapter = restoredMangaId != null"))
         assertTrue(init.contains("ocrTarget = ocrTarget?.takeIf { restoredMangaId == null && it.chapterId == requestedChapterId }"))

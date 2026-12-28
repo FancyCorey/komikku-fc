@@ -2553,4 +2553,7 @@
     <string name="chapters_hidden_title">Hidden chapters</string>
     <string name="chapters_hidden_summary">Tap a chapter to show it in the list again.</string>
     <string name="chapters_hidden_show_all">Show all</string>
+    <string name="library_search_hint">Title, category:Read or tracker:local</string>
+    <string name="kmk_csv_category">Library category</string>
+    <string name="kmk_csv_uncategorized">Uncategorized</string>
 </resources>

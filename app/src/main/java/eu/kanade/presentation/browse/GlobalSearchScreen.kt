@@ -3,6 +3,8 @@ package eu.kanade.presentation.browse
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -53,6 +55,7 @@ fun GlobalSearchScreen(
 ) {
     // KMK -->
     val bulkFavoriteState by bulkFavoriteScreenModel.state.collectAsState()
+    val listState = rememberLazyListState()
     // KMK <--
 
     Scaffold(
@@ -115,6 +118,7 @@ fun GlobalSearchScreen(
             selection = bulkFavoriteState.selection,
             onCompareVersions = onCompareVersions.takeUnless { bulkFavoriteState.selectionMode },
             alsoSearched = state.alsoSearched,
+            listState = listState,
             // KMK <--
         )
     }
@@ -133,9 +137,11 @@ internal fun GlobalSearchContent(
     selection: List<Manga>,
     onCompareVersions: (() -> Unit)? = null,
     alsoSearched: List<String> = emptyList(),
+    listState: LazyListState = rememberLazyListState(),
     // KMK <--
 ) {
     LazyColumn(
+        state = listState,
         contentPadding = contentPadding,
     ) {
         // Always the first item, even when empty: the list stays on it, so results that sort to the top come into view.

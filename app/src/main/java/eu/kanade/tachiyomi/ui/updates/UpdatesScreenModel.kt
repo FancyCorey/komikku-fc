@@ -516,7 +516,7 @@ class UpdatesScreenModel(
     }
 
     fun resetNewUpdatesCount() {
-        libraryPreferences.newUpdatesCount.set(0)
+        libraryPreferences.clearUnseenUpdates() // KMK
     }
 
     // KMK -->

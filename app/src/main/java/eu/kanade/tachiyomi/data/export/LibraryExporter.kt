@@ -13,8 +13,27 @@ object LibraryExporter {
         val includeTitle: Boolean,
         val includeAuthor: Boolean,
         val includeArtist: Boolean,
+        val scope: ExportScope = ExportScope.All,
     ) {
         val hasColumns: Boolean get() = includeTitle || includeAuthor || includeArtist
+    }
+
+    sealed interface ExportScope {
+        data object All : ExportScope
+        data object Uncategorized : ExportScope
+        data class Category(val ids: Set<Long>) : ExportScope
+    }
+
+    fun filterFavorites(
+        favorites: List<Manga>,
+        scope: ExportScope,
+        categoriesByManga: Map<Long, Set<Long>>,
+    ): List<Manga> = favorites.filter { manga ->
+        when (scope) {
+            ExportScope.All -> true
+            ExportScope.Uncategorized -> categoriesByManga[manga.id]?.isEmpty() == true
+            is ExportScope.Category -> categoriesByManga[manga.id]?.any(scope.ids::contains) == true
+        }
     }
 
     // KMK -->

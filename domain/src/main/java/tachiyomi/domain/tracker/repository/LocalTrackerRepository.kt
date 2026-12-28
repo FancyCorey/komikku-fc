@@ -59,6 +59,9 @@ interface LocalTrackerRepository {
 
     suspend fun getSources(workId: String): List<LocalTrackedWorkSource>
 
+    /** Returns all source bindings in one query for read-only lookup use cases. */
+    suspend fun getAllSources(): List<LocalTrackedWorkSource>
+
     suspend fun getWorkIdBySourceUrl(source: Long, url: String): String?
 
     /** Returns the requested (source, URL) pairs that have a local-tracker binding. */

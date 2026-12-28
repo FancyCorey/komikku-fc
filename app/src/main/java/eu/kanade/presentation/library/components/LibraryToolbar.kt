@@ -129,6 +129,7 @@ private fun LibraryRegularToolbar(
     val context = LocalContext.current
     val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
     SearchToolbar(
+        placeholderText = stringResource(KMR.strings.library_search_hint),
         titleContent = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

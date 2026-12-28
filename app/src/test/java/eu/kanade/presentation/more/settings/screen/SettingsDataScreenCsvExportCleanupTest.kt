@@ -53,6 +53,13 @@ class SettingsDataScreenCsvExportCleanupTest {
         }
 
         assertEquals(SafArtifactOutcome.SUCCESS, coordinator.cleanupOffer.value?.outcome)
+        coordinator.finishLibraryCsv(id, SafArtifactOutcome.SUCCESS)
+        val next = requireNotNull(coordinator.beginOperation())
+        coordinator.registerUri(next, mockk<Uri>())
+        runBlocking { coordinator.performWrite(next) { SafArtifactOutcome.FAILED } }
+        coordinator.finishLibraryCsv(next, SafArtifactOutcome.FAILED)
+        assertEquals(SafArtifactOutcome.FAILED, coordinator.cleanupOffer.value?.outcome)
+        assertEquals(null, coordinator.beginOperation())
     }
 
     @Test
@@ -113,7 +120,8 @@ class SettingsDataScreenCsvExportCleanupTest {
             "the CSV route must no longer own its own remember-scoped SafExportCoordinator",
         )
         assertTrue(
-            source.contains("screenModel.exportSnapshot = favorites.orEmpty() to options"),
+            source.contains("screenModel.exportSnapshot = filteredFavorites to options.copy(") &&
+                source.contains("categoriesByManga = memberships"),
             "the favorites/options snapshot must be captured at the confirm click, before the picker launches",
         )
     }

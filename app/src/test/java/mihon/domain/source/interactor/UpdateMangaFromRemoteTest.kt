@@ -37,7 +37,7 @@ class UpdateMangaFromRemoteTest {
         coEvery { getChapterByMangaId(any(), any()) } returns emptyList()
     }
     private val syncChaptersWithSource = mockk<SyncChaptersWithSource> {
-        coEvery { await(any(), any(), any(), any(), any()) } returns emptyList()
+        coEvery { await(any(), any(), any(), any(), any(), any()) } returns emptyList()
     }
     private val coverCache = mockk<CoverCache>(relaxed = true)
 

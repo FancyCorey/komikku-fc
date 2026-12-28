@@ -19,6 +19,7 @@ import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.safeClientOrNull
 import eu.kanade.tachiyomi.source.safeHeadersOrNull
+import eu.kanade.tachiyomi.util.system.isOnline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +40,7 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.asMangaCover
+import tachiyomi.domain.manga.repository.MangaRepository
 import tachiyomi.domain.source.service.SourceManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -170,7 +172,21 @@ class MangaCoverFetcher(
             if (!options.networkCachePolicy.readEnabled) throw IOException("Cover is not cached")
 
             // Fetch from network
-            val response = executeNetworkRequest()
+            val response = try {
+                executeNetworkRequest()
+            } catch (expired: ExpiredCoverException) {
+                if (!options.context.isOnline()) throw expired
+                val replacement = MangaCoverUrlRepair.repair(
+                    cover = mangaCover,
+                    failedUrl = requireNotNull(url),
+                    source = sourceLazy.value,
+                    mangaRepository = Injekt.get<MangaRepository>(),
+                    networkAllowed = true,
+                    online = true,
+                ) ?: throw expired
+                // Retry once in this request. A second failure goes straight back to Coil.
+                executeNetworkRequest(replacement)
+            }
             val responseBody = checkNotNull(response.body) { "Null response source" }
             try {
                 // Read from cover cache after library manga cover updated
@@ -214,22 +230,29 @@ class MangaCoverFetcher(
         }
     }
 
-    private suspend fun executeNetworkRequest(): Response {
+    private suspend fun executeNetworkRequest(target: String = requireNotNull(url)): Response {
         // KMK v0.8.10-fix5: source.client can run an extension's lazy client-builder for the first
         // time here and throw LinkageError (e.g. a missing transitive dependency) -- route through
         // SourceRuntime and fall back to the default call factory instead of crashing.
         val client = sourceLazy.value?.safeClientOrNull() ?: callFactoryLazy.value
-        val response = client.newCall(newRequest()).await()
+        val response = client.newCall(newRequest(target)).await()
         if (!response.isSuccessful && response.code != HTTP_NOT_MODIFIED) {
+            val statusCode = response.code
+            // KMK --> v0.9.7: only CDN-expiry responses trigger repair
+            if (statusCode == HTTP_NOT_FOUND || statusCode == HTTP_GONE) {
+                response.close()
+                throw ExpiredCoverException(statusCode)
+            }
+            // KMK <--
             response.close()
             throw IOException(response.message)
         }
         return response
     }
 
-    private fun newRequest(): Request {
+    private fun newRequest(target: String): Request {
         val request = Request.Builder().apply {
-            url(url!!)
+            url(target)
 
             // KMK v0.8.10-fix5: same lazy-property linkage-failure risk as .client above.
             val sourceHeaders = sourceLazy.value?.safeHeadersOrNull()
@@ -437,6 +460,10 @@ class MangaCoverFetcher(
         URL,
     }
 
+    // KMK --> v0.9.7: expired cover response
+    private class ExpiredCoverException(val statusCode: Int) : IOException("Cover URL expired ($statusCode)")
+    // KMK <--
+
     class MangaFactory(
         private val callFactoryLazy: Lazy<Call.Factory>,
     ) : Fetcher.Factory<Manga> {
@@ -494,6 +521,10 @@ class MangaCoverFetcher(
         private val CACHE_CONTROL_NO_NETWORK_NO_CACHE = CacheControl.Builder().noCache().onlyIfCached().build()
 
         private const val HTTP_NOT_MODIFIED = 304
+        // KMK --> v0.9.7
+        private const val HTTP_NOT_FOUND = 404
+        private const val HTTP_GONE = 410
+        // KMK <--
 
         // KMK -->
         /** Maximum bytes to peek from the network response for cover metadata extraction. */

@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.toList
 import kotlinx.serialization.json.Json
 import mihon.domain.source.interactor.UpdateMangaFromRemote
-import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -230,10 +229,10 @@ class EHentaiUpdateWorker(private val context: Context, workerParams: WorkerPara
                     updateHelper.findAcceptedRootAndDiscardOthers(manga.source, chapters)
 
                 if (new.isNotEmpty() && manga.id == acceptedRoot.manga.id) {
-                    libraryPreferences.newUpdatesCount.getAndSet { it + new.size }
+                    libraryPreferences.addUnseenUpdates(new.size)
                     updatedManga += acceptedRoot.manga to new.toTypedArray()
                 } else if (exhNew.isNotEmpty() && updatedManga.none { it.first.id == acceptedRoot.manga.id }) {
-                    libraryPreferences.newUpdatesCount.getAndSet { it + exhNew.size }
+                    libraryPreferences.addUnseenUpdates(exhNew.size)
                     updatedManga += acceptedRoot.manga to exhNew.toTypedArray()
                 }
 
@@ -271,7 +270,7 @@ class EHentaiUpdateWorker(private val context: Context, workerParams: WorkerPara
                 fetchDetails = true,
                 fetchChapters = true,
             ).getOrThrow()
-            return result.newChapters to getChaptersByMangaId.await(manga.id)
+            return result.chaptersToNotify to getChaptersByMangaId.await(manga.id) // KMK
         } catch (t: Throwable) {
             if (t is EHentai.GalleryNotFoundException) {
                 val meta = getFlatMetadataById.await(manga.id)?.raise<EHentaiSearchMetadata>()

@@ -133,6 +133,7 @@ import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracksPerManga
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.source.local.LocalSource
@@ -176,6 +177,7 @@ class LibraryScreenModel(
     // SY <--
     // KMK -->
     private val smartSearchMerge: SmartSearchMerge = Injekt.get(),
+    private val localTrackerRepository: LocalTrackerRepository = Injekt.get(),
     // KMK <--
 ) : StateScreenModel<LibraryScreenModel.State>(State()) {
 
@@ -185,6 +187,10 @@ class LibraryScreenModel(
 
     private var recommendationSearchJob: Job? = null
     // SY <--
+
+    // KMK -->
+    private val localTrackingSearch = LibraryLocalTrackingSearch(localTrackerRepository)
+    // KMK <--
 
     init {
         mutableState.update { state ->
@@ -234,7 +240,7 @@ class LibraryScreenModel(
                             // SY -->
                             // it.filter { m -> m.matches(searchQuery) }
                             // Filter query
-                            filterLibrary(it, searchQuery, trackingFilters, trackSnapshot.all)
+                            filterLibrary(it, searchQuery, trackingFilters, trackSnapshot.all, categories)
                             // SY <--
                         }
                     }
@@ -1309,6 +1315,7 @@ class LibraryScreenModel(
         query: String?,
         loggedInTrackServices: Map<Long, TriState>,
         allTracks: Map<Long, List<Track>>,
+        categories: List<Category>,
     ): List<LibraryItem> {
         return if (unfiltered.isNotEmpty() && !query.isNullOrBlank()) {
             // AZ -->
@@ -1321,7 +1328,8 @@ class LibraryScreenModel(
             }
             // AZ <--
             // Prepare filter object
-            val parsedQuery = searchEngine.parseQuery(query)
+            val structuredQuery = LibrarySearchQuery.parse(query)
+            val parsedQuery = searchEngine.parseQuery(structuredQuery.textQuery)
             val mangaWithMetaIds = getIdsOfFavoriteMangaWithMetadata.await()
             val tracks = if (loggedInTrackServices.isNotEmpty()) {
                 allTracks
@@ -1332,20 +1340,74 @@ class LibraryScreenModel(
                 .distinctBy { it.libraryManga.manga.source }
                 .fastMapNotNull { sourceManager.get(it.libraryManga.manga.source) }
                 .associateBy { it.id }
+            val localWorks = if (structuredQuery.requiresLocalTrackingLookup) {
+                localTrackingSearch.findByManga(
+                    unfiltered.map { it.libraryManga.manga.source to it.libraryManga.manga.url }.toSet(),
+                )
+            } else {
+                emptyMap()
+            }
+            val categoryPaths = LibrarySearchQuery.categoryPaths(categories)
+            val context = preferences.context
             unfiltered.asFlow().cancellable().filter { item ->
                 val mangaId = item.libraryManga.manga.id
-                if (query.startsWith("id:", true)) {
-                    return@filter mangaId == query.substringAfter("id:").toLongOrNull()
+                val hasIdQuery = structuredQuery.textQuery.startsWith("id:", true)
+                val idQuery = structuredQuery.textQuery.substringAfter(":", "").toLongOrNull()
+                if (hasIdQuery && mangaId != idQuery) {
+                    return@filter false
                 }
                 val sourceId = item.libraryManga.manga.source
-                if (query.startsWith("src:", true)) {
-                    val querySource = query.substringAfter("src:")
-                    return@filter if (querySource.equals(LOCAL_SOURCE_ID_ALIAS, ignoreCase = true)) {
+                if (structuredQuery.textQuery.startsWith("src:", true)) {
+                    val querySource = structuredQuery.textQuery.substringAfter(":")
+                    val matchesSource = if (querySource.equals(LOCAL_SOURCE_ID_ALIAS, ignoreCase = true)) {
                         sourceId == LocalSource.ID
                     } else {
                         sourceId == querySource.toLongOrNull()
                     }
+                    if (!matchesSource) return@filter false
                 }
+                val localWork = localWorks[sourceId to item.libraryManga.manga.url]
+                val tracksForManga = allTracks[mangaId].orEmpty()
+                val externalTrackers = if (structuredQuery.trackers.isEmpty()) {
+                    emptySet()
+                } else {
+                    tracksForManga.mapNotNull { trackerManager.get(it.trackerId)?.name }.toSet()
+                }
+                val externalStatuses = buildSet {
+                    if (structuredQuery.statuses.isNotEmpty()) {
+                        for (track in tracksForManga) {
+                            val label = trackerManager.get(track.trackerId)?.getStatus(track.status) ?: continue
+                            add(context.stringResource(label))
+                            when (label) {
+                                MR.strings.reading -> add("reading")
+                                MR.strings.plan_to_read -> add("planned")
+                                MR.strings.completed -> add("completed")
+                                MR.strings.on_hold -> add("on hold")
+                                MR.strings.dropped -> add("dropped")
+                                MR.strings.repeating -> add("rereading")
+                            }
+                        }
+                    }
+                }
+                if (!LibrarySearchQuery.matchesCategories(
+                        structuredQuery.categories,
+                        item.libraryManga.categories,
+                        categoryPaths,
+                    ) ||
+                    !LibrarySearchQuery.matchesTrackers(
+                        structuredQuery.trackers,
+                        externalTrackers,
+                        localWork != null,
+                    ) ||
+                    !LibrarySearchQuery.matchesStatuses(
+                        structuredQuery.statuses,
+                        externalStatuses,
+                        localWork?.status?.name,
+                    )
+                ) {
+                    return@filter false
+                }
+                if (hasIdQuery || structuredQuery.textQuery.startsWith("src:", true) || parsedQuery.isEmpty()) return@filter true
                 if (isMetadataSource(sourceId) && mangaWithMetaIds.binarySearch(mangaId) >= 0) {
                     val tags = getSearchTags.await(mangaId)
                     val titles = getSearchTitles.await(mangaId)
@@ -1394,7 +1456,7 @@ class LibraryScreenModel(
                 false -> when (queryComponent) {
                     is Text -> {
                         val query = queryComponent.asQuery()
-                        manga.title.contains(query, true) ||
+                        manga.title.contains(query, true) || manga.ogTitle.contains(query, true) ||
                             (manga.author?.contains(query, true) == true) ||
                             (manga.artist?.contains(query, true) == true) ||
                             (manga.description?.contains(query, true) == true) ||
@@ -1427,7 +1489,7 @@ class LibraryScreenModel(
                         val query = queryComponent.asQuery()
                         query.isBlank() ||
                             (
-                                (!manga.title.contains(query, true)) &&
+                                (!manga.title.contains(query, true)) && !manga.ogTitle.contains(query, true) &&
                                     (manga.author?.contains(query, true) != true) &&
                                     (manga.artist?.contains(query, true) != true) &&
                                     (manga.description?.contains(query, true) != true) &&

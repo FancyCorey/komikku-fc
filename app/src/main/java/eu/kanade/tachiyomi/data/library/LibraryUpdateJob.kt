@@ -65,8 +65,8 @@ import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.source.interactor.UpdateMangaFromRemote
+import mihon.domain.source.models.RemoteMangaUpdate
 import tachiyomi.core.common.i18n.stringResource
-import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.interactor.GetCategories
@@ -515,10 +515,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                                     manga,
                                 ) {
                                     try {
-                                        val newChapters = updateManga(manga, fetchWindow)
-                                            .sortedByDescending { it.sourceOrder }
+                                        val result = updateManga(manga, fetchWindow)
+                                        val newChapters = result?.newChapters.orEmpty().sortedByDescending { it.sourceOrder }
 
-                                        if (newChapters.isNotEmpty()) {
+                                        if (result != null && newChapters.isNotEmpty()) {
                                             val chaptersToDownload = filterChaptersForDownload.await(manga, newChapters)
 
                                             if (chaptersToDownload.isNotEmpty()) {
@@ -526,10 +526,13 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
                                                 hasDownloads.store(true)
                                             }
 
-                                            libraryPreferences.newUpdatesCount.getAndSet { it + newChapters.size }
-
-                                            // Convert to the manga that contains new chapters
-                                            newUpdates.add(manga to newChapters.toTypedArray())
+                                            // KMK -->
+                                            val notices = result.chaptersToNotify.sortedByDescending { it.sourceOrder }
+                                            if (notices.isNotEmpty()) {
+                                                libraryPreferences.addUnseenUpdates(notices.size)
+                                                newUpdates.add(manga to notices.toTypedArray())
+                                            }
+                                            // KMK <--
                                         }
                                         clearErrorFromDB(mangaId = manga.id)
                                     } catch (e: Throwable) {
@@ -576,9 +579,10 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
 
         if (newUpdates.isNotEmpty()) {
             notifier.showUpdateNotifications(newUpdates)
-            if (hasDownloads.load()) {
-                downloadManager.startDownloads()
-            }
+        }
+        // KMK: a preferred translation can still be downloaded without a duplicate notification.
+        if (hasDownloads.load()) {
+            downloadManager.startDownloads()
         }
 
         if (failedUpdates.isNotEmpty()) {
@@ -616,7 +620,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
      * @param manga the manga to update.
      * @return a pair of the inserted and removed chapters.
      */
-    private suspend fun updateManga(manga: Manga, fetchWindow: Pair<Long, Long>): List<Chapter> {
+    private suspend fun updateManga(manga: Manga, fetchWindow: Pair<Long, Long>): RemoteMangaUpdate? {
         val source = sourceManager.getOrStub(manga.source)
 
         val update = updateMangaFromRemote(
@@ -629,7 +633,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             .getOrThrow()
 
         downloadManager.deleteLastReadDownloadAfterRefresh(update.manga, source)
-        return if (update.manga.favorite) update.newChapters else emptyList()
+        return update.takeIf { it.manga.favorite }
     }
 
     // SY -->

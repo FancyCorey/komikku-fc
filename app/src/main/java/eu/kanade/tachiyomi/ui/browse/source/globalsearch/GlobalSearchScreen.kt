@@ -7,6 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -43,10 +44,11 @@ class GlobalSearchScreen(
 
         val navigator = LocalNavigator.currentOrThrow
         val context = LocalContext.current
+        var restoredSearchQuery by rememberSaveable { mutableStateOf(searchQuery) }
 
         val screenModel = rememberScreenModel {
             GlobalSearchScreenModel(
-                initialQuery = searchQuery,
+                initialQuery = restoredSearchQuery,
                 initialExtensionFilter = extensionFilter,
                 returnSelection = returnSelection,
                 groupOf = groupOf,
@@ -119,7 +121,10 @@ class GlobalSearchScreen(
                         navigator.pop()
                     }
                 },
-                onChangeSearchQuery = screenModel::updateSearchQuery,
+                onChangeSearchQuery = { query ->
+                    restoredSearchQuery = query.orEmpty()
+                    screenModel.updateSearchQuery(query)
+                },
                 onSearch = { screenModel.search() },
                 getManga = { screenModel.getManga(it) },
                 onChangeSearchFilter = screenModel::setSourceFilter,

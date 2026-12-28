@@ -124,6 +124,7 @@ class UpdateMangaFromRemote(
                 // KMK <--
                 awaitUpdateFromSource(manga, update.manga, manualFetch)
                 // SY -->
+                var repeatCopies = emptySet<Long>() // KMK
                 val newChapters = if (source is MergedSource) {
                     source.fetchChaptersAndSync(manga, downloadChapters = manualFetch)
                     // KMK -->
@@ -141,11 +142,12 @@ class UpdateMangaFromRemote(
                         source = source,
                         manualFetch = manualFetch,
                         fetchWindow = fetchWindow,
+                        onRepeatCopies = { repeatCopies = it }, // KMK
                     )
                 }
                 val updatedManga = mangaRepository.getMangaById(manga.id)
                 // KMK -->
-                RemoteMangaUpdate(manga = updatedManga, newChapters = newChapters)
+                RemoteMangaUpdate(manga = updatedManga, newChapters = newChapters, repeatCopies = repeatCopies)
             }
             Result.success(updateResult)
             // Throwable, not Exception: an Error from the extension (TODO(), a class missing from the app) would escape

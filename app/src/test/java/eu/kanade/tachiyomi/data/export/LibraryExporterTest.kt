@@ -22,7 +22,8 @@ import java.io.ByteArrayOutputStream
 // ExportOutcome the caller must inspect instead.
 class LibraryExporterTest {
 
-    private fun manga(title: String, artistName: String? = null) = mockk<Manga> {
+    private fun manga(title: String, artistName: String? = null, mangaId: Long = 1L) = mockk<Manga> {
+        every { id } returns mangaId
         every { this@mockk.title } returns title
         every { author } returns "Unselected author"
         every { artist } returns artistName
@@ -112,6 +113,60 @@ class LibraryExporterTest {
         }
 
         assertTrue(thrown != null, "a cancelled CSV export must propagate CancellationException, not report a result")
+    }
+
+    @Test
+    fun `category scope includes the selected category and its nested categories`() = runTest {
+        val context = mockk<Context>()
+        val resolver = mockk<ContentResolver>()
+        val uri = mockk<Uri>()
+        val out = ByteArrayOutputStream()
+        every { context.contentResolver } returns resolver
+        every { resolver.openOutputStream(uri) } returns out
+
+        val filtered = LibraryExporter.filterFavorites(
+            favorites = listOf(manga("parent", mangaId = 1), manga("child", mangaId = 2), manga("other", mangaId = 3)),
+            scope = LibraryExporter.ExportScope.Category(setOf(10L, 11L)),
+            categoriesByManga = mapOf(1L to setOf(10L), 2L to setOf(11L), 3L to setOf(12L)),
+        )
+        val result = LibraryExporter.exportToCsv(
+            context,
+            uri,
+            filtered,
+            options(),
+        )
+
+        assertSame(LibraryExporter.ExportOutcome.Success, result)
+        assertArrayEquals("parent\r\nchild".toByteArray(), out.toByteArray())
+    }
+
+    @Test
+    fun `uncategorized scope exports only manga without category membership`() = runTest {
+        val context = mockk<Context>()
+        val resolver = mockk<ContentResolver>()
+        val uri = mockk<Uri>()
+        val out = ByteArrayOutputStream()
+        every { context.contentResolver } returns resolver
+        every { resolver.openOutputStream(uri) } returns out
+
+        val filtered = LibraryExporter.filterFavorites(
+            favorites = listOf(
+                manga("categorized", mangaId = 1),
+                manga("uncategorized", mangaId = 2),
+                manga("membership unknown", mangaId = 3),
+            ),
+            scope = LibraryExporter.ExportScope.Uncategorized,
+            categoriesByManga = mapOf(1L to setOf(10L), 2L to emptySet()),
+        )
+        val result = LibraryExporter.exportToCsv(
+            context,
+            uri,
+            filtered,
+            options(),
+        )
+
+        assertSame(LibraryExporter.ExportOutcome.Success, result)
+        assertArrayEquals("uncategorized".toByteArray(), out.toByteArray())
     }
 }
 // KMK <--

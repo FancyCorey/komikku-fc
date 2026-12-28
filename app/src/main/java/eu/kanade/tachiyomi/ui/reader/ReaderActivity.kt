@@ -1252,6 +1252,7 @@ open class ReaderActivity : BaseActivity() {
             viewModel.takeMainForExit()?.let { openMangaScreen(it, migrateFrom = viewModel.takeMigrateFromForExit()) }
         }
         openingJob?.cancel()
+        if (!isChangingConfigurations) viewModel.clearSessionRecovery()
         viewModel.onActivityFinish(previewRequested = intent.getBooleanExtra(EXTRA_PREVIEW, false))
         super.finish()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

@@ -384,6 +384,15 @@ class ReaderViewModel @JvmOverloads constructor(
             field = value
         }
 
+    /** Clears the process-death checkpoint when the reader is deliberately replaced or closed. */
+    fun clearSessionRecovery() {
+        savedState.remove<Long>("chapter_id")
+        savedState.remove<Int>("page_index")
+        savedState.remove<Long>(KEY_ROUTE_MANGA_ID)
+        chapterId = -1L
+        chapterPageIndex = -1
+    }
+
     private var timerSessionKey: String? = null
     private var lastTimerCheckpoint: ReaderTimerSession? = null
     private val hasSavedTimerState = savedState.contains(ReaderTimerStateCodec.KEY_PHASE)
@@ -1076,7 +1085,7 @@ class ReaderViewModel @JvmOverloads constructor(
                 } else if (!currentChapter.chapter.read) {
                     currentChapter.requestedPage = currentChapter.chapter.last_page_read
                 }
-                chapterId = currentChapter.chapter.id!!
+                if (!incognitoMode) chapterId = currentChapter.chapter.id!!
                 setTimerSessionKey(state.value.manga?.id ?: return@onEach, chapterId)
                 // KMK v0.8.4: every real chapter-identity change feeds the reading timer's
                 // chapter-grace boundary detection. Only an automatic forward "next chapter"
@@ -1220,10 +1229,18 @@ class ReaderViewModel @JvmOverloads constructor(
         preview: Boolean = false,
     ): Result<Boolean> {
         if (!needsInit()) return Result.success(true)
-        val requestedChapterId = chapterId.takeUnless { it == -1L } ?: initialChapterId
-        val restoredPage = chapterPageIndex.takeIf { chapterId >= 0 }
+        val recoveryId = savedState.get<Long>(KEY_ROUTE_MANGA_ID) ?: mangaId
+        val recoveryAllowed = !preview && chapterId >= 0 &&
+            !getIncognitoState.await(getManga.await(recoveryId)?.source)
+        val requestedChapterId = chapterId.takeUnless { it == -1L || !recoveryAllowed } ?: initialChapterId
+        // Incognito/preview routes must never consume or create a recovery checkpoint. Resolve
+        // the source-specific setting from the explicitly requested manga before restoring.
+        val restoredPage = chapterPageIndex.takeIf {
+            chapterId >= 0 && recoveryAllowed
+        }
         // KMK -->
-        val restoredMangaId = savedState.get<Long>(KEY_ROUTE_MANGA_ID)?.takeIf { chapterId >= 0 && it != mangaId }
+        val restoredMangaId = savedState.get<Long>(KEY_ROUTE_MANGA_ID)
+            ?.takeIf { chapterId >= 0 && recoveryAllowed && it != mangaId }
         var replacement = replaceReaderRoute(
             restoredMangaId ?: mangaId,
             requestedChapterId,
@@ -1371,7 +1388,11 @@ class ReaderViewModel @JvmOverloads constructor(
                 readerPresetsHolder.value?.applyValues(presetValues)
                 commitReaderRoute(candidate, generation)
                 savedState[ReaderActivity.EXTRA_PREVIEW] = preview
-                savedState[KEY_ROUTE_MANGA_ID] = candidate.manga.id // KMK
+                if (candidate.incognitoMode) {
+                    clearSessionRecovery()
+                } else {
+                    savedState[KEY_ROUTE_MANGA_ID] = candidate.manga.id
+                }
             },
         )
     }
@@ -1619,9 +1640,9 @@ class ReaderViewModel @JvmOverloads constructor(
         }
         activeRoute = candidate
         refreshMainSourceAction()
-        chapterId = candidate.selectedChapterId
+        if (!candidate.incognitoMode) chapterId = candidate.selectedChapterId
         // Publish the prepared chapter and its page together. The chapter observer also reads this index.
-        candidate.viewerChapters?.currChapter?.let { chapterPageIndex = it.requestedPage }
+        if (!candidate.incognitoMode) chapterPageIndex = candidate.viewerChapters?.currChapter?.requestedPage ?: -1
         setTimerSessionKey(candidate.manga.id, candidate.selectedChapterId)
         val autoScrollFrequency = candidate.autoScrollFrequency
         mutableState.update {
@@ -3484,7 +3505,7 @@ class ReaderViewModel @JvmOverloads constructor(
         if (pageSaves) selectedChapter.chapter.id?.let { latestPageSelection[it] = PageSelection(selection, page.index) }
         mutableState.update { it.copy(currentPage = page.index + 1) }
         selectedChapter.requestedPage = page.index
-        chapterPageIndex = page.index
+        if (pageSaves) chapterPageIndex = page.index
         // KMK <--
         // Capture completion while the pages are still loaded, even if Back is pressed immediately.
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {

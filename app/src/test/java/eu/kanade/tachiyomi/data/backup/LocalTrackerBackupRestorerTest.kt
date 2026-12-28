@@ -1036,6 +1036,8 @@ class LocalTrackerBackupRestorerTest {
             lists.remove(id)
             listEntries.remove(id)
         }
+        override suspend fun getAllSources() = sources.values.toList()
+
         override suspend fun getSources(workId: String) = sources.values.filter { it.workId == workId }
         override suspend fun getWorkIdBySourceUrl(source: Long, url: String) = sources[source to url]?.workId
         override fun observeWorkIdBySourceUrl(source: Long, url: String): Flow<String?> =

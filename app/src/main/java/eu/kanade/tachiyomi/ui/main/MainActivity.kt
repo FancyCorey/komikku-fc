@@ -170,6 +170,9 @@ class MainActivity : BaseActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Keep the latest navigation intent available if Android recreates this activity before
+        // the navigator's intent consumer finishes handling it.
+        setIntent(intent)
         incomingIntents.trySend(intent)
     }
 

@@ -364,6 +364,10 @@ class LocalTrackerRepositoryImpl(
         local_trackerQueries.getSources(workId, localTrackedWorkSourceMapper)
     }
 
+    override suspend fun getAllSources(): List<LocalTrackedWorkSource> = handler.awaitList {
+        local_trackerQueries.getAllSources(localTrackedWorkSourceMapper)
+    }
+
     override suspend fun getWorkIdBySourceUrl(source: Long, url: String): String? = handler.awaitOneOrNull {
         local_trackerQueries.getWorkIdBySourceUrl(source, url)
     }

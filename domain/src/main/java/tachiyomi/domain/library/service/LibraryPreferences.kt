@@ -175,6 +175,15 @@ class LibraryPreferences(
         0,
     )
 
+    // KMK: the library and gallery workers can finish at the same time.
+    fun addUnseenUpdates(count: Int) = synchronized(updateBadgeLock) {
+        newUpdatesCount.set(newUpdatesCount.get() + count)
+    }
+
+    fun clearUnseenUpdates() = synchronized(updateBadgeLock) {
+        newUpdatesCount.set(0)
+    }
+
     // endregion
 
     // region Category
@@ -334,6 +343,8 @@ class LibraryPreferences(
     // SY <--
 
     companion object {
+        private val updateBadgeLock = Any() // KMK
+
         const val DEVICE_ONLY_ON_WIFI = "wifi"
         const val DEVICE_NETWORK_NOT_METERED = "network_not_metered"
         const val DEVICE_CHARGING = "ac"

@@ -8,11 +8,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -20,6 +25,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MultiChoiceSegmentedButtonRow
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
@@ -37,9 +43,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -100,8 +109,12 @@ import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.backup.service.BackupPreferences
+import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.inTreeOrder
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.interactor.GetFavorites
+import tachiyomi.domain.manga.interactor.GetLibraryManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.storage.service.StorageManager.Companion.allowAccessStorage
 import tachiyomi.domain.storage.service.StorageManager.Companion.directoryAccessible
@@ -545,17 +558,38 @@ object SettingsDataScreen : SearchableSettings {
         val screenModel = rememberScreenModel { SettingsDataScreenModel() }
         val exportCleanupOffer by screenModel.exportCoordinator.cleanupOffer.collectAsState()
         val getFavorites = remember { Injekt.get<GetFavorites>() }
+        val getCategories = remember { Injekt.get<GetCategories>() }
+        val getLibraryManga = remember { Injekt.get<GetLibraryManga>() }
         var favorites by remember { mutableStateOf<List<Manga>?>(null) }
+        var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
+        var categoryIdsByManga by remember { mutableStateOf<Map<Long, Set<Long>>?>(null) }
         var loadAttempt by remember { mutableIntStateOf(0) }
         var loadFailed by remember { mutableStateOf(false) }
         LaunchedEffect(loadAttempt) {
             loadFailed = false
             try {
-                favorites = getFavorites.await()
+                val loadedFavorites = getFavorites.await()
+                favorites = loadedFavorites
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
                 loadFailed = true
+            }
+        }
+        LaunchedEffect(showDialog) {
+            if (!showDialog) return@LaunchedEffect
+            try {
+                categories = getCategories.await().inTreeOrder().filterNot(Category::isSystemCategory)
+                val library = getLibraryManga.await()
+                favorites = library.map { it.manga }
+                categoryIdsByManga = library.associate { item ->
+                    item.id to item.categories.filterNot { it == Category.UNCATEGORIZED_ID }.toSet()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                showDialog = false
+                context.toast(KMR.strings.library_export_failed)
             }
         }
 
@@ -595,16 +629,23 @@ object SettingsDataScreen : SearchableSettings {
             }
         }
 
-        if (showDialog) {
+        val memberships = categoryIdsByManga
+        if (showDialog && memberships != null) {
             ColumnSelectionDialog(
                 options = exportOptions,
+                categories = categories,
                 onConfirm = { options ->
                     val operationId = screenModel.exportCoordinator.beginOperation()
                     if (operationId == null) {
                         context.toast(KMR.strings.saf_export_operation_pending)
                     } else {
                         exportOptions = options
-                        screenModel.exportSnapshot = favorites.orEmpty() to options
+                        val filteredFavorites = LibraryExporter.filterFavorites(
+                            favorites = favorites.orEmpty(),
+                            scope = options.scope,
+                            categoriesByManga = memberships,
+                        )
+                        screenModel.exportSnapshot = filteredFavorites to options.copy(scope = LibraryExporter.ExportScope.All)
                         exportPendingOperationId = operationId
                         val launched = screenModel.exportCoordinator.launchPicker(
                             operationId = operationId,
@@ -620,9 +661,7 @@ object SettingsDataScreen : SearchableSettings {
             )
         }
 
-        // Exact-Uri-only Remove/Keep
-        // cleanup for the CSV export, offered for every outcome (not only success) -- see
-        // SafExportCoordinator.
+        // Keep incomplete files available for the exact-URI cleanup dialog.
         exportCleanupOffer?.let { offer ->
             SafArtifactCleanupDialog(
                 context = context,
@@ -665,17 +704,22 @@ object SettingsDataScreen : SearchableSettings {
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.library_list),
-                    enabled = loadFailed || !favorites.isNullOrEmpty(),
+                    enabled = !showDialog && (loadFailed || !favorites.isNullOrEmpty()),
                     subtitle = when {
                         loadFailed -> androidx.compose.ui.res.stringResource(R.string.kmk_csv_load_retry)
-                        favorites == null -> stringResource(MR.strings.loading)
+                        favorites == null || (showDialog && memberships == null) -> stringResource(MR.strings.loading)
                         favorites.isNullOrEmpty() -> androidx.compose.ui.res.stringResource(R.string.kmk_csv_empty_library)
                         else -> null
                     },
                     onClick = when {
                         loadFailed -> ({ loadAttempt++ })
                         favorites.isNullOrEmpty() -> null
-                        else -> ({ showDialog = true })
+                        else -> (
+                            {
+                                categoryIdsByManga = null
+                                showDialog = true
+                            }
+                            )
                     },
                 ),
                 // KMK --> v0.7.5: import recommendation bundle
@@ -697,12 +741,28 @@ object SettingsDataScreen : SearchableSettings {
     @Composable
     private fun ColumnSelectionDialog(
         options: ExportOptions,
+        categories: List<Category>,
         onConfirm: (ExportOptions) -> Unit,
         onDismissRequest: () -> Unit,
     ) {
         var titleSelected by rememberSaveable { mutableStateOf(options.includeTitle) }
         var authorSelected by rememberSaveable { mutableStateOf(options.includeAuthor) }
         var artistSelected by rememberSaveable { mutableStateOf(options.includeArtist) }
+        var scope by remember { mutableStateOf<LibraryExporter.ExportScope>(LibraryExporter.ExportScope.All) }
+
+        @Composable
+        fun ScopeChoice(label: String, selected: Boolean, prefix: String = "", onClick: () -> Unit) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .selectable(selected, role = Role.RadioButton, onClick = onClick),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(end = 12.dp))
+                Text(text = "$prefix$label")
+            }
+        }
 
         AlertDialog(
             onDismissRequest = onDismissRequest,
@@ -710,7 +770,7 @@ object SettingsDataScreen : SearchableSettings {
                 Text(text = androidx.compose.ui.res.stringResource(R.string.kmk_csv_columns))
             },
             text = {
-                Column {
+                Column(modifier = Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
                     LabeledCheckbox(
                         label = stringResource(MR.strings.title),
                         checked = titleSelected,
@@ -734,6 +794,28 @@ object SettingsDataScreen : SearchableSettings {
                         onCheckedChange = { artistSelected = it },
                         enabled = titleSelected,
                     )
+                    Text(text = stringResource(KMR.strings.kmk_csv_category))
+                    ScopeChoice(stringResource(MR.strings.all), scope == LibraryExporter.ExportScope.All) {
+                        scope = LibraryExporter.ExportScope.All
+                    }
+                    ScopeChoice(stringResource(KMR.strings.kmk_csv_uncategorized), scope == LibraryExporter.ExportScope.Uncategorized) {
+                        scope = LibraryExporter.ExportScope.Uncategorized
+                    }
+                    categories.forEach { category ->
+                        val ids = buildSet {
+                            add(category.id)
+                            categories.filter { it.parentId == category.id }.forEach { add(it.id) }
+                        }
+                        val selected = scope is LibraryExporter.ExportScope.Category &&
+                            (scope as LibraryExporter.ExportScope.Category).ids == ids
+                        ScopeChoice(
+                            label = category.name,
+                            selected = selected,
+                            prefix = if (category.parentId != null) "  " else "",
+                        ) {
+                            scope = LibraryExporter.ExportScope.Category(ids)
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -745,6 +827,7 @@ object SettingsDataScreen : SearchableSettings {
                                 includeTitle = titleSelected,
                                 includeAuthor = authorSelected,
                                 includeArtist = artistSelected,
+                                scope = scope,
                             ),
                         )
                         onDismissRequest()
@@ -1247,7 +1330,13 @@ private class SettingsDataScreenModel : ScreenModel {
      * `ColumnSelectionDialog` onConfirm) at the moment the export is confirmed, before the picker
      * opens -- never re-read from live Composable state here.
      */
-    fun exportLibraryCsv(context: Context, operationId: String, uri: Uri, favorites: List<Manga>, options: ExportOptions): Boolean {
+    fun exportLibraryCsv(
+        context: Context,
+        operationId: String,
+        uri: Uri,
+        favorites: List<Manga>,
+        options: ExportOptions,
+    ): Boolean {
         if (!exportCoordinator.registerUri(operationId, uri)) return false
         screenModelScope.launch {
             val outcome = exportCoordinator.performWrite(operationId) {
@@ -1257,6 +1346,7 @@ private class SettingsDataScreenModel : ScreenModel {
                     LibraryExporter.ExportOutcome.WriteFailed -> SafArtifactOutcome.FAILED
                 }
             }
+            exportCoordinator.finishLibraryCsv(operationId, outcome)
             withUIContext {
                 when (outcome) {
                     SafArtifactOutcome.SUCCESS -> context.toast(MR.strings.library_exported)
@@ -1267,4 +1357,9 @@ private class SettingsDataScreenModel : ScreenModel {
         }
         return true
     }
+}
+
+// KMK: successful library exports have no cleanup dialog to release the reservation.
+internal fun SafExportCoordinator.finishLibraryCsv(id: String, outcome: SafArtifactOutcome) {
+    if (outcome == SafArtifactOutcome.SUCCESS) clear(id)
 }
