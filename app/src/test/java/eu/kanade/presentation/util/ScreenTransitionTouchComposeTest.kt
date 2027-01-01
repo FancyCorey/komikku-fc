@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
@@ -103,8 +104,8 @@ class ScreenTransitionTouchComposeTest {
         var home = 0
         compose.setContent {
             BackHandler { home++ }
-            Scaffold { _ ->
-                HorizontalPager(rememberPagerState { 2 }) {
+            Scaffold { padding ->
+                HorizontalPager(rememberPagerState { 2 }, modifier = Modifier.padding(padding)) {
                     BackHandler(enabled = selecting) { selecting = false }
                     Box(Modifier.fillMaxSize())
                 }
@@ -157,9 +158,9 @@ class ScreenTransitionTouchComposeTest {
         @Composable
         override fun Content() {
             val navigator = LocalNavigator.currentOrThrow
-            Scaffold { _ ->
+            Scaffold { padding ->
                 val open = if (tag == "list") Modifier.clickable { navigator.push(Page("page")) } else Modifier
-                Box(Modifier.fillMaxSize().testTag(tag).then(open)) { Text(tag) }
+                Box(Modifier.padding(padding).fillMaxSize().testTag(tag).then(open)) { Text(tag) }
             }
         }
     }

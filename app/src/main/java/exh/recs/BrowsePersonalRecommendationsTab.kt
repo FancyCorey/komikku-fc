@@ -190,8 +190,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
             if (!network.isConnected) screenModel.onConnectionLost()
         }
     }
-    val rawState by remember(screenModel) { screenModel.state.drawnTogetherWhileLoading() }
-        .collectAsState(screenModel.state.value)
+    val drawnState by remember(screenModel) { screenModel.state.drawnTogetherWhileLoading() }
+        .collectAsState(initial = null)
+    // Use the existing feed for the first frame. Only the batched flow drives later updates.
+    val rawState = drawnState ?: screenModel.state.collectAsState().value
     val exclusionRead by screenModel.feedExclusions.collectAsState()
     val retryExclusions = screenModel.exclusionReader::retry
     val exclusions = exclusionRead.keys

@@ -16,7 +16,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
@@ -57,7 +59,6 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import androidx.compose.ui.res.stringResource as androidStringResource
 
 data object HistoryTab : Tab {
     @Suppress("unused")
@@ -217,14 +218,16 @@ data object HistoryTab : Tab {
             }
         }
 
-        LaunchedEffect(Unit) {
+        // KMK: use the current locale without restarting the event collector.
+        val resources by rememberUpdatedState(LocalResources.current)
+        LaunchedEffect(screenModel) {
             screenModel.events.collect { event ->
                 val message = when (event) {
                     HistoryScreenModel.Event.InternalError -> context.stringResource(MR.strings.internal_error)
-                    HistoryScreenModel.Event.EntriesCleared -> context.getString(R.string.kmk_history_entries_cleared)
-                    HistoryScreenModel.Event.MangaHistoryCleared -> context.getString(R.string.kmk_history_manga_cleared)
+                    HistoryScreenModel.Event.EntriesCleared -> resources.getString(R.string.kmk_history_entries_cleared)
+                    HistoryScreenModel.Event.MangaHistoryCleared -> resources.getString(R.string.kmk_history_manga_cleared)
                     HistoryScreenModel.Event.HistoryCleared -> context.stringResource(MR.strings.clear_history_completed)
-                    HistoryScreenModel.Event.HistoryClearFailed -> context.getString(R.string.kmk_history_clear_failed)
+                    HistoryScreenModel.Event.HistoryClearFailed -> resources.getString(R.string.kmk_history_clear_failed)
                     is HistoryScreenModel.Event.OpenChapter -> {
                         launch { openChapter(context, event.chapter) }
                         return@collect

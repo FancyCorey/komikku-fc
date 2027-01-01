@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
@@ -136,7 +136,10 @@ class ForYouScrollComposeTest {
                     state = state,
                     derived = derived,
                     getManga = { manga ->
-                        remember { built += manga.url }
+                        DisposableEffect(manga.url) {
+                            built += manga.url
+                            onDispose {}
+                        }
                         forYouCardState(
                             manga,
                             state.resultGeneration,
