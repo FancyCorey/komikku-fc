@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
+import eu.kanade.tachiyomi.data.backup.models.BackupTracking
 import eu.kanade.tachiyomi.data.backup.models.IntPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.sync.driveChanges
@@ -23,6 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -44,6 +46,80 @@ class DriveOfflineDevicesTest {
 
     private fun entry(n: Int, at: Long = 100L, favorite: Boolean = true) =
         BackupManga(1L, "/$n", "Title $n", favorite = favorite, favoriteModifiedAt = at)
+
+    @Test
+    fun sameBindingRestartWinsAgainstTheCompletedBaseline() {
+        val completed = trackedManga(10F, 2)
+        for (chapter in listOf(0F, 1F)) {
+            val restarted = trackedManga(chapter, 3, startDate = 0)
+            val newShared = mergeTracker(completed, restarted, wire(completed))
+            val track = newShared.backupManga.single().tracking.single()
+
+            assertEquals(chapter, track.lastChapterRead, 0F)
+            assertEquals(3, track.status)
+            assertEquals(100L, track.startedReadingDate)
+            assertEquals(
+                chapter,
+                mergeTracker(completed, restarted, wire(newShared)).backupManga.single().tracking.single().lastChapterRead,
+                0F,
+            )
+        }
+    }
+
+    @Test
+    fun stalePeerCannotReplaceASharedRestartAndCanRetryAfterTrackerRefresh() {
+        val stale = trackedManga(10F, 2)
+        val restarted = trackedManga(0F, 3)
+        for (baseline in listOf(null, stale, restarted)) {
+            val conflict = assertThrows(DriveFailure::class.java) { mergeTracker(baseline, stale, restarted) }
+            assertEquals(DriveIssue.TRACKER, conflict.issue)
+        }
+        val refreshed = trackedManga(2F, 3)
+        val afterRefresh = mergeTracker(stale, refreshed, restarted)
+        assertEquals(2F, afterRefresh.backupManga.single().tracking.single().lastChapterRead, 0F)
+        assertEquals(emptyList<BackupManga>(), driveChanges(refreshed, afterRefresh, SyncSettings()).first)
+    }
+
+    @Test
+    fun sameBindingAdvancesNormallyAndAnotherBindingConflicts() {
+        val initial = trackedManga(0F, 3)
+        val forward = trackedManga(4F, 3)
+        val result = mergeTracker(initial, initial, forward)
+        assertEquals(4F, result.backupManga.single().tracking.single().lastChapterRead, 0F)
+        assertEquals(1, driveChanges(initial, result, SyncSettings()).first.size)
+
+        val differentBinding = trackedManga(10F, 2, libraryId = 9)
+        val conflict = assertThrows(DriveFailure::class.java) { mergeTracker(initial, initial, differentBinding) }
+        assertEquals(DriveIssue.TRACKER, conflict.issue)
+    }
+
+    private fun mergeTracker(base: Backup?, local: Backup, remote: Backup): Backup =
+        DriveMerge.merge(
+            base,
+            local,
+            remote,
+            sync.driveSections(local, remote, false),
+            SyncSettings(),
+            restartStatus = { trackerId, status, completed -> trackerId == 2L && status == 3L && completed == 2L },
+        )
+
+    private fun trackedManga(chapter: Float, status: Int, startDate: Long = 100, libraryId: Long = 5) =
+        Backup(
+            listOf(
+                entry(1).apply {
+                    tracking = listOf(
+                        BackupTracking(
+                            syncId = 2,
+                            libraryId = libraryId,
+                            mediaId = 4,
+                            lastChapterRead = chapter,
+                            status = status,
+                            startedReadingDate = startDate,
+                        ),
+                    )
+                },
+            ),
+        )
 
     @Test
     fun identicalNumbersReferToDifferentCategoryNames() {

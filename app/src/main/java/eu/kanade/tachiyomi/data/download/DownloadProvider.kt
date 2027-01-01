@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.core.net.toUri
 import app.cash.sqldelight.db.SqlDriver
 import com.hippo.unifile.UniFile
+import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.manga.model.downloadedFilter
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.SChapter
@@ -945,18 +946,24 @@ class DownloadProvider(
         location: VerifiedLegacyDownloads.Location,
         expectedWeb: (String) -> Boolean,
     ): String? {
-        return verifiedChapterWeb(file, location.titleFolder, expectedWeb)?.takeIf {
+        return verifiedChapterWeb(file, location.titleFolder, expectedWeb = expectedWeb)?.takeIf {
             sharedTitleIsOwned(manga.source, manga.url, location)
         }
     }
 
     /** A legacy display name can survive the removal or replacement of its original chapter row. */
-    internal suspend fun matchesCleanupChapter(file: UniFile, folder: UniFile, source: Source, chapter: Chapter): Boolean {
+    internal suspend fun matchesCleanupChapter(
+        file: UniFile,
+        folder: UniFile,
+        source: Source,
+        chapter: Chapter,
+        customTitle: String? = null,
+    ): Boolean {
         if (source !is HttpSource || file.parentFile?.uri != folder.uri) return false
         val title = folder.name ?: return false
         val expected = expectedSharedLegacyUrl(source, SharedLegacyChapter(chapter.name, chapter.scanlator, chapter.url))
             ?: return false
-        return verifiedChapterWeb(file, title) { it == expected } != null
+        return verifiedChapterWeb(file, title, customTitle?.let(::getMangaDirName)) { it == expected } != null
     }
 
     // KMK -->
@@ -982,12 +989,40 @@ class DownloadProvider(
     }
     // KMK <--
 
-    private suspend fun verifiedChapterWeb(file: UniFile, title: String, expectedWeb: (String) -> Boolean): String? {
+    /** Download Space may use the exact URL if it identifies just one chapter in the owned folder. */
+    internal fun uniqueDownloadSpaceChapterUrls(source: Source, chapters: List<Chapter>): Map<Long, String> {
+        if (source !is HttpSource) return emptyMap()
+        val chaptersByUrl = chapters.filter { it.url.isNotBlank() }.groupBy { chapter ->
+            try {
+                // Use the same full chapter and URL as the metadata writer.
+                source.getChapterUrl(chapter.toSChapter()).trim()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return emptyMap()
+            }
+        }
+        return chaptersByUrl.mapNotNull { (url, matching) ->
+            val chapter = matching.singleOrNull() ?: return@mapNotNull null
+            if (url.toHttpUrlOrNull() == null) return@mapNotNull null
+            chapter.id to url
+        }.toMap()
+    }
+
+    internal suspend fun matchesDownloadSpaceChapterUrl(file: UniFile, folder: UniFile, exactUrl: String): Boolean =
+        file.parentFile?.uri == folder.uri && verifiedChapterWeb(file, title = null) { it == exactUrl } != null
+
+    private suspend fun verifiedChapterWeb(
+        file: UniFile,
+        title: String?,
+        customTitle: String? = null,
+        expectedWeb: (String) -> Boolean,
+    ): String? {
         val metadata = readSharedDownloadComicInfo(context, file, xml) ?: return null
         val web = metadata.web?.value?.trim()?.split(Regex("\\s+"))?.lastOrNull() ?: return null
-        return web.takeIf {
-            expectedWeb(web) && metadata.series?.value?.let(::getMangaDirName).equals(title, ignoreCase = true)
-        }
+        if (!expectedWeb(web)) return null
+        val series = metadata.series?.value?.let(::getMangaDirName) ?: return null
+        return web.takeIf { title == null || series.equals(title, ignoreCase = true) || series.equals(customTitle, ignoreCase = true) }
     }
 
     /**

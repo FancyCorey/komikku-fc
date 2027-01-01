@@ -1888,17 +1888,39 @@ class MangaScreenModel(
         }
     }
 
+    private val readAgainLock = Mutex()
+
     fun readAgain() {
         val manga = successState?.manga ?: return
         screenModelScope.launchIO {
-            val failed = readAgain.await(manga)
-            snackbarHostState.showSnackbar(
-                if (failed.isEmpty()) {
-                    context.stringResource(KMR.strings.read_again_done)
-                } else {
-                    context.stringResource(KMR.strings.read_again_failed, failed.joinToString { it.name })
-                },
-            )
+            if (!readAgainLock.tryLock()) return@launchIO
+            try {
+                while (true) {
+                    val result = readAgain.await(manga)
+                    if (result !is ReadAgain.Result.Incomplete) {
+                        snackbarHostState.showSnackbar(context.stringResource(KMR.strings.read_again_done))
+                        break
+                    }
+                    val message = if (result.failed.isEmpty()) {
+                        context.stringResource(KMR.strings.read_again_local_failed)
+                    } else {
+                        context.stringResource(KMR.strings.read_again_failed, result.failed.joinToString())
+                    }
+                    val feedback = if (result.reset.isEmpty()) {
+                        message
+                    } else {
+                        context.stringResource(KMR.strings.read_again_partial, result.reset.joinToString(), message)
+                    }
+                    val action = snackbarHostState.showSnackbar(
+                        message = feedback,
+                        actionLabel = context.stringResource(MR.strings.action_retry),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (action != SnackbarResult.ActionPerformed) break
+                }
+            } finally {
+                readAgainLock.unlock()
+            }
         }
     }
     // KMK <--

@@ -21,6 +21,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.history.model.History
 import java.nio.file.Files
@@ -96,6 +97,59 @@ class OutsideLibraryCleanupTest {
         assertTrue(extra.exists())
         assertTrue(staging.exists())
         assertEquals("keep", note.readText())
+    }
+
+    @Test
+    fun partialDownloadSpaceDeletionKeepsRemainingFilesUnderAnUnpublishedName() = runBlocking {
+        val chapter = temp.newFolder("Chapter")
+        chapter.resolve("001.jpg").writeText("page 1")
+        chapter.resolve("002.jpg").writeText("page 2")
+        chapter.resolve(COMIC_INFO_FILE).writeText("metadata")
+        val root = requireNotNull(UniFile.fromFile(temp.root))
+        fun counts(countOnly: Boolean, only: Set<String>? = null) =
+            CleanupCounts(countOnly, only, isolateDirectories = true) { file, attrs ->
+                val afterFirstDeletion = file.parentFile?.name.orEmpty().startsWith(".kmk-cleanup-") &&
+                    file.parentFile?.list()?.size == 2
+                if (afterFirstDeletion) null else attrs.fileKey() ?: attrs.creationTime()
+            }
+        val preview = counts(countOnly = true)
+        preview.deleteKnownDownloads(root, setOf("Chapter")) { _, _ -> true }
+        assertEquals(1, preview.downloads)
+
+        val cleanup = counts(countOnly = false, only = preview.found)
+        cleanup.deleteKnownDownloads(root, setOf("Chapter")) { _, _ -> true }
+
+        assertTrue(cleanup.incomplete)
+        assertTrue(cleanup.retainedDirectory)
+        assertEquals(0, cleanup.downloads)
+        assertFalse(chapter.exists())
+        val isolated = temp.root.listFiles()!!.single()
+        assertNull(requireNotNull(UniFile.fromFile(isolated)).chapterIndexName(isolated.name))
+        assertEquals("metadata", isolated.resolve(COMIC_INFO_FILE).readText())
+        assertEquals(1, isolated.listFiles()!!.count { it.extension == "jpg" })
+    }
+
+    @Test
+    fun downloadSpaceReportsDocumentFoldersWithoutDeletingThem() = runBlocking {
+        val document = mockk<UniFile> {
+            every { name } returns "Chapter"
+            every { isFile } returns false
+            every { isDirectory } returns true
+            every { uri } returns Uri.parse("content://fixture/document/chapter")
+        }
+        val root = mockk<UniFile> {
+            every { listFiles() } returns arrayOf(document)
+        }
+        val preview = CleanupCounts(countOnly = true, isolateDirectories = true)
+        preview.deleteKnownDownloads(root, setOf("Chapter")) { _, _ -> true }
+        assertTrue(preview.skippedDocumentFolders)
+        assertTrue(preview.found.isEmpty())
+
+        val cleanup = CleanupCounts(isolateDirectories = true)
+        cleanup.deleteKnownDownloads(root, setOf("Chapter")) { _, _ -> true }
+        assertTrue(cleanup.skippedDocumentFolders)
+        assertEquals(0, cleanup.downloads)
+        verify(exactly = 0) { document.delete() }
     }
 
     @Test

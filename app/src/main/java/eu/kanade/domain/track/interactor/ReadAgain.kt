@@ -35,18 +35,38 @@ class ReadAgain(
     /** The trackers that will be changed, to say so before it happens. */
     suspend fun trackers(manga: Manga): List<Tracker> = linked(versions(manga)).map { it.second }.distinct()
 
-    /** @return the trackers that couldn't be changed. If there are any, no chapter was marked as unread. */
-    suspend fun await(manga: Manga): List<Tracker> = withNonCancellableContext {
-        val versions = versions(manga)
-        val failed = linked(versions).filterNot { (track, tracker) -> restart(track, tracker) }.map { it.second }.distinct()
-        if (failed.isNotEmpty()) return@withNonCancellableContext failed
+    sealed interface Result {
+        data object Done : Result
+        data class Incomplete(val reset: List<String>, val failed: List<String> = emptyList()) : Result
+    }
 
-        GroupTrackingMembershipCoordinator.withMembershipLock {
-            versions.mapNotNull { localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) }.distinct()
-                .forEach { restartLocal(it) }
+    /** A retry reads the saved links again. A tracker already at the beginning needs no second write. */
+    suspend fun await(manga: Manga): Result = withNonCancellableContext {
+        val reset = mutableSetOf<String>()
+        val failed = mutableSetOf<String>()
+        try {
+            val versions = versions(manga)
+            for ((track, tracker) in linked(versions)) {
+                if (restart(track, tracker)) reset += tracker.name else failed += tracker.name
+            }
+            if (failed.isNotEmpty()) {
+                return@withNonCancellableContext Result.Incomplete((reset - failed).toList(), failed.toList())
+            }
+
+            GroupTrackingMembershipCoordinator.withMembershipLock {
+                versions.mapNotNull { localTrackerRepository.getWorkIdBySourceUrl(it.source, it.url) }.distinct()
+                    .forEach { restartLocal(it) }
+            }
+            if (setReadStatus.resetForReread(versions) is SetReadStatus.Result.InternalError) {
+                return@withNonCancellableContext Result.Incomplete(reset.toList())
+            }
+            Result.Done
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN) { "Couldn't finish starting over: ${e::class.simpleName}" }
+            Result.Incomplete(reset.toList())
         }
-        versions.forEach { setReadStatus.await(it, read = false) }
-        emptyList()
     }
 
     private suspend fun versions(manga: Manga): List<Manga> =

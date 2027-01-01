@@ -5,6 +5,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import eu.kanade.tachiyomi.data.backup.create.creators.CategoriesBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CategoriesRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import exh.favorites.LocalFavoritesStorage
 import exh.recs.TestInjektSupport
@@ -378,6 +379,28 @@ class SubCategoryDatabaseTest {
         CategoriesRestorer(handler, getCategories, library, isSync)(backup)
 
     @Test
+    fun `two restored Reading paths stay separate from each other and an existing flat category`() = runBlocking<Unit> {
+        make("Reading")
+        addManga(1L, "Reading")
+        val saved = listOf(
+            BackupCategory("Manga", 0, 7, parent = ""),
+            BackupCategory("Manhwa", 1, 8, parent = ""),
+            BackupCategory("Reading", 2, 9, parent = "Manga"),
+            BackupCategory("Reading", 3, 10, parent = "Manhwa"),
+        )
+        restore(saved)
+        val paths = listOf("Reading", "Manga/Reading", "Manhwa/Reading")
+        val ids = paths.map { id(it) }
+        ids.distinct().size shouldBe 3
+        addManga(2L, paths[1])
+        addManga(3L, paths[2])
+        restore(saved.reversed())
+        tree().size shouldBe 5
+        paths.map { id(it) } shouldBe ids
+        (1L..3L).map { getCategories.await(it).single().id } shouldBe ids
+    }
+
+    @Test
     fun `a backup brings the arrangement back`() = runBlocking<Unit> {
         make("Manga", "Manga/Reading", "Manhwa", "Manhwa/Reading", "Favourites")
         val saved = backup()
@@ -400,12 +423,51 @@ class SubCategoryDatabaseTest {
     fun `an older backup never takes a category out of its main category`() = runBlocking<Unit> {
         make("Manga", "Manga/Reading", "Manhwa", "Manhwa/Reading")
         val before = tree()
+        addManga(1L, "Manga/Reading")
+        addManga(2L, "Manhwa/Reading")
         restore(listOf(BackupCategory("Reading", 0, 1), BackupCategory("Manga", 1, 2)))
-        tree() shouldBe before
+        tree() shouldBe before + "Reading"
+        addManga(3L, "Reading")
         restore(listOf(BackupCategory("Reading", 0, 1, parent = "")))
-        tree() shouldBe before
+        tree() shouldBe before + "Reading"
+        (1L..3L).map { getCategories.await(it).single().id } shouldBe
+            listOf(id("Manga/Reading"), id("Manhwa/Reading"), id("Reading"))
         restore(listOf(BackupCategory("New", 0, 1)))
-        tree() shouldBe before + "New"
+        tree() shouldBe before + "Reading" + "New"
+    }
+
+    @Test
+    fun `legacy flat membership preserves both existing same-name subcategories`() = runBlocking<Unit> {
+        val paths = listOf("Manga/Reading", "Manhwa/Reading")
+        make("Manga", paths[0], "Manhwa", paths[1])
+        addManga(1L, *paths.toTypedArray())
+        addManga(2L)
+        val legacy = BackupCategory("Reading", order = 0, id = 7)
+        val backup = listOf(legacy)
+        restore(backup)
+        val restorer = MangaRestorer(
+            handler = handler,
+            getCategories = getCategories,
+            getMangaByUrlAndSourceId = mockk(),
+            getChaptersByMangaId = mockk(),
+            updateManga = mockk(),
+            getTracks = mockk(),
+            insertTrack = mockk(),
+            fetchInterval = mockk { every { getWindow(any()) } returns (0L to 0L) },
+            setCustomMangaInfo = mockk(),
+            insertFlatMetadata = mockk(),
+            getFlatMetadataById = mockk(),
+        )
+        val existing = Manga.create().copy(id = 1L)
+        restorer.restoreCategories(existing, listOf(legacy.order), backup)
+        getCategories.await(1L).map { it.id }.toSet() shouldBe paths.map { id(it) }.toSet()
+
+        restorer.restoreCategories(Manga.create().copy(id = 2L), listOf(legacy.order), backup)
+        getCategories.await(2L).map { it.id } shouldBe listOf(id("Reading"))
+
+        val explicit = BackupCategory("Reading", order = 0, id = 7, parent = "")
+        restorer.restoreCategories(existing, listOf(explicit.order), listOf(explicit))
+        getCategories.await(1L).map { it.id } shouldBe listOf(id("Reading"))
     }
 
     @Test

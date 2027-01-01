@@ -133,7 +133,7 @@ Go to **Settings > Data and storage > Storage cleanup**. Choose what to remove.
 
 Clearing either cache asks for confirmation. Your downloaded chapters stay on the device.
 
-In v0.9.7, go to **Settings > Data and storage > Space used by downloads** to see which manga take the most space. You can delete one manga’s downloads there.
+In v0.9.7, go to **Settings > Data and storage > Space used by downloads** to see which manga take the most space. Select a manga to review how much space you can free. Queued chapters and files the app can’t identify stay in place. If your storage provider keeps chapters as separate page files, open the manga to manage those chapters individually.
 
 <p align="center"><img src="../visual-guide/v0.9.7/data-storage.png" width="440" alt="Tablet view of Data and storage with Space used by downloads under Storage cleanup"></p>
 <p align="center"><em>Tap Space used by downloads to check individual manga.</em></p>

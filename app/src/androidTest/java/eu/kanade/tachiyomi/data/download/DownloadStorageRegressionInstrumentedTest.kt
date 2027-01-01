@@ -93,6 +93,155 @@ class DownloadStorageRegressionInstrumentedTest {
     }
 
     @Test
+    fun customComicInfoTitleStillRequiresExactChapterUrl() = runBlocking {
+        val fixture = Fixture(temporaryFolder.root)
+        val chapter = fixture.chapter(1)
+        val customTitle = "Renamed series"
+        val archive = fixture.writeArchive(chapter, fixture.web(chapter), series = customTitle)
+        fixture.register()
+        val folder = checkNotNull(fixture.provider.findMangaDir(fixture.manga, fixture.source))
+        val ownership = checkNotNull(fixture.provider.chapterStatusLookup())
+        val listed = checkNotNull(folder.findFile(archive.name))
+
+        assertTrue(ownership.ownsCleanupFolder(folder, fixture.manga))
+        assertFalse(fixture.provider.matchesCleanupChapter(listed, folder, fixture.source, chapter))
+        assertTrue(fixture.provider.matchesCleanupChapter(listed, folder, fixture.source, chapter, customTitle))
+        assertFalse(
+            fixture.provider.matchesCleanupChapter(listed, folder, fixture.source, chapter.copy(url = "/another"), customTitle),
+        )
+    }
+
+    @Test
+    fun downloadSpaceAcceptsPreviousCustomTitleOnlyForAUniqueExactChapterUrl() = runBlocking {
+        val fixture = Fixture(temporaryFolder.root)
+        val chapter = fixture.chapter(1)
+        val wrong = fixture.chapter(2)
+        val ambiguous = fixture.chapter(3)
+        val other = fixture.chapter(4)
+        val previousTitle = "Previous custom title"
+        fixture.source.chapterUrlAliases[other.url] = ambiguous.url
+        val renamed = fixture.writeArchive(chapter, fixture.web(chapter), series = previousTitle)
+        val wrongUrl = fixture.writeArchive(wrong, fixture.web(chapter), series = previousTitle)
+        val ambiguousUrl = fixture.writeArchive(ambiguous, fixture.web(ambiguous), series = previousTitle)
+        fixture.register()
+
+        suspend fun scan(counts: CleanupCounts) = scanDownloadSpace(
+            fixture.provider,
+            fixture.manga,
+            fixture.source,
+            listOf(chapter, wrong, ambiguous, other),
+            counts,
+            stillEligible = { true },
+            withChapter = { _, delete -> delete() },
+        )
+        // The title has been reset so only the exact chapter URL can identify the old download.
+        val preview = CleanupCounts(countOnly = true, isolateDirectories = true)
+        scan(preview)
+        assertEquals(1, preview.downloads)
+
+        val cleanup = CleanupCounts(only = preview.found, isolateDirectories = true)
+        scan(cleanup)
+        assertEquals(1, cleanup.downloads)
+        assertFalse(renamed.exists())
+        assertTrue(wrongUrl.isFile)
+        assertTrue(ambiguousUrl.isFile)
+    }
+
+    @Test
+    fun downloadSpaceDeletesOnlyConfirmedUnambiguousChaptersAndKeepsNewlyQueuedOnes() = runBlocking {
+        val fixture = Fixture(temporaryFolder.root)
+        val directory = fixture.chapter(1)
+        val archive = fixture.chapter(2)
+        val changed = fixture.chapter(3)
+        val queued = fixture.chapter(4)
+        val ambiguous = fixture.chapter(5)
+        val mixed = fixture.chapter(6)
+        val late = fixture.chapter(7)
+        val validDirectory = fixture.writeDirectory(directory, fixture.web(directory))
+        val validArchive = fixture.writeArchive(archive, fixture.web(archive))
+        val changedArchive = fixture.writeArchive(changed, fixture.web(changed))
+        val queuedArchive = fixture.writeArchive(queued, fixture.web(queued))
+        val ambiguousDirectory = fixture.writeDirectory(ambiguous, fixture.web(ambiguous))
+        val ambiguousArchive = fixture.writeArchive(ambiguous, fixture.web(ambiguous))
+        val mixedDirectory = fixture.writeDirectory(mixed, fixture.web(mixed))
+        val nestedNote = mixedDirectory.resolve("notes.txt").apply { writeText("Keep") }
+        val titleNote = fixture.titleFolder.resolve("notes.txt").apply { writeText("Keep") }
+        fixture.register()
+        val chapters = listOf(directory, archive, changed, queued, ambiguous, mixed, late)
+
+        val preview = CleanupCounts(countOnly = true, isolateDirectories = true)
+        scanDownloadSpace(
+            fixture.provider,
+            fixture.manga,
+            fixture.source,
+            chapters,
+            preview,
+            stillEligible = { true },
+            withChapter = { _, delete -> delete() },
+        )
+        assertEquals(4, preview.downloads)
+        assertEquals(
+            validDirectory.listFiles()!!.sumOf { it.length() } + validArchive.length() + changedArchive.length() + queuedArchive.length(),
+            preview.bytes,
+        )
+        assertTrue(validDirectory.isDirectory && validArchive.isFile)
+
+        changedArchive.appendText("changed after confirmation")
+        val lateArchive = fixture.writeArchive(late, fixture.web(late))
+        val cleanup = CleanupCounts(only = preview.found, isolateDirectories = true)
+        scanDownloadSpace(
+            fixture.provider,
+            fixture.manga,
+            fixture.source,
+            chapters,
+            cleanup,
+            stillEligible = { true },
+            withChapter = { chapter, delete -> if (chapter == queued) null else delete() },
+        )
+        assertEquals(2, cleanup.downloads)
+        assertFalse(validDirectory.exists())
+        assertFalse(validArchive.exists())
+        listOf(changedArchive, queuedArchive, ambiguousDirectory, ambiguousArchive, nestedNote, titleNote, lateArchive).forEach {
+            assertTrue(it.name, it.exists())
+        }
+        assertTrue(fixture.titleFolder.isDirectory)
+    }
+
+    @Test
+    fun downloadSpaceKeepsAChapterIfAnotherMatchingDownloadAppearsBeforeConfirmation() = runBlocking {
+        val fixture = Fixture(temporaryFolder.root)
+        val chapter = fixture.chapter(1)
+        val archive = fixture.writeArchive(chapter, fixture.web(chapter))
+        fixture.register()
+        val preview = CleanupCounts(countOnly = true)
+        scanDownloadSpace(
+            fixture.provider,
+            fixture.manga,
+            fixture.source,
+            listOf(chapter),
+            preview,
+            stillEligible = { true },
+            withChapter = { _, delete -> delete() },
+        )
+        assertEquals(1, preview.downloads)
+
+        val directory = fixture.writeDirectory(chapter, fixture.web(chapter))
+        val cleanup = CleanupCounts(only = preview.found)
+        scanDownloadSpace(
+            fixture.provider,
+            fixture.manga,
+            fixture.source,
+            listOf(chapter),
+            cleanup,
+            stillEligible = { true },
+            withChapter = { _, delete -> delete() },
+        )
+        assertEquals(0, cleanup.downloads)
+        assertTrue(archive.isFile)
+        assertTrue(directory.isDirectory)
+    }
+
+    @Test
     fun coldAndWarmChapterDetectionAgreeOnCompletedDownloads() = runBlocking {
         val fixture = Fixture(temporaryFolder.root)
         val directory = fixture.chapter(1)
@@ -253,7 +402,7 @@ class DownloadStorageRegressionInstrumentedTest {
                 if (web != null) resolve(COMIC_INFO_FILE).writeText(comicInfo(series, web))
             }
 
-        fun writeArchive(chapter: Chapter, web: String? = null): File =
+        fun writeArchive(chapter: Chapter, web: String? = null, series: String = manga.ogTitle): File =
             titleFolder.resolve("${chapter.name}.cbz").apply {
                 ZipOutputStream(outputStream()).use { zip ->
                     zip.putNextEntry(ZipEntry("001.jpg"))
@@ -261,7 +410,7 @@ class DownloadStorageRegressionInstrumentedTest {
                     zip.closeEntry()
                     if (web != null) {
                         zip.putNextEntry(ZipEntry(COMIC_INFO_FILE))
-                        zip.write(comicInfo(manga.ogTitle, web).encodeToByteArray())
+                        zip.write(comicInfo(series, web).encodeToByteArray())
                         zip.closeEntry()
                     }
                 }
@@ -275,7 +424,9 @@ class DownloadStorageRegressionInstrumentedTest {
         override val lang = "en"
         override val supportsLatest = false
 
-        override fun getChapterUrl(chapter: SChapter): String = baseUrl + chapter.url
+        val chapterUrlAliases = mutableMapOf<String, String>()
+
+        override fun getChapterUrl(chapter: SChapter): String = baseUrl + (chapterUrlAliases[chapter.url] ?: chapter.url)
     }
 
     // The production in-memory store does not implement sets, which hold the folder claims.

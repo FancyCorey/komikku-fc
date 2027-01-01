@@ -340,8 +340,6 @@ Both switches are on by default in **Settings > Tracking**. When you edit an exi
 <p align="center"><img src="../visual-guide/v0.9.6/tracker-settings.png" width="420" alt="Choose whether to find matching titles automatically and whether to send your edits to linked accounts."></p>
 <p align="center"><em>v0.9.6 development build · Choose whether to find matching titles automatically and whether to send your edits to linked accounts.</em></p>
 
-**Sync with your trackers** stays open after **Send to tracker** so you can send to another account. In v0.9.7, a detail you left blank never clears the tracker’s. Earlier versions can clear it, so check the values first.
-
 **New in v0.9.7** · Your progress comes first in the tracking sheet, followed by your linked trackers. To move a tracker up, open its menu and choose **Show first**. Tap a service under **Add tracking** to link it. Sync, settings and **Remove local tracking** are in the menu beside **Your progress**.
 
 <p align="center"><img src="../visual-guide/v0.9.7/tracker-show-first.png" width="280" alt="A linked tracker’s menu with Show first above Open in browser"></p>
@@ -392,6 +390,14 @@ The enhanced-services section lists integrations tied to compatible manga source
 Applying local progress marks chapters read; it does not make later chapters unread or create missing pages. If you mark an earlier chapter unread but leave the tracker farther ahead, the next load or refresh can mark it read again. Check the saved tracker progress when you want to move your reading position back.
 
 <p align="center"><a href="../diagrams/guide-flows/local-tracking/connect-an-external-tracker.svg"><img src="../diagrams/guide-flows/local-tracking/connect-an-external-tracker.svg" width="393" alt="Reuse a verified group link. Choose manually if tracker entries conflict."></a></p>
+
+## Compare and sync tracking details
+
+Open **Sync with your trackers** from the menu beside **Your progress**. Compare the details that differ and choose which value to keep, or choose **Leave them as they are**. A blank local field stays blank unless you choose to fill it. Sending other changes leaves the tracker’s value for that field in place. If a change fails, reopen **Sync with your trackers** to retry the failed part.
+
+## Restore an earlier tracking value
+
+Open **Earlier values** in the tracking menu. Find the detail and date you want, then tap **Restore**. The value you replace is also saved in **Earlier values**, so you can restore it again later.
 
 ## When progress looks wrong
 

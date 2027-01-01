@@ -26,6 +26,8 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.AlternateSourceBridgeBa
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CrossSourceGroupPrimaryRestorePolicy
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CrossSourceIdentityBackupPolicy
 import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
+import eu.kanade.tachiyomi.data.sync.hasChapterMarks
+import eu.kanade.tachiyomi.data.sync.hasNewChapterMarks
 import eu.kanade.tachiyomi.data.sync.optional.OptionalSync
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -67,7 +69,28 @@ abstract class SyncService(
         val local = SyncBackupPolicy.outgoing(checkNotNull(syncData.backup), tasteProfile)
         val previous = remote?.backup
         val mergeOrdinary = remote?.mergeOrdinary == true
-        val ordinary = if (mergeOrdinary) mergeOrdinaryData(local, checkNotNull(previous)) else local
+        val merged = if (mergeOrdinary) mergeOrdinaryData(local, checkNotNull(previous)) else local
+        // Marks follow the library rows chosen by ordinary sync. A remote-only mark never
+        // brings back a title excluded by the normal same-device path.
+        val hasMarkData = local.backupManga.any { it.savesChapterMarks || it.hasChapterMarks() } ||
+            previous?.backupManga.orEmpty().any { it.savesChapterMarks || it.hasChapterMarks() }
+        val syncChapters = hasMarkData && syncPreferences.getSyncSettings().chapters
+        val localRows = if (hasMarkData) local.backupManga.associateBy { it.source to it.url } else emptyMap()
+        val remoteRows = if (hasMarkData) previous?.backupManga.orEmpty().associateBy { it.source to it.url } else emptyMap()
+        // An unchanged ETag can be our own upload from before a local restore finished.
+        val restoreMarks = !mergeOrdinary && syncChapters && localRows.any { (key, row) ->
+            row.favorite && remoteRows[key]?.hasNewChapterMarks(row.hiddenChapters, row.bookmarkedPages) == true
+        }
+        val ordinary = if (hasMarkData) {
+            merged.copy(
+                backupManga = merged.backupManga.map { row ->
+                    val key = row.source to row.url
+                    row.withMergedChapterMarks(localRows[key].takeIf { syncChapters }, remoteRows[key])
+                },
+            )
+        } else {
+            merged
+        }
         val taste = if (tasteProfile && previous != null) mergeTasteData(local, previous) else local
         val upload = SyncBackupPolicy.withRemoteSections(ordinary, previous, taste, tasteProfile)
         // A run started with consent may have spent time waiting for the remote read.
@@ -75,8 +98,31 @@ abstract class SyncService(
         currentCoroutineContext().ensureActive()
         // KMK: Drive prepares at its conditional write, after journal reconciliation.
         val wire = if (this is GoogleDriveSyncService) upload else optional?.prepare(upload, previous) ?: upload
+        check(!hasMarkData || syncChapters == syncPreferences.getSyncSettings().chapters)
         push(syncData.copy(backup = wire), remote?.revision)
-        return SyncResult(upload, mergeOrdinary)
+        return SyncResult(upload, mergeOrdinary || restoreMarks)
+    }
+
+    // HTTP sync has no common base for marks. An absent mark can be an older or incomplete capture.
+    private fun BackupManga.withMergedChapterMarks(local: BackupManga?, remote: BackupManga?): BackupManga {
+        val hidden = (local?.hiddenChapters.orEmpty() + remote?.hiddenChapters.orEmpty()).distinct()
+        val pages = (local?.bookmarkedPages.orEmpty() + remote?.bookmarkedPages.orEmpty()).distinct()
+        val saves = local?.savesChapterMarks == true || remote?.savesChapterMarks == true
+        val missingParents = if ((hidden.isNotEmpty() || pages.isNotEmpty()) && remote != null) {
+            val markedUrls = hidden.toHashSet()
+            pages.mapTo(markedUrls) { it.url }
+            val existingUrls = chapters.mapTo(hashSetOf()) { it.url }
+            remote.chapters.filter { it.url in markedUrls && it.url !in existingUrls }
+        } else {
+            emptyList()
+        }
+        if (missingParents.isEmpty() && hidden == hiddenChapters && pages == bookmarkedPages && saves == savesChapterMarks) return this
+        return snapshotRow().apply {
+            chapters = chapters + missingParents
+            hiddenChapters = hidden
+            bookmarkedPages = pages
+            savesChapterMarks = saves
+        }
     }
 
     // KMK: preserve the existing section owners without exposing retry inputs to the mutable legacy merge.

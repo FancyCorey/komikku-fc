@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import eu.kanade.tachiyomi.data.download.DownloadSpaceDeletion
 import exh.recs.TestInjektSupport
 import exh.util.LocalEvaluationMode
 import kotlinx.collections.immutable.persistentListOf
@@ -35,7 +36,10 @@ class DownloadSpaceComposeTest {
     fun nothingIsDeletedBeforeTheQuestionIsAnswered() {
         val big = Manga.create().copy(id = 1, ogTitle = "Big")
         val small = Manga.create().copy(id = 2, ogTitle = "Small")
-        val deleted = mutableListOf<Long>()
+        val checked = mutableListOf<Long>()
+        val deleted = mutableListOf<DownloadSpaceDeletion>()
+        val plan = DownloadSpaceDeletion(big, 1_000, setOf("verified-file"))
+        var deletion by mutableStateOf<DownloadSpaceDeletion?>(null)
         compose.setContent {
             CompositionLocalProvider(LocalEvaluationMode provides false) {
                 DownloadSpaceContent(
@@ -45,20 +49,54 @@ class DownloadSpaceComposeTest {
                             DownloadSpaceScreenModel.Item(big, "Source", 5_000_000),
                             DownloadSpaceScreenModel.Item(small, "Source", 1_000),
                         ),
+                        deletion = deletion,
                     ),
                     navigateUp = {},
                     onOpen = {},
-                    onDelete = { deleted += it.id },
+                    onCheckDelete = { checked += it.id },
+                    onCancelDelete = { deletion = null },
+                    onConfirmDelete = { deleted += it },
                 )
             }
         }
         val deleteButton = compose.onAllNodesWithContentDescription("Delete").onFirst()
         deleteButton.performClick()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(listOf(1L), checked)
+            assertEquals(emptyList<DownloadSpaceDeletion>(), deleted)
+            deletion = plan
+        }
         compose.onNodeWithText("Cancel").performClick()
-        compose.runOnIdle { assertEquals(emptyList<Long>(), deleted) }
+        compose.runOnIdle { assertEquals(emptyList<DownloadSpaceDeletion>(), deleted) }
         deleteButton.performClick()
+        compose.runOnIdle { deletion = plan }
         compose.onNodeWithText("Delete").performClick()
-        compose.runOnIdle { assertEquals(listOf(1L), deleted) }
+        compose.runOnIdle { assertEquals(listOf(plan), deleted) }
+    }
+
+    @Test
+    fun documentFoldersOfferChapterManagementWithoutDeleteConfirmation() {
+        val manga = Manga.create().copy(id = 1, ogTitle = "Big")
+        val opened = mutableListOf<Long>()
+        compose.setContent {
+            CompositionLocalProvider(LocalEvaluationMode provides false) {
+                DownloadSpaceContent(
+                    state = DownloadSpaceScreenModel.State(
+                        progress = null,
+                        deletion = DownloadSpaceDeletion(manga, 0, emptySet(), skippedDocumentFolders = true),
+                    ),
+                    navigateUp = {},
+                    onOpen = { opened += it.id },
+                    onCheckDelete = {},
+                    onConfirmDelete = { error("Document folders cannot be deleted by this screen") },
+                )
+            }
+        }
+        compose.onNodeWithText("unpacked chapters in document folders", substring = true).assertExists()
+        compose.onNodeWithText("Delete").assertDoesNotExist()
+        compose.onNodeWithText("Open manga").performClick()
+        compose.runOnIdle { assertEquals(listOf(1L), opened) }
     }
 
     @Test
@@ -66,7 +104,7 @@ class DownloadSpaceComposeTest {
         var state by mutableStateOf(DownloadSpaceScreenModel.State(progress = 0.5f))
         compose.setContent {
             CompositionLocalProvider(LocalEvaluationMode provides false) {
-                DownloadSpaceContent(state, navigateUp = {}, onOpen = {}, onDelete = {})
+                DownloadSpaceContent(state, navigateUp = {}, onOpen = {}, onCheckDelete = {})
             }
         }
         compose.onNodeWithText("No downloads").assertDoesNotExist()
@@ -81,7 +119,7 @@ class DownloadSpaceComposeTest {
         var hide by mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalEvaluationMode provides hide) {
-                DownloadSpaceContent(state, navigateUp = {}, onOpen = {}, onDelete = {})
+                DownloadSpaceContent(state, navigateUp = {}, onOpen = {}, onCheckDelete = {})
             }
         }
         compose.onNodeWithText("Real name", substring = true).assertExists()

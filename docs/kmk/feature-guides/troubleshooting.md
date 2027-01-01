@@ -127,6 +127,10 @@ For interrupted restores and supported Undo actions, see [Backups](backups.md) a
 <p align="center"><img src="../visual-guide/v0.9.3-dev/advanced.png" width="280" alt="The app closes or an action stops partway through — Find Share crash logs under Advanced"></p>
 <p align="center"><em>v0.9.3 development build · Find Share crash logs under Advanced.</em></p>
 
+## Skip an app update
+
+Choose **Skip this version** on the update screen to stop reminders for it. The app can still offer later versions. To check for the skipped update yourself, go to **More > About > Check for updates**.
+
 ## Notifications
 
 In v0.9.7, tapping a notification opens the page it’s about. If it concerns a setting, the app opens Settings and briefly highlights that setting.

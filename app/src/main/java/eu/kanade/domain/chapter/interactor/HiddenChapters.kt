@@ -37,6 +37,33 @@ class HiddenChapters(
         hidden_chaptersQueries.getUrlsHiddenByUser(mangaId)
     }
 
+    /** Keep manual hides for one-to-one replacements with no retained same-group parts. */
+    suspend fun carryOver(
+        hiddenUrls: Set<String>,
+        removed: List<Chapter>,
+        replacements: List<Chapter>,
+        retained: List<Chapter>,
+    ) {
+        if (hiddenUrls.isEmpty() || replacements.isEmpty()) return
+
+        val retainedKeys = retained.filter { it.isRecognizedNumber }.mapTo(hashSetOf()) { it.replacementKey }
+        val removedByIdentity = removed.filter { it.isRecognizedNumber }.groupBy { it.replacementKey }
+        val toHide = replacements.filter { it.isRecognizedNumber }.groupBy { it.replacementKey }
+            .mapNotNull { (key, added) ->
+                if (key in retainedKeys) return@mapNotNull null
+                val old = removedByIdentity[key]?.singleOrNull()
+                if (old != null && old.url in hiddenUrls) added.singleOrNull() else null
+            }
+        if (toHide.isEmpty()) return
+
+        handler.await(inTransaction = true) {
+            toHide.forEach { hidden_chaptersQueries.hide(it.id, byUser = true) }
+        }
+    }
+
+    private val Chapter.replacementKey
+        get() = chapterNumber to scanlator.orEmpty().trim()
+
     /** @param exact also show what is hidden here but isn't in [urls]. */
     suspend fun restore(mangaId: Long, urls: Collection<String>, exact: Boolean) {
         if (urls.isNotEmpty() || exact) {

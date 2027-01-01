@@ -8,6 +8,8 @@ import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupTracking
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.alignCategories
+import eu.kanade.tachiyomi.data.backup.models.matchBackupCategories
+import eu.kanade.tachiyomi.data.backup.models.matchCategories
 import eu.kanade.tachiyomi.data.sync.driveChanges
 import eu.kanade.tachiyomi.data.sync.sameDriveState
 import io.kotest.matchers.shouldBe
@@ -16,6 +18,37 @@ import tachiyomi.domain.library.service.LibraryPreferences
 
 class DriveSubCategoryTest {
     private val settings = SyncSettings()
+
+    @Test
+    fun `a flat category cannot claim both subcategories during restore or sync`() {
+        val rows = library("Manga", "Manhwa", "Manga/Reading", "Manhwa/Reading").backupCategories
+        val flatRow = library("Reading").backupCategories.single()
+        val existing = listOf(flatRow.toCategory(10))
+        for (order in listOf(rows, rows.reversed())) {
+            matchBackupCategories(order, listOf(flatRow)).isEmpty() shouldBe true
+            for (sync in listOf(false, true)) {
+                matchCategories(order, existing, sync).isEmpty() shouldBe true
+                val restored = existing + rows.map { row ->
+                    val parent = rows.find { it.name == row.parent }
+                    row.toCategory(row.id).copy(parentId = parent?.id)
+                }
+                val matched = matchCategories(order, restored, sync)
+                rows.map { matched[it]?.id } shouldBe listOf(1L, 2L, 3L, 4L)
+                rows.takeLast(2).map { matched[it]?.parentId } shouldBe listOf(1L, 2L)
+            }
+        }
+    }
+
+    @Test
+    fun `an exact path leaves the other unambiguous move available`() {
+        val rows = library("Manga", "Manga/Reading", "Manhwa/Reading").backupCategories
+        val saved = library("Manga", "Manga/Reading", "Reading").backupCategories
+        val db = saved.map { it.toCategory(it.id).copy(parentId = if (it.parent == "Manga") 1L else null) }
+        val matches = matchCategories(rows, db)
+        rows.map { matches[it]?.id } shouldBe listOf(1L, 2L, 3L)
+        val prefs = matchBackupCategories(rows, saved)
+        rows.map { prefs[it]?.id } shouldBe listOf(1L, 2L, 3L)
+    }
 
     /** Categories are "Main" or "Main/Sub". An older version doesn't say where one belongs. */
     private fun library(vararg paths: String, old: Boolean = false, firstId: Long = 1, manga: Map<Int, List<String>> = emptyMap()): Backup {

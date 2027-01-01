@@ -41,11 +41,16 @@ internal fun matchCategories(
     val exact = backup.mapNotNull { category -> byKey[category.key]?.let { category to it } }.toMap()
     val taken = exact.values.mapTo(hashSetOf()) { it.id }
     val free = byKey.values.filterNot { it.id in taken }.groupBy { it.name }
-    return exact + backup.filterNot { it in exact }.mapNotNull { category ->
+    val unmatched = backup.filterNot { it in exact }
+    val demand = unmatched.groupingBy { it.name }.eachCount()
+    return exact + unmatched.mapNotNull { category ->
+        // A single flat entry cannot tell us which of two different paths it belongs to.
+        // Keep it intact and create both paths instead of reparenting the same row twice.
+        if (demand[category.name] != 1) return@mapNotNull null
         val candidates = free[category.name].orEmpty()
         val match = when {
             isSync && category.parent != null -> candidates.singleOrNull()
-            category.parent.isNullOrEmpty() -> candidates.firstOrNull()
+            category.parent.isNullOrEmpty() -> candidates.singleOrNull()
             // A main category from before it was put in this one
             else -> candidates.find { it.parentId == null && saved.subCategoriesOf(it.id).isEmpty() }
         }
@@ -58,8 +63,10 @@ internal fun matchBackupCategories(from: List<BackupCategory>, to: List<BackupCa
     val byKey = to.associateBy { it.key }
     val taken = from.mapNotNullTo(hashSetOf()) { category -> category.key.takeIf { it in byKey } }
     val free = to.filterNot { it.key in taken }.groupBy { it.name }
+    val demand = from.filterNot { it.key in byKey }.groupingBy { it.name }.eachCount()
     return from.mapNotNull { category ->
-        (byKey[category.key] ?: free[category.name]?.singleOrNull())?.let { category to it }
+        val match = byKey[category.key] ?: free[category.name]?.singleOrNull()?.takeIf { demand[category.name] == 1 }
+        match?.let { category to it }
     }.toMap()
 }
 

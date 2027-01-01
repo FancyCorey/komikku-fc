@@ -10,8 +10,10 @@ import tachiyomi.domain.history.model.History
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
+import java.util.UUID
 
 internal fun latestCompletedDownloadCandidate(chapters: List<Chapter>, history: List<History>): Chapter? {
     val completed = chapters.filter { it.read }.associateBy { it.id }
@@ -26,11 +28,13 @@ internal fun unambiguousDownloadNames(
     chapters: List<Chapter>,
     eligible: Set<Long>,
     provider: DownloadProvider,
+    ignoreCase: Boolean = false,
 ): Map<String, Chapter> {
     val owners = mutableMapOf<String, Chapter>()
     val ambiguous = hashSetOf<String>()
     for (chapter in chapters) {
-        for (name in provider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)) {
+        for (candidate in provider.getValidChapterDirNames(chapter.name, chapter.scanlator, chapter.url)) {
+            val name = if (ignoreCase) candidate.lowercase() else candidate
             val previous = owners.put(name, chapter)
             if (previous != null && previous.id != chapter.id) ambiguous.add(name)
         }
@@ -60,6 +64,7 @@ internal data class OutsideLibraryDownloads(val downloads: Int, val titles: Int,
 internal class CleanupCounts(
     private val countOnly: Boolean = false,
     private val only: Set<String>? = null,
+    private val isolateDirectories: Boolean = false,
     private val identity: (File, BasicFileAttributes) -> Any? = ::localFileKey,
 ) {
     private fun File.stamp(directory: Boolean = false): FileStamp? {
@@ -102,7 +107,10 @@ internal class CleanupCounts(
                 }
             },
         )
-        return if (countOnly) found.add(token) else token in only.orEmpty()
+        if (!countOnly) return token in only.orEmpty()
+        if (!found.add(token)) return false
+        bytes += if (pages.isEmpty()) stamp.size else pages.values.sumOf { it.size }
+        return true
     }
 
     private suspend fun UniFile.deleteVerifiedDownload(
@@ -133,13 +141,19 @@ internal class CleanupCounts(
         }
         if (!isDirectory) return null
         // Document providers have no empty-directory-only delete. Keep the entire chapter in that case.
-        if (uri.scheme != "file") return false
+        if (uri.scheme != "file") {
+            if (!isolateDirectories) return false
+            if (!eligible() || !outsideLibrary()) return null
+            skippedDocumentFolders = true
+            return false
+        }
         val directory = File(uri.path ?: return null)
         val before = directory.chapterFiles() ?: return null
         if (!eligible() || directory.chapterFiles() != before) return null
         if (!outsideLibrary()) return null
         if (!confirmed(before.directory, before.children)) return null
         if (countOnly) return true
+        if (isolateDirectories) return directory.deleteIsolated(before)
         // File.delete refuses nonempty directories, including when a new child arrives during removal.
         for ((child, stamp) in before.children) {
             if (child.stamp() != stamp || !child.delete()) return false
@@ -148,15 +162,69 @@ internal class CleanupCounts(
         return directory.delete()
     }
 
+    private fun File.deleteIsolated(before: ChapterFiles): Boolean {
+        if (chapterFiles() != before) return false
+        // Never remove pages from a directory still published under its completed chapter name.
+        val isolated = File(parentFile, ".kmk-cleanup-${UUID.randomUUID()}${Downloader.TMP_DIR_SUFFIX}")
+        Files.move(toPath(), isolated.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        var removed = false
+        try {
+            removed = isolated.deleteVerifiedContents(before)
+            return removed
+        } finally {
+            if (!removed) retainedDirectory = true
+        }
+    }
+
+    private fun File.deleteVerifiedContents(before: ChapterFiles): Boolean {
+        val moved = chapterFiles() ?: return false
+        if (moved.directory.key != before.directory.key ||
+            moved.children.mapKeys { it.key.name } != before.children.mapKeys { it.key.name }
+        ) {
+            return false
+        }
+        // Keep the metadata until the pages are gone. A new or replaced file stays in the isolated folder.
+        for ((child, stamp) in moved.children.entries.sortedBy { it.key.name == COMIC_INFO_FILE }) {
+            if (child.stamp() != stamp || !child.delete()) return false
+        }
+        return stamp(directory = true)?.key == before.directory.key && delete()
+    }
+
     var titles = 0
     var downloads = 0
     var incomplete = false
+    var bytes = 0L
+        private set
+    var skippedDocumentFolders = false
+        private set
+    var retainedDirectory = false
+        private set
     val found = mutableSetOf<String>()
 
     suspend fun deleteKnownDownloads(
         folder: UniFile,
         names: Set<String>,
-        outsideLibrary: suspend () -> Boolean = { true },
+        stillEligible: suspend (String, UniFile) -> Boolean,
+    ) = deleteKnownDownloads(folder, names, outsideLibrary = { true }, stillEligible = stillEligible)
+
+    suspend fun deleteKnownDownloads(
+        folder: UniFile,
+        names: Set<String>,
+        outsideLibrary: suspend () -> Boolean,
+        stillEligible: suspend (String, UniFile) -> Boolean,
+    ) = deleteKnownDownloads(
+        folder,
+        names,
+        outsideLibrary,
+        withCandidate = { _, delete -> delete() },
+        stillEligible = stillEligible,
+    )
+
+    suspend fun deleteKnownDownloads(
+        folder: UniFile,
+        names: Set<String>,
+        outsideLibrary: suspend () -> Boolean,
+        withCandidate: suspend (String, suspend () -> Boolean?) -> Boolean?,
         stillEligible: suspend (String, UniFile) -> Boolean,
     ) {
         val removed = mutableListOf<String>()
@@ -165,8 +233,8 @@ internal class CleanupCounts(
             if (name == null || name !in names) continue
             val file = matches.singleOrNull() ?: continue
             try {
-                val deleted = file.deleteVerifiedDownload(folder, name, outsideLibrary) {
-                    stillEligible(name, file)
+                val deleted = withCandidate(name) {
+                    file.deleteVerifiedDownload(folder, name, outsideLibrary) { stillEligible(name, file) }
                 } ?: continue
                 when {
                     !deleted -> incomplete = true

@@ -2,9 +2,13 @@ package eu.kanade.domain.chapter.interactor
 
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import eu.kanade.domain.chapter.model.toSChapter
+import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import exh.recs.TestInjektSupport
 import exh.recs.links.catalogueTestDatabase
 import io.kotest.matchers.shouldBe
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
@@ -14,6 +18,7 @@ import tachiyomi.data.AndroidDatabaseHandler
 import tachiyomi.data.Database
 import tachiyomi.data.chapter.ChapterRepositoryImpl
 import tachiyomi.data.manga.MangaRepositoryImpl
+import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.manga.interactor.SetMangaChapterFlags
 
@@ -22,6 +27,7 @@ class HiddenChaptersTest {
     private lateinit var chapters: ChapterRepositoryImpl
     private lateinit var manga: MangaRepositoryImpl
     private lateinit var hidden: HiddenChapters
+    private lateinit var sync: SyncChaptersWithSource
 
     @BeforeEach
     fun open() {
@@ -33,6 +39,19 @@ class HiddenChaptersTest {
         chapters = ChapterRepositoryImpl(handler)
         manga = MangaRepositoryImpl(handler)
         hidden = HiddenChapters(handler)
+        sync = SyncChaptersWithSource(
+            downloadManager = mockk(),
+            downloadProvider = mockk(),
+            chapterRepository = chapters,
+            shouldUpdateDbChapter = mockk { every { await(any(), any()) } returns false },
+            updateManga = mockk(relaxed = true),
+            updateChapter = mockk(),
+            getChaptersByMangaId = GetChaptersByMangaId(chapters),
+            getExcludedScanlators = GetExcludedScanlators(handler),
+            libraryPreferences = mockk { every { markDuplicateReadChapterAsRead.get() } returns emptySet() },
+            hiddenChapters = hidden,
+            pageBookmarks = PageBookmarks(handler),
+        )
         execute(
             "INSERT INTO mangas(_id, source, url, title, status, favorite, initialized, viewer, chapter_flags, " +
                 "cover_last_modified, date_added) VALUES (1, 1, '/1', 'One', 0, 1, 1, 0, 0, 0, 0), " +
@@ -64,7 +83,13 @@ class HiddenChaptersTest {
     ).value
 
     private suspend fun listed() = chapters.getChapterByMangaId(1, applyFilter = true).map { it.id }.sorted()
+    private suspend fun listedUrls() = chapters.getChapterByMangaId(1, applyFilter = true).map { it.url }
     private suspend fun chapter(id: Long): Chapter = chapters.getChapterByMangaId(1).single { it.id == id }
+
+    private suspend fun replace(removed: Set<String>, vararg replacements: Chapter) {
+        val retained = chapters.getChapterByMangaId(1).filterNot { it.url in removed }
+        sync.await((retained + replacements).map { it.toSChapter() }, manga.getMangaById(1), mockk())
+    }
 
     private suspend fun showOnce(once: Boolean) {
         SetMangaChapterFlags(manga).awaitSetShowOnce(manga.getMangaById(1), once)
@@ -133,6 +158,80 @@ class HiddenChaptersTest {
         hidden.getUrls(1) shouldBe listOf("/a1")
         hidden.restore(1, emptyList(), exact = false)
         hidden.getUrls(1) shouldBe listOf("/a1")
+    }
+
+    @Test
+    fun `a manual hide follows a unique URL replacement within the same group`(): Unit = runBlocking {
+        val old = chapter(11)
+        hidden.hide(listOf(old))
+
+        replace(setOf(old.url), old.copy(url = "/a1-new"))
+
+        hidden.getUrls(1) shouldBe listOf("/a1-new")
+        chapters.getChapterByMangaId(1).map { it.url }.toSet() shouldBe setOf("/a1-new", "/b1", "/b2", "/n")
+        listedUrls().toSet() shouldBe setOf("/b1", "/b2", "/n")
+    }
+
+    @Test
+    fun `a manual hide does not follow a different group`(): Unit = runBlocking {
+        val old = chapter(11)
+        hidden.hide(listOf(old))
+
+        replace(setOf(old.url), old.copy(url = "/c1", scanlator = "C"))
+
+        hidden.getUrls(1) shouldBe emptyList()
+        listedUrls().toSet() shouldBe setOf("/c1", "/b1", "/b2", "/n")
+    }
+
+    @Test
+    fun `a manual hide does not follow multiple same-group replacements`(): Unit = runBlocking {
+        val old = chapter(11)
+        hidden.hide(listOf(old))
+
+        replace(setOf(old.url), old.copy(url = "/a1-part1"), old.copy(url = "/a1-part2"))
+
+        hidden.getUrls(1) shouldBe emptyList()
+        listedUrls().toSet() shouldBe setOf("/a1-part1", "/a1-part2", "/b1", "/b2", "/n")
+    }
+
+    @Test
+    fun `a visible removed chapter also counts toward replacement ambiguity`(): Unit = runBlocking {
+        val old = chapter(11)
+        val other = old.copy(url = "/a1-part2")
+        chapters.addAll(listOf(other))
+        hidden.hide(listOf(old))
+
+        replace(setOf(old.url, other.url), old.copy(url = "/a1-new"))
+
+        hidden.getUrls(1) shouldBe emptyList()
+        listedUrls().toSet() shouldBe setOf("/a1-new", "/b1", "/b2", "/n")
+    }
+
+    @Test
+    fun `a retained same-group part makes a URL replacement ambiguous`(): Unit = runBlocking {
+        val firstPart = chapter(11)
+        val secondPart = firstPart.copy(url = "/a1-part2", name = "Ch 1 Part 2")
+        val thirdPart = firstPart.copy(url = "/a1-part3", name = "Ch 1 Part 3")
+        chapters.addAll(listOf(secondPart))
+        hidden.hide(listOf(firstPart))
+
+        replace(setOf(firstPart.url), thirdPart)
+
+        hidden.getUrls(1) shouldBe emptyList()
+        listedUrls().toSet() shouldBe setOf(secondPart.url, thirdPart.url, "/b1", "/b2", "/n")
+    }
+
+    @Test
+    fun `an automatically hidden copy stays distinct from a manual hide after a URL change`(): Unit = runBlocking {
+        showOnce(true)
+        val old = chapter(11)
+        listedUrls().toSet() shouldBe setOf("/b1", "/b2", "/n")
+
+        replace(setOf(old.url), old.copy(url = "/a1-new"))
+
+        hidden.getUrls(1) shouldBe emptyList()
+        showOnce(false)
+        listedUrls().toSet() shouldBe setOf("/a1-new", "/b1", "/b2", "/n")
     }
 
     @Test

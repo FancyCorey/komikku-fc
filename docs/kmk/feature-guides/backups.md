@@ -39,11 +39,19 @@ For a backup of linked reading progress, include **Ratings, tags and manga group
 <p align="center"><img src="../visual-guide/v0.9.3/backup-options.png" width="280" alt="What Komikku FC adds to a backup — Include Local tracking to keep progress alongside your library"></p>
 <p align="center"><em>v0.9.3 · Include Local tracking to keep progress alongside your library.</em></p>
 
+## Syncing across app versions
+
+Before your first v0.9.7 sync, turn sync off on every device still running an older version. In **Settings > Data and storage > Sync**, set **Service** to **Off**. Wait until every device is updated to v0.9.7 before turning sync back on.
+
+- **Google Drive:** An older version may stop syncing if the shared Drive file contains data it can’t read.
+- **WebDAV:** Some v0.8 releases can sync and overwrite the shared copy without keeping data added by newer versions. A sync that appears to succeed on an older device can drop newer data from WebDAV.
+- **WebDAV and SyncYomi:** Removing an individual page bookmark or unhiding a chapter leaves no deletion record for these services to sync. A copy that still has the bookmark or hide can bring it back on the next sync. This can happen even after every device is updated.
+
 ## Choose what to sync
 
 In **Settings → Data and storage → Sync → Choose what to sync**, **Ratings, tags and manga groups** is off until you enable it on this device. Turn it on to sync ratings, tag choices, linked and preferred versions, source-quality signals, and saved alternate-source pairs and chapter matches. Turning it off stops sending changes from this device and stops applying incoming taste data here. When sync rewrites a backup it has read, it keeps the taste data already on the server.
 
-**Update all devices to v0.9.7** before using the two options below. Leave sync off on older devices until you update them. Both are off by default. Turn on the ones you want on each device.
+Before using the two options below, follow the steps for [syncing across app versions](#syncing-across-app-versions). Both options are off by default. Turn on the ones you want on each device.
 
 - **Tracked manga** shares local status, progress, groups, lists, dates, scores and sharing exceptions. Local files and groups with private links stay on the device. Tap **Sync now**, then return to **Choose what to sync** to review your first merge. If both devices changed the same entry, choose what to keep. Tap **Later** to leave those changes pending. **Tracking** is a separate option for external tracker entries.
 - **Saved For You pages** lets you send a selection without replacing the other device’s feed. Open **Browse → For You**, tap **Save for other devices** in the menu, review the visible manga and save. The page includes titles, source names, manga addresses, order and the date you saved it.
@@ -86,7 +94,7 @@ If you close Google’s permission screen before finishing, return to **Sign in*
 
 **Returning after a long break in Fix 1.** Suppose you remove a series on your phone while your tablet is offline. When the tablet reconnects, sync checks what changed since its last completed sync. Opening the tablet or having a larger library doesn’t give it priority. A category you rename can still appear under both names on another device.
 
-**Update every device.** After a device with v0.9.7 syncs, older versions can’t read the Drive file and their sync fails. Update the app on each device, then tap **Sync now** again.
+If you’re updating more than one device, follow the steps for [syncing across app versions](#syncing-across-app-versions) before you tap **Sync now**.
 
 **Different choices on two devices.** If you set a different reading mode or chapter sort for the same manga on each device, the choice already in Drive is used. If you wrote different notes, sync pauses so you can check both copies.
 

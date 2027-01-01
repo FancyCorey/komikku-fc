@@ -324,6 +324,56 @@ class DownloadManager(
 
     suspend fun awaitQueueRestore() = downloader.queueRestoreJob.join()
 
+    internal suspend fun prepareDownloadSpaceDeletion(manga: Manga): DownloadSpaceDeletion {
+        val counts = CleanupCounts(countOnly = true, isolateDirectories = true)
+        scanDownloadsForSpace(manga, counts, deleting = false)
+        return DownloadSpaceDeletion(manga, counts.bytes, counts.found.toSet(), counts.skippedDocumentFolders)
+    }
+
+    internal suspend fun deleteDownloadSpaceDownloads(plan: DownloadSpaceDeletion): CleanupCounts {
+        val counts = CleanupCounts(only = plan.files, isolateDirectories = true)
+        if (plan.files.isEmpty()) return counts
+        try {
+            scanDownloadsForSpace(plan.manga, counts, deleting = true)
+        } finally {
+            // A provider error can occur after removing a file. Recheck disk instead of evicting by chapter name.
+            cache.invalidateCache()
+        }
+        counts.titles = if (counts.downloads > 0) 1 else 0
+        counts.incomplete = counts.incomplete || counts.downloads != plan.files.size
+        return counts
+    }
+
+    private suspend fun scanDownloadsForSpace(manga: Manga, counts: CleanupCounts, deleting: Boolean) {
+        checkNotNull(provider.awaitSourceFolderRegistration())
+        val source = sourceManager.get(manga.source)?.takeUnless { it.isLocal() } ?: return
+        val getManga = Injekt.get<GetManga>()
+        val current = getManga.await(manga.id) ?: return
+        if (current.source != manga.source || current.url != manga.url || current.ogTitle != manga.ogTitle) return
+        val chapters = checkNotNull(Injekt.get<GetChaptersByMangaId>().awaitOrNull(manga.id))
+            .filter { it.mangaId == manga.id }
+        scanDownloadSpace(
+            provider,
+            current,
+            source,
+            chapters,
+            counts,
+            stillEligible = { chapter ->
+                val live = getChapter.await(chapter.id) ?: return@scanDownloadSpace false
+                val liveManga = getManga.await(manga.id) ?: return@scanDownloadSpace false
+                live.mangaId == chapter.mangaId && live.url == chapter.url &&
+                    live.name == chapter.name && live.scanlator == chapter.scanlator &&
+                    liveManga.source == manga.source && liveManga.url == manga.url && liveManga.ogTitle == manga.ogTitle &&
+                    liveManga.title == current.title &&
+                    sourceManager.get(manga.source) === source &&
+                    queueState.value.none { it.chapter.id == chapter.id }
+            },
+            withChapter = { chapter, delete ->
+                if (deleting) downloader.cleanUnqueuedChapter(chapter, delete) else delete()
+            },
+        )
+    }
+
     /** With [confirmed], deletes nothing the reader wasn't told about. */
     internal fun startOutsideLibraryCleanup(confirmed: OutsideLibraryDownloads? = null) =
         startChapterCleanup(readOnly = false, only = confirmed?.found)

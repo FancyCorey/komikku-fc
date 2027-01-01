@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupMergedMangaReference
 import eu.kanade.tachiyomi.data.backup.models.BackupPageBookmark
 import eu.kanade.tachiyomi.data.backup.models.BackupTracking
 import eu.kanade.tachiyomi.data.backup.models.matchCategories
+import eu.kanade.tachiyomi.data.sync.service.isDriveRestartOf
 import exh.EXHMigrations
 import exh.source.MERGED_SOURCE_ID
 import tachiyomi.data.DatabaseHandler
@@ -41,9 +42,15 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Restore may advance a known entry but never replaces the user's binding. */
-internal fun mergeRestoredTrack(saved: Track, incoming: Track): Track =
+internal fun mergeRestoredTrack(
+    saved: Track,
+    incoming: Track,
+    protectDriveRestart: Boolean = false,
+    isRestart: (Track, Track) -> Boolean = { current, completed -> current.isDriveRestartOf(completed) },
+): Track =
     if (saved.hasSameRemoteEntry(incoming) && incoming.lastChapterRead.isFinite() &&
-        incoming.lastChapterRead > saved.lastChapterRead
+        incoming.lastChapterRead > saved.lastChapterRead &&
+        (!protectDriveRestart || !isRestart(saved, incoming))
     ) {
         saved.copy(lastChapterRead = incoming.lastChapterRead)
     } else {
@@ -461,7 +468,7 @@ class MangaRestorer(
      * @param manga the manga whose categories have to be restored.
      * @param categories the categories to restore.
      */
-    private suspend fun restoreCategories(
+    internal suspend fun restoreCategories(
         manga: Manga,
         categories: List<Long>,
         backupCategories: List<BackupCategory>,
@@ -473,26 +480,24 @@ class MangaRestorer(
 
         val backupCategoriesByOrder = backupCategories.associateBy { it.order }
 
-        val mangaCategoriesToUpdate = categories.mapNotNull { backupCategoryOrder ->
-            backupCategoriesByOrder[backupCategoryOrder]?.let { backupCategory ->
-                // KMK -->
-                val match = matches[backupCategory] ?: return@mapNotNull null
-                // An older backup can't tell two sub-categories with the same name apart. Leave the manga where it is.
-                val sameName = if (backupCategory.parent == null) dbCategories.filter { it.name == match.name } else emptyList()
-                val current = if (sameName.size > 1) getCategories.await(manga.id).mapTo(hashSetOf()) { it.id } else emptySet()
-                Pair(manga.id, (sameName.find { it.id in current } ?: match).id)
-                // KMK <--
+        val membershipsByOrder = categories.mapNotNull { backupCategoryOrder ->
+            val backupCategory = backupCategoriesByOrder[backupCategoryOrder] ?: return@mapNotNull null
+            // KMK: a legacy flat category cannot identify which same-name memberships to keep.
+            if (backupCategory.parent == null && dbCategories.count { it.name == backupCategory.name } > 1) {
+                val existing = getCategories.await(manga.id).filter { it.name == backupCategory.name }.map { it.id }
+                if (existing.isNotEmpty()) return@mapNotNull existing
             }
+            matches[backupCategory]?.let { listOf(it.id) }
         }
 
         if (resolvedDriveState && backupCategories.isNotEmpty()) {
-            check(mangaCategoriesToUpdate.size == categories.size)
+            check(membershipsByOrder.size == categories.size)
         }
-        if (mangaCategoriesToUpdate.isNotEmpty() || (resolvedDriveState && backupCategories.isNotEmpty())) {
+        if (membershipsByOrder.isNotEmpty() || (resolvedDriveState && backupCategories.isNotEmpty())) {
             handler.await(true) {
                 mangas_categoriesQueries.deleteMangaCategoryByMangaId(manga.id)
-                mangaCategoriesToUpdate/* KMK --> */.distinct()/* KMK <-- */.forEach { (mangaId, categoryId) ->
-                    mangas_categoriesQueries.insert(mangaId, categoryId)
+                membershipsByOrder.flatten().distinct().forEach { categoryId ->
+                    mangas_categoriesQueries.insert(manga.id, categoryId)
                 }
             }
         }
@@ -556,7 +561,7 @@ class MangaRestorer(
             if (saved == null) {
                 insertTrack.insertIfAbsent(incoming)
             } else {
-                val merged = mergeRestoredTrack(saved, incoming)
+                val merged = mergeRestoredTrack(saved, incoming, protectDriveRestart = resolvedDriveState)
                 if (merged != saved) insertTrack.updateIfUnchanged(saved, merged)
             }
         }

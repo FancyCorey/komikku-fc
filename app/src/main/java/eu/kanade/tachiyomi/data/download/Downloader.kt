@@ -107,6 +107,7 @@ class Downloader(
     private var restoringQueue = true
     private var queueRestoredSuccessfully = false
     private val cleaningManga = mutableSetOf<Long>()
+    private val cleaningChapters = mutableMapOf<Long, Long>()
     private val enqueueingManga = mutableMapOf<Long, Int>()
     private var startAfterRestore = false
     private var retryAllErrorsOnStart = true
@@ -435,14 +436,19 @@ class Downloader(
         onSettled: ((List<Long>) -> Unit)? = null,
     ): DownloadEnqueueResult {
         if (chapters.isEmpty()) return DownloadEnqueueResult()
-        synchronized(queueLock) {
+        val available = synchronized(queueLock) {
             if (manga.id in cleaningManga) {
                 return DownloadEnqueueResult(requested = chapters.size, cleaningUp = chapters.size)
             }
+            val available = chapters.filterNot { it.id in cleaningChapters }
+            if (available.isEmpty()) return DownloadEnqueueResult(requested = chapters.size, cleaningUp = chapters.size)
             enqueueingManga[manga.id] = enqueueingManga.getOrDefault(manga.id, 0) + 1
+            available
         }
         return try {
-            enqueueChapters(manga, chapters, autoStart, onSettled)
+            val blocked = chapters.size - available.size
+            enqueueChapters(manga, available, autoStart, onSettled) +
+                DownloadEnqueueResult(requested = blocked, cleaningUp = blocked)
         } finally {
             synchronized(queueLock) {
                 val others = enqueueingManga.getValue(manga.id) - 1
@@ -1006,7 +1012,7 @@ class Downloader(
                         lookupContext.ensureActive()
                         val current = _queueState.value.firstOrNull { it.chapter.id == chapterId }
                         val next = current ?: download
-                        if (next.manga.id in cleaningManga) {
+                        if (next.manga.id in cleaningManga || next.chapter.id in cleaningChapters) {
                             notifier.onWarning(context.getString(R.string.kmk_download_enqueue_during_cleanup))
                             return@launch
                         }
@@ -1025,7 +1031,7 @@ class Downloader(
     internal fun prioritizeDownloads(downloads: List<Download>) {
         if (downloads.isEmpty()) return
         synchronized(queueLock) {
-            val available = downloads.filterNot { it.manga.id in cleaningManga }
+            val available = downloads.filterNot { it.manga.id in cleaningManga || it.chapter.id in cleaningChapters }
             if (available.size != downloads.size) {
                 notifier.onWarning(context.getString(R.string.kmk_download_enqueue_during_cleanup))
             }
@@ -1062,17 +1068,34 @@ class Downloader(
 
     internal fun isQueueReadyForCleanup(): Boolean = synchronized(queueLock) { queueRestoredSuccessfully }
 
-    internal suspend fun <T> cleanUnqueuedManga(mangaId: Long, cleanup: suspend () -> T): T? {
+    internal suspend fun <T> cleanUnqueuedManga(mangaId: Long, cleanup: suspend () -> T): T? =
+        cleanUnqueued(mangaId, chapterId = null, cleanup = cleanup)
+
+    internal suspend fun <T> cleanUnqueuedChapter(chapter: Chapter, cleanup: suspend () -> T): T? =
+        cleanUnqueued(chapter.mangaId, chapter.id) { DownloadWorkDirs.withChapter(chapter.id, cleanup) }
+
+    private suspend fun <T> cleanUnqueued(mangaId: Long, chapterId: Long?, cleanup: suspend () -> T): T? {
         synchronized(queueLock) {
-            if (!queueRestoredSuccessfully || mangaId in enqueueingManga || queueState.value.any { it.manga.id == mangaId }) {
+            if (!queueRestoredSuccessfully || mangaId in enqueueingManga ||
+                queueState.value.any { it.manga.id == mangaId && (chapterId == null || it.chapter.id == chapterId) }
+            ) {
                 return null
             }
-            if (!cleaningManga.add(mangaId)) return null
+            if (mangaId in cleaningManga) return null
+            if (chapterId == null) {
+                if (mangaId in cleaningChapters.values) return null
+                cleaningManga.add(mangaId)
+            } else {
+                if (chapterId in cleaningChapters) return null
+                cleaningChapters[chapterId] = mangaId
+            }
         }
         return try {
             cleanup()
         } finally {
-            synchronized(queueLock) { cleaningManga.remove(mangaId) }
+            synchronized(queueLock) {
+                if (chapterId == null) cleaningManga.remove(mangaId) else cleaningChapters.remove(chapterId)
+            }
         }
     }
 

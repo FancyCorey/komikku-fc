@@ -754,18 +754,38 @@ class KmkRecsReleaseNotesTest {
         val app = sectionBodies().first { it.first == "v0.9.7" }.second
         val changelog = publicReleaseNotes.substringAfter("## What changed in v0.9.7").substringBefore("\n## ")
         val bullets = file.lines().filter { it.startsWith("- ") }
-        assertEquals(37, bullets.size)
-        assertTrue(bullets.any { "[Reading from Best Version]" in it })
-        assertTrue(bullets.any { "[Background data]" in it })
-        assertTrue(bullets.any { "[Source loading]" in it })
-        assertTrue(bullets.any { "[Sensitive settings]" in it })
-        assertTrue(bullets.any { "[Tracked manga sync]" in it })
-        assertTrue(bullets.any { "[Saved For You pages]" in it })
+        val publicByLabel = bullets.associateBy { it.substringAfter("- **[").substringBefore("](") }
+        val requiredDetails = mapOf(
+            "Reading from Best Version" to "**Read**",
+            "Background data" to "queued chapter checks wait",
+            "Source loading" to "no longer gets stuck",
+            "Sensitive settings" to "leave out Discord sign-in details",
+            "Tracked manga sync" to "choose which changes to keep",
+            "Saved For You pages" to "without replacing its recommendations",
+            "Select manga for a group" to "**Select all**",
+            "Title sorting" to "*The Example* appears under E",
+            "Sync with your trackers" to "retry just the part that failed",
+            "Earlier tracking values" to "restore a detail Komikku FC replaced",
+            "Skip this version" to "stop reminders for it",
+            "Keep your place in the reader" to "while the next chapter is loading",
+            "Save mobile data" to "at most two pages on a metered connection",
+            "Sync across devices" to "Turn off sync on older devices until every device is updated to v0.9.7.",
+        )
+        for ((label, detail) in requiredDetails) {
+            assertTrue(publicByLabel[label]?.contains(detail) == true, "Missing v0.9.7 coverage for $label: $detail")
+        }
         assertEquals(bullets, changelog.lines().filter { it.startsWith("- ") })
+        val expectedAppBullets = bullets.map { bullet ->
+            val label = bullet.substringAfter("- **[").substringBefore("](")
+            val url = bullet.substringAfter("](").substringBefore(")")
+            val detail = bullet.substringAfter(").** ")
+            "- **$label:** $detail [Guide]($url)"
+        }
+        val appBullets = app.lineSequence().map { it.trim() }.filter { it.startsWith("- ") }.toList()
+        assertEquals(expectedAppBullets.sorted(), appBullets.sorted())
+        assertTrue(publicByLabel.getValue("Sync across devices").contains("WebDAV and SyncYomi can bring back a removed page bookmark or re-hide a chapter you unhid."))
         for (bullet in bullets) {
             val url = bullet.substringAfter("](").substringBefore(")")
-            assertTrue(url in app, bullet)
-            assertTrue(bullet.substringAfter(").** ") in app, bullet)
             val guide = File("../docs/kmk/feature-guides/" + url.substringAfter("feature-guides/").substringBefore("#"))
             val anchors = guide.readLines().filter { it.startsWith("#") }
                 .map { it.trimStart('#').trim().lowercase().replace(Regex("[^a-z0-9 -]"), "").replace(' ', '-') }

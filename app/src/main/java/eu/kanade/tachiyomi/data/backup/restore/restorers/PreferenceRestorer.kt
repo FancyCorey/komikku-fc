@@ -17,6 +17,7 @@ import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.matchCategories
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.preference.DatabaseBackedPreferenceStore
+import eu.kanade.tachiyomi.data.sync.service.DrivePreferences
 import eu.kanade.tachiyomi.data.updater.AppUpdateJob
 import eu.kanade.tachiyomi.source.sourcePreferences
 import exh.EXHMigrations
@@ -74,8 +75,20 @@ class PreferenceRestorer(
     ): Int {
         val allCategories = if (backupCategories != null) getCategories.await() else emptyList()
         // KMK -->
-        val categoriesByBackupId = matchCategories(backupCategories.orEmpty(), allCategories)
-            .entries.associate { (backup, saved) -> backup.id.toString() to saved }
+        val matches = matchCategories(backupCategories.orEmpty(), allCategories)
+        val categoriesByBackupId = matches.entries.associate { (backup, saved) -> backup.id.toString() to saved }
+        val exactCategoryIds = if (exact) {
+            val savedById = allCategories.associateBy { it.id }
+            matches.entries.groupBy { it.key.id }.values.mapNotNull { entries ->
+                val entry = entries.singleOrNull() ?: return@mapNotNull null
+                val (backup, saved) = entry
+                val parent = savedById[saved.parentId]?.name.orEmpty()
+                // Legacy and fallback name matches do not authorize removing a setting.
+                saved.id.toString().takeIf { backup.name == saved.name && backup.parent == parent }
+            }.toSet()
+        } else {
+            emptySet()
+        }
         // KMK <--
         val prefs = preferenceStore.getAll()
         var failed = 0
@@ -137,6 +150,7 @@ class PreferenceRestorer(
                                 value.value,
                                 preferenceStore,
                                 categoriesByBackupId,
+                                exactCategoryIds,
                             )
                             if (!restored) {
                                 // KMK -->
@@ -193,13 +207,21 @@ class PreferenceRestorer(
         value: Set<String>,
         preferenceStore: PreferenceStore,
         categoriesByBackupId: Map<String, Category>,
+        exactCategoryIds: Set<String>,
     ): Boolean {
         val categoryPreferences = LibraryPreferences.categoryPreferenceKeys + DownloadPreferences.categoryPreferenceKeys
         if (key !in categoryPreferences) return false
 
         val ids = value.mapNotNull { categoriesByBackupId[it]?.id?.toString() }
 
-        if (ids.isNotEmpty()) {
+        if (DrivePreferences.isCategoryRule(key) && exactCategoryIds.isNotEmpty() &&
+            ids.size == value.size && exactCategoryIds.containsAll(ids)
+        ) {
+            val preference = preferenceStore.getStringSet(key)
+            val current = preference.get()
+            val updated = (current - exactCategoryIds) + ids
+            if (updated != current) preference.set(updated)
+        } else if (ids.isNotEmpty()) {
             preferenceStore.getStringSet(key) += ids
         }
         return true

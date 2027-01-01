@@ -116,6 +116,35 @@ class DownloaderStartupQueueTest {
     }
 
     @Test
+    fun `download space protects queued chapters while allowing cleanup of a completed sibling`() = runBlocking {
+        val fixture = Fixture(files)
+        fixture.seed()
+        fixture.initialized.value = true
+        val downloader = fixture.downloader()
+        downloader.awaitRestore()
+
+        val before = downloader.queueState.value
+        val saved = fixture.store().snapshot()
+        assertNull(downloader.cleanUnqueuedChapter<Int>(fixture.chapter(3)) { error("Chapter is queued") })
+        assertEquals(
+            1,
+            downloader.cleanUnqueuedChapter(fixture.chapter(2)) {
+                val enqueue = downloader.queueChapters(
+                    fixture.manga,
+                    listOf(fixture.chapter(2), fixture.chapter(5)),
+                    autoStart = false,
+                )
+                assertEquals(1, enqueue.cleaningUp)
+                assertEquals(1, enqueue.queued)
+                1
+            },
+        )
+        assertEquals(before, downloader.queueState.value.filterNot { it.chapter.id == 5L })
+        assertEquals(saved, fixture.store().snapshot().filterNot { it.chapterId == 5L })
+        assertEquals(1, downloader.queueChapters(fixture.manga, listOf(fixture.chapter(2)), autoStart = false).queued)
+    }
+
+    @Test
     fun `reorder preserves each download status and a retry is scoped to the selected source`() = runBlocking {
         val fixture = Fixture(files)
         fixture.seed()
@@ -435,7 +464,7 @@ class DownloaderStartupQueueTest {
         val chapters = mockk<ChapterRepository> {
             coEvery { getChapterById(any()) } coAnswers {
                 when (val id = firstArg<Long>()) {
-                    1L, 2L, 3L -> chapter(id)
+                    1L, 2L, 3L, 5L -> chapter(id)
                     4L -> chapter(id, OTHER_MANGA_ID)
                     else -> null
                 }

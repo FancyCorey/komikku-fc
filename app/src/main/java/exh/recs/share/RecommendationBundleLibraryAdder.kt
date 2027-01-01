@@ -54,8 +54,28 @@ class RecommendationBundleLibraryAdder(
         manga: Manga,
         skipDuplicates: Boolean = false,
         categoryIds: List<Long> = emptyList(),
+    ): AddResult = addToLibrary(manga, skipDuplicates, categoryIds, commitFavorite = null)
+
+    /** Lets MangaBaka import commit its binding with the local favorite writes. */
+    internal suspend fun addToLibraryWithFavoriteCommit(
+        manga: Manga,
+        commitFavorite: suspend (suspend () -> Boolean) -> Boolean,
+    ): AddResult = addToLibrary(manga, skipDuplicates = true, categoryIds = emptyList(), commitFavorite = commitFavorite)
+
+    private suspend fun addToLibrary(
+        manga: Manga,
+        skipDuplicates: Boolean,
+        categoryIds: List<Long>,
+        commitFavorite: (suspend (suspend () -> Boolean) -> Boolean)?,
     ): AddResult {
-        if (manga.favorite) return AddResult(manga, Outcome.AlreadyFavorite)
+        if (manga.favorite) {
+            val outcome = if (commitFavorite?.invoke { true } == false) {
+                Outcome.Error(RecommendationErrorKind.Internal.storageKey)
+            } else {
+                Outcome.AlreadyFavorite
+            }
+            return AddResult(manga, outcome)
+        }
 
         if (!skipDuplicates) {
             val duplicates = try {
@@ -76,8 +96,11 @@ class RecommendationBundleLibraryAdder(
             // commit only after updateManga.awaitUpdateFavorite returns -- see
             // exh.util.LibraryUndoRecorder's own build-before-write/commit-after-success doc.
             val journalEntry = exh.util.LibraryUndoRecorder.buildFavoriteEntry(sourcePreferences, manga, newFavorite = true)
-            setMangaDefaultChapterFlags.await(manga)
-            val favoriteWritten = updateManga.awaitUpdateFavorite(manga.id, true)
+            val writeFavorite: suspend () -> Boolean = {
+                setMangaDefaultChapterFlags.await(manga)
+                updateManga.awaitUpdateFavorite(manga.id, true)
+            }
+            val favoriteWritten = commitFavorite?.invoke(writeFavorite) ?: writeFavorite()
             if (!favoriteWritten) return AddResult(manga, Outcome.Error(RecommendationErrorKind.Internal.storageKey))
             journalEntry?.let { exh.util.LibraryUndoJournal.record(it) }
 

@@ -61,7 +61,7 @@ Hidden chapters don’t count as unread. Backups and sync keep both choices.
 
 ## Read a manga again
 
-Once you’ve read every chapter, open the menu on the manga page and tap **Read again**. The app asks first. It then marks every chapter as unread, also in linked versions, and starts your progress over on linked trackers. Your history and ratings stay. If a tracker can’t be reached, nothing is marked as unread. Manga from a server that keeps your progress itself, such as Komga, don’t have this option.
+Once you’ve read every chapter, open the menu on the manga page and tap **Read again**. The app asks first. It then marks every chapter as unread, also in linked versions, and starts your progress over on linked trackers. Your history and ratings stay. If one tracker fails, the app tells you which trackers already reset. Your chapters stay marked as read. Tap **Retry** to finish. Manga from a server that keeps your progress itself, such as Komga, don’t have this option.
 
 <p align="center"><img src="../visual-guide/v0.9.7/read-again.png" width="300" alt="Start this manga over confirmation for a finished manga"></p>
 <p align="center"><em>Check which progress will reset before you tap Read again.</em></p>

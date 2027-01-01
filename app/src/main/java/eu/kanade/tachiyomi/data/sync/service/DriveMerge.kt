@@ -6,11 +6,17 @@ import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
+import eu.kanade.tachiyomi.data.backup.models.BackupTracking
 import eu.kanade.tachiyomi.data.backup.models.alignCategories
 import eu.kanade.tachiyomi.data.backup.models.copy
 import eu.kanade.tachiyomi.data.backup.models.key
 import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
+import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.TrackerManager
+import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.track.model.hasSameRemoteEntry
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 // KMK: a retry must see the original rows, including their original category orders.
 internal fun BackupManga.snapshotRow() = BackupManga(
@@ -114,6 +120,7 @@ internal object DriveMerge {
         priorLocal: Backup? = null,
         pendingBookmarks: Map<Pair<Long, String>, Set<String>> = emptyMap(),
         pendingMarks: Map<Pair<Long, String>, DriveJournal.PendingMarks> = emptyMap(),
+        restartStatus: (Long, Long, Long) -> Boolean = ::isTrackerRestartStatus,
     ): Backup {
         // KMK: agree on where each category belongs, then match them by main category and name
         val aligned = if (options.categories) alignCategories(base, local, remote) else AlignedCategories(base, local, remote)
@@ -278,12 +285,22 @@ internal object DriveMerge {
                         if (records.drop(1).any { !first.hasSameRemoteEntry(it.getTrackImpl()) }) {
                             throw DriveFailure(DriveIssue.TRACKER)
                         }
-                        // The further record wins, but its blank dates never erase dates the other device has.
-                        val furthest = records.maxBy { it.lastChapterRead }
-                        furthest.copy(
-                            startedReadingDate = furthest.startedReadingDate.takeIf { it > 0L }
+                        val localTrack = left.tracking.singleOrNull { it.syncId == first.trackerId.toInt() }
+                        val remoteTrack = right?.tracking?.singleOrNull { it.syncId == first.trackerId.toInt() }
+                        val selected = if (localTrack != null && remoteTrack != null) {
+                            mergeTrackerProgress(
+                                prior?.tracking?.singleOrNull { it.syncId == localTrack.syncId },
+                                localTrack,
+                                remoteTrack,
+                                restartStatus,
+                            )
+                        } else {
+                            records.maxBy { it.lastChapterRead }
+                        }
+                        selected.copy(
+                            startedReadingDate = selected.startedReadingDate.takeIf { it > 0L }
                                 ?: records.map { it.startedReadingDate }.filter { it > 0L }.minOrNull() ?: 0L,
-                            finishedReadingDate = furthest.finishedReadingDate.takeIf { it > 0L }
+                            finishedReadingDate = selected.finishedReadingDate.takeIf { it > 0L }
                                 ?: records.map { it.finishedReadingDate }.filter { it > 0L }.minOrNull() ?: 0L,
                         )
                     }
@@ -297,7 +314,17 @@ internal object DriveMerge {
                 snapshot.backupCategories,
                 categories,
             )
-            preferences(base?.let(::normalized).orEmpty(), normalized(local), remote.backupPreferences)
+            val ordinaryPreferences = preferences(
+                base?.let(::normalized).orEmpty().filterNot { DrivePreferences.isCategoryRule(it.key) },
+                normalized(local).filterNot { DrivePreferences.isCategoryRule(it.key) },
+                remote.backupPreferences.filterNot { DrivePreferences.isCategoryRule(it.key) },
+            )
+            val categoryRules = if (options.categories) {
+                DrivePreferences.mergeCategoryRules(base, local, remote, categories)
+            } else {
+                remote.backupPreferences.filter { DrivePreferences.isCategoryRule(it.key) }
+            }
+            ordinaryPreferences + categoryRules
         } else {
             remote.backupPreferences
         }
@@ -331,6 +358,43 @@ internal object DriveMerge {
         )
     }
 
+    private fun mergeTrackerProgress(
+        baseline: BackupTracking?,
+        local: BackupTracking,
+        remote: BackupTracking,
+        restartStatus: (Long, Long, Long) -> Boolean,
+    ): BackupTracking {
+        fun BackupTracking.isRestartOf(completed: BackupTracking): Boolean =
+            getTrackImpl().isDriveRestartOf(completed.getTrackImpl(), restartStatus)
+
+        // The peer still has the last completed progress. Prefer the known local restart.
+        if (baseline != null &&
+            remote.status == baseline.status && remote.lastChapterRead == baseline.lastChapterRead &&
+            remote.getTrackImpl().hasSameRemoteEntry(baseline.getTrackImpl()) && local.isRestartOf(baseline)
+        ) {
+            return local
+        }
+        // Restore can only advance an existing tracker link. Keep the shared restart and ask the stale
+        // device to refresh its tracker before accepting this snapshot. Without a baseline, ordering is ambiguous.
+        if (remote.isRestartOf(local) || local.isRestartOf(remote)) throw DriveFailure(DriveIssue.TRACKER)
+        return if (remote.lastChapterRead > local.lastChapterRead) remote else local
+    }
+
     private fun BackupManga.sameEvent(other: BackupManga) =
         favorite == other.favorite && favoriteModifiedAt == other.favoriteModifiedAt
+}
+
+internal fun Track.isDriveRestartOf(
+    completed: Track,
+    restartStatus: (Long, Long, Long) -> Boolean = ::isTrackerRestartStatus,
+): Boolean =
+    remoteId > 0 && lastChapterRead.isFinite() && completed.lastChapterRead.isFinite() &&
+        lastChapterRead >= 0 && lastChapterRead < completed.lastChapterRead && status != completed.status &&
+        hasSameRemoteEntry(completed) && restartStatus(trackerId, status, completed.status)
+
+private fun isTrackerRestartStatus(syncId: Long, status: Long, completed: Long): Boolean {
+    val tracker = Injekt.get<TrackerManager>().get(syncId) ?: return false
+    if (tracker is EnhancedTracker || tracker.getCompletionStatus() != completed) return false
+    val restart = tracker.getRereadingStatus().takeIf { it > 0 } ?: tracker.getReadingStatus()
+    return restart == status
 }

@@ -238,6 +238,12 @@ class SyncChaptersWithSource(
         // <-- EXH
 
         val bookmarkedPages = pageBookmarks.of(removedChapters) // KMK
+        // KMK: capture manual hides before deleting the rows they reference.
+        val manuallyHiddenUrls = if (removedChapters.isNotEmpty() && updatedToAdd.isNotEmpty()) {
+            hiddenChapters.getUrls(manga.id).toSet()
+        } else {
+            emptySet()
+        }
         if (removedChapters.isNotEmpty()) {
             val toDeleteIds = removedChapters.map { it.id }
             chapterRepository.removeChaptersWithIds(toDeleteIds)
@@ -245,6 +251,11 @@ class SyncChaptersWithSource(
 
         if (updatedToAdd.isNotEmpty()) {
             updatedToAdd = chapterRepository.addAll(updatedToAdd)
+            // KMK: consider retained parts both before and after any metadata updates.
+            if (manuallyHiddenUrls.isNotEmpty()) {
+                val retained = (dbChapters - removedChapters.toSet()) + updatedChapters
+                hiddenChapters.carryOver(manuallyHiddenUrls, removedChapters, updatedToAdd, retained)
+            }
             pageBookmarks.carryOver(bookmarkedPages, updatedToAdd) // KMK
         }
 

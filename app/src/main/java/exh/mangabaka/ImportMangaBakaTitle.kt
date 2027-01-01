@@ -15,6 +15,7 @@ import mihon.feature.migration.list.search.SmartSourceSearchEngine
 import tachiyomi.core.common.util.QuerySanitizer.sanitize
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.data.DatabaseHandler
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
 import tachiyomi.domain.chapter.model.ChapterUpdate
@@ -30,6 +31,7 @@ import tachiyomi.domain.tracker.model.TrackerChapterProgressMappingPolicy
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -45,6 +47,7 @@ class ImportMangaBakaTitle(
     private val getChapters: GetChaptersByMangaId = Injekt.get(),
     private val updateChapter: UpdateChapter = Injekt.get(),
     private val insertTrack: InsertTrack = Injekt.get(),
+    private val databaseHandler: () -> DatabaseHandler = { Injekt.get() },
     private val search: suspend (Source, String) -> List<SManga> = { source, query ->
         SmartSourceSearchEngine(null).makeSearchAction(source)(query.sanitize())
     },
@@ -73,15 +76,25 @@ class ImportMangaBakaTitle(
     /** Which of [titles] the library already has, as their position and the manga. */
     suspend fun inLibrary(titles: List<MangaBakaTitle>): Map<Int, Long> {
         val favorites = getFavorites.await()
-        val ids = favorites.mapTo(hashSetOf()) { it.id }
-        val byName = buildMap {
-            favorites.forEach { manga -> listOf(manga.title, manga.ogTitle).forEach { putIfAbsent(key(it), manga.id) } }
-            remove("")
+        val tracksByManga = buildMap {
+            for (ids in favorites.map(Manga::id).chunked(TRACK_LOOKUP_BATCH)) {
+                putAll(getTracks.awaitOrNull(ids) ?: return emptyMap())
+            }
         }
+        val linkedById = tracksByManga.values.flatten()
+            .filter { it.trackerId == TrackerManager.MANGABAKA }
+            .groupBy { it.remoteId }
+        val byName = favorites.groupBy({ key(it.ogTitle) }, Manga::id) - ""
+
         return buildMap {
             titles.forEachIndexed { index, title ->
-                val copy = title.names.firstNotNullOfOrNull { byName[key(it)] }
-                    ?: title.id?.let { id -> getTracks.awaitByRemoteId(TrackerManager.MANGABAKA, id).firstOrNull { it.mangaId in ids }?.mangaId }
+                // A stored MangaBaka identity outweighs a shared or changed name.
+                val linked = linkedById[title.id]?.minOfOrNull { it.mangaId }
+                val copy = linked ?: title.names.asSequence()
+                    .flatMap { byName[key(it)].orEmpty() }
+                    .distinct()
+                    .filterNot { tracksByManga[it].orEmpty().conflictsWith(title.id) }
+                    .singleOrNull()
                 if (copy != null) put(index, copy)
             }
         }
@@ -90,17 +103,23 @@ class ImportMangaBakaTitle(
     /** Only the very same name counts: a sequel or a look-alike must not be added by itself. */
     suspend fun find(title: MangaBakaTitle, sources: Sources): Found {
         val keys = title.names.mapTo(hashSetOf(), ::key) - ""
-        val queries = title.names.take(2)
+        val queries = title.names.take(2).distinct()
         var answered = false
         for (source in sources.list) {
             if ((sources.failures[source.id] ?: 0) >= MAX_FAILURES) continue
             try {
-                val match = queries.firstNotNullOfOrNull { query ->
-                    search(source, query).firstOrNull { key(it.title) in keys }
-                }
+                // Check both aliases before choosing: different URLs may represent different editions.
+                val match = queries.flatMap { query ->
+                    search(source, query).filter { key(it.originalTitle) in keys }
+                }.distinctBy { it.url }.singleOrNull()
                 sources.failures.remove(source.id)
                 answered = true
-                if (match != null) return Found.In(networkToLocalManga(match.toDomainManga(source.id)), source)
+                if (match != null) {
+                    val manga = networkToLocalManga(match.toDomainManga(source.id), updateInfo = false)
+                    if (title.id == null || !getTracks.getByMangaId(manga.id).conflictsWith(title.id)) {
+                        return Found.In(manga, source)
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
                 // Throwable: a broken extension can fail with an Error
@@ -114,10 +133,20 @@ class ImportMangaBakaTitle(
 
     /** Nothing is sent to MangaBaka or any other tracker. A title that was started is finished even when the page is left. */
     suspend fun add(title: MangaBakaTitle, manga: Manga): Added = withNonCancellableContext {
-        val outcome = libraryAdder.addToLibrary(manga, skipDuplicates = true).outcome
-        if (outcome is RecommendationBundleLibraryAdder.Outcome.Error) return@withNonCancellableContext Added.FAILED
+        // The user may have linked the candidate to another work while the import was open.
+        if (title.id != null && getTracks.getByMangaId(manga.id).conflictsWith(title.id)) {
+            return@withNonCancellableContext Added.FAILED
+        }
+        val remoteId = title.id
+        val result = if (remoteId == null) {
+            libraryAdder.addToLibrary(manga, skipDuplicates = true)
+        } else {
+            libraryAdder.addToLibraryWithFavoriteCommit(manga) { writeFavorite ->
+                commitBindingAndFavorite(title.toTrack(manga.id, remoteId), writeFavorite)
+            }
+        }
+        if (result.outcome is RecommendationBundleLibraryAdder.Outcome.Error) return@withNonCancellableContext Added.FAILED
         try {
-            title.id?.let { insertTrack.insertIfAbsent(title.toTrack(manga.id, it)) }
             val source = sourceManager.getOrStub(manga.source)
             updateMangaFromRemote(source = source, manga = manga, fetchDetails = true, fetchChapters = true).getOrThrow()
             markRead(manga.id, title)
@@ -129,6 +158,24 @@ class ImportMangaBakaTitle(
             Added.WITHOUT_CHAPTERS
         }
     }
+
+    private suspend fun commitBindingAndFavorite(track: Track, writeFavorite: suspend () -> Boolean): Boolean = try {
+        databaseHandler().await(inTransaction = true) {
+            if (!insertTrack.insertIfAbsent(track)) {
+                val existing = getTracks.getByMangaId(track.mangaId)
+                if (existing.none { it.trackerId == track.trackerId && it.remoteId == track.remoteId }) {
+                    throw FavoriteCommitRejected()
+                }
+            }
+            // The favorite writer can report a database failure as false. Throw before leaving the transaction.
+            if (!writeFavorite()) throw FavoriteCommitRejected()
+            true
+        }
+    } catch (_: FavoriteCommitRejected) {
+        false
+    }
+
+    private class FavoriteCommitRejected : RuntimeException()
 
     private suspend fun markRead(mangaId: Long, title: MangaBakaTitle) {
         val chapters = getChapters.await(mangaId).filter { it.isRecognizedNumber }.sortedByDescending { it.sourceOrder }
@@ -162,17 +209,21 @@ class ImportMangaBakaTitle(
         private = private,
     )
 
-    private fun key(name: String): String {
-        val plain = name.replace(BRACKETS, " ").letters()
-        return plain.ifEmpty { name.letters() }
-    }
+    private fun List<Track>.conflictsWith(remoteId: Long?): Boolean =
+        remoteId != null && any { it.trackerId == TrackerManager.MANGABAKA && it.remoteId != remoteId }
 
-    private fun String.letters() = lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+    private fun key(name: String): String = Normalizer.normalize(name.trim(), Normalizer.Form.NFC)
+        .lowercase(Locale.ROOT)
+        .replace(OFFICIAL_SUFFIX, "")
+        .trim()
+        .replace(SPACE, " ")
 
     private companion object {
         const val MAX_FAILURES = 3
+        const val TRACK_LOOKUP_BATCH = 900
 
-        // Sources add things like "[Official]" to a name
-        val BRACKETS = Regex("""\([^)]*\)|\[[^]]*]""")
+        // Strip only a known cosmetic suffix. Other brackets may distinguish editions or sequels.
+        val OFFICIAL_SUFFIX = Regex("""\s*\[official]\s*$""")
+        val SPACE = Regex("""\s+""")
     }
 }

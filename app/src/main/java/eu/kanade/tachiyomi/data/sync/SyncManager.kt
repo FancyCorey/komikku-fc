@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.data.sync
 
 import android.content.Context
 import android.net.Uri
+import eu.kanade.domain.chapter.interactor.HiddenChapters
+import eu.kanade.domain.chapter.interactor.PageBookmarks
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.domain.sync.models.SyncSettings
 import eu.kanade.tachiyomi.R
@@ -12,6 +14,7 @@ import eu.kanade.tachiyomi.data.backup.create.creators.withPrivatePreferences
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
+import eu.kanade.tachiyomi.data.backup.models.BackupPageBookmark
 import eu.kanade.tachiyomi.data.backup.models.key
 import eu.kanade.tachiyomi.data.backup.models.matchBackupCategories
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
@@ -270,7 +273,7 @@ class SyncManager(
             (syncPreferences.lastSyncTimestamp.get() != 0L || databaseManga.isEmpty())
         val tasteProfile = syncOptions.tasteProfile && syncPreferences.tasteProfileSyncEnabled().get()
         val (filteredFavorites, nonFavorites) = if (restoreOrdinary) {
-            filterFavoritesAndNonFavorites(result.backup)
+            filterFavoritesAndNonFavorites(result.backup, syncOptions.chapters)
         } else {
             emptyList<BackupManga>() to emptyList()
         }
@@ -434,24 +437,6 @@ class SyncManager(
         return DriveFailure(DriveIssue.APPLY)
     }
 
-    /**
-     * Drops the parts of a remote entry that this device doesn't sync, so restoring it
-     * doesn't overwrite them with the remote device's copy.
-     */
-    private fun BackupManga.dropPartsNotSynced(syncOptions: SyncSettings) {
-        if (!syncOptions.chapters) chapters = emptyList()
-        if (!syncOptions.tracking) tracking = emptyList()
-        if (!syncOptions.history) history = emptyList()
-        if (!syncOptions.customInfo) {
-            customTitle = null
-            customArtist = null
-            customAuthor = null
-            customDescription = null
-            customGenre = null
-            customStatus = 0
-            customThumbnailUrl = null
-        }
-    }
     // KMK <--
 
     private fun writeSyncDataToCache(context: Context, backup: Backup): Uri? {
@@ -481,7 +466,7 @@ class SyncManager(
         return handler.awaitList { mangasQueries.getMangasWithFavoriteTimestamp(::mapManga) }
     }
 
-    private suspend fun isMangaDifferent(localManga: Manga, remoteManga: BackupManga): Boolean {
+    private suspend fun isMangaDifferent(localManga: Manga, remoteManga: BackupManga, syncChapters: Boolean): Boolean {
         val localChapters = handler.await {
             chaptersQueries.getChaptersByMangaId(
                 localManga.id,
@@ -513,7 +498,10 @@ class SyncManager(
             return true
         }
 
-        return false
+        return syncChapters && remoteManga.hasChapterMarks() && remoteManga.hasNewChapterMarks(
+            hidden = HiddenChapters(handler).getUrls(localManga.id),
+            pages = PageBookmarks(handler).getForBackup(localManga.id),
+        )
     }
 
     private fun areChaptersDifferent(localChapters: List<Chapters>, remoteChapters: List<BackupChapter>): Boolean {
@@ -543,7 +531,10 @@ class SyncManager(
      * @return a Pair of lists, where the first list contains different favorite manga
      * and the second list contains non-favorite manga.
      */
-    private suspend fun filterFavoritesAndNonFavorites(backup: Backup): Pair<List<BackupManga>, List<BackupManga>> {
+    private suspend fun filterFavoritesAndNonFavorites(
+        backup: Backup,
+        syncChapters: Boolean,
+    ): Pair<List<BackupManga>, List<BackupManga>> {
         val favorites = mutableListOf<BackupManga>()
         val nonFavorites = mutableListOf<BackupManga>()
         val logTag = "filterFavoritesAndNonFavorites"
@@ -562,7 +553,7 @@ class SyncManager(
                 when {
                     // Checks if the manga is in favorites and needs updating or adding
                     remoteManga.favorite -> {
-                        if (localManga == null || isMangaDifferent(localManga, remoteManga)) {
+                        if (localManga == null || isMangaDifferent(localManga, remoteManga, syncChapters)) {
                             favorites.add(remoteManga)
                         }
                     }
@@ -618,6 +609,34 @@ class SyncManager(
         }
     }
 }
+
+/** Drops fields this device did not agree to restore. */
+internal fun BackupManga.dropPartsNotSynced(syncOptions: SyncSettings) {
+    if (!syncOptions.chapters) {
+        chapters = emptyList()
+        hiddenChapters = emptyList()
+        bookmarkedPages = emptyList()
+        savesChapterMarks = false
+    }
+    if (!syncOptions.tracking) tracking = emptyList()
+    if (!syncOptions.history) history = emptyList()
+    if (!syncOptions.customInfo) {
+        customTitle = null
+        customArtist = null
+        customAuthor = null
+        customDescription = null
+        customGenre = null
+        customStatus = 0
+        customThumbnailUrl = null
+    }
+}
+
+internal fun BackupManga.hasChapterMarks(): Boolean = hiddenChapters.isNotEmpty() || bookmarkedPages.isNotEmpty()
+
+internal fun BackupManga.hasNewChapterMarks(
+    hidden: Collection<String>,
+    pages: Collection<BackupPageBookmark>,
+): Boolean = !hidden.containsAll(hiddenChapters) || !pages.containsAll(bookmarkedPages)
 
 // KMK: category order is device-specific. Compare membership by name, not by numeric position.
 internal fun driveChanges(local: Backup, remote: Backup, settings: SyncSettings): Pair<List<BackupManga>, List<BackupManga>> {

@@ -145,6 +145,18 @@ class SetReadStatus(
     }
     // SY <--
 
+    // KMK: updateAll commits one transaction for the whole group, including merged chapters.
+    internal suspend fun resetForReread(versions: List<Manga>): Result {
+        val chapters = versions.flatMap { manga ->
+            if (manga.source == MERGED_SOURCE_ID) {
+                getMergedChaptersByMangaId.await(manga.id, dedupe = false)
+            } else {
+                chapterRepository.getChapterByMangaId(manga.id)
+            }
+        }.distinctBy { it.id }
+        return await(read = false, chapters = chapters.toTypedArray())
+    }
+
     sealed interface Result {
         data object Success : Result
         data object NoChapters : Result

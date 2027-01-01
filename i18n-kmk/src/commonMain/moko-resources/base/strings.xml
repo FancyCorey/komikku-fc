@@ -2554,6 +2554,8 @@
     <string name="download_space_summary">See which manga take the most space</string>
     <string name="download_space_delete_title">Delete downloads?</string>
     <string name="download_space_delete_message">This deletes the downloaded chapters of “%1$s” and frees %2$s. The manga stays in your library.</string>
+    <string name="download_space_document_folders_kept">This screen keeps unpacked chapters in document folders. Open the manga to manage those downloads by chapter.</string>
+    <string name="download_space_partial_folder_kept">Cleanup stopped partway through a chapter. Its remaining files are in a .kmk-cleanup folder beside the other chapters.</string>
     <string name="category_reading_mode_summary">Manga with a reading mode of their own keep it.</string>
     <string name="category_status">Add manga by reading status</string>
     <string name="category_status_none">Off</string>
@@ -2563,7 +2565,9 @@
     <string name="read_again_message">All chapters are marked as unread, also in its linked versions. Your history and ratings stay.</string>
     <string name="read_again_message_trackers">All chapters are marked as unread, also in its linked versions. Progress starts over on %1$s. Your history and ratings stay.</string>
     <string name="read_again_done">All chapters are unread again</string>
-    <string name="read_again_failed">Couldn’t update %1$s, so nothing was marked as unread. Try again when you’re online.</string>
+    <string name="read_again_failed">Couldn’t reset %1$s. Chapter marks haven’t changed.</string>
+    <string name="read_again_partial">Reset on %1$s. %2$s</string>
+    <string name="read_again_local_failed">Couldn’t finish resetting progress on this device.</string>
     <string name="saved_searches_rename">Rename saved search</string>
     <string name="saved_searches_replace">Replace</string>
     <string name="saved_searches_replace_summary">You already have a search with this name.</string>

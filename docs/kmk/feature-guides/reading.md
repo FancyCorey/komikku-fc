@@ -226,12 +226,14 @@ In v0.9.7, press and hold a page and tap **Bookmark page**. To return to it, ope
 
 ### Loading and storage
 
+If you swipe back in the paged reader while the next chapter loads, the page you returned to stays on screen when loading finishes.
+
 Under **Settings > Reader > Page downloading**, choose how much the reader loads ahead:
 
 | Setting | What it changes |
 | --- | --- |
 | Pages to load ahead | Loads nearby pages ahead of your reading position. Larger amounts use more data and temporary storage; they do not guarantee that every page will be ready. |
-| Save mobile data | In v0.9.7, loads only the next 2 pages ahead when you’re on mobile data. |
+| Save mobile data | When enabled, preloads at most two pages on a metered connection, such as mobile data. If preloading is off, it stays off. |
 | Pages loading at once | Load 1 to 4 pages at a time. If a source limits requests, lower this number. A saved value of 0 from an older version displays as 1. |
 | Reader cache size | Sets the space available for temporary reader images. This is not a chapter-download backup; cached pages can be removed and need loading again. |
 | Load the whole chapter in advance | Queues the entire chapter for loading instead of only loading around your current page. It can use data for pages you never reach. |

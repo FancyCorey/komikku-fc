@@ -6,6 +6,8 @@ import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPageBookmark
 import eu.kanade.tachiyomi.data.sync.driveChanges
+import eu.kanade.tachiyomi.data.sync.dropPartsNotSynced
+import eu.kanade.tachiyomi.data.sync.hasNewChapterMarks
 import eu.kanade.tachiyomi.data.sync.sameDriveState
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -80,6 +82,32 @@ class DriveHiddenChaptersTest {
         merged.hidden() shouldBe emptyList()
         driveChanges(local, merged, settings).first.size shouldBe 1
         driveChanges(merged, merged, settings).first shouldBe emptyList()
+    }
+
+    @Test
+    fun `a chapter sync opt out drops both mark lists and the authoritative presence flag`() {
+        val inbound = marked(7).apply { backupManga.single().hiddenChapters = listOf("/b") }.backupManga.single()
+
+        inbound.dropPartsNotSynced(settings)
+        inbound.hiddenChapters shouldBe listOf("/b")
+        inbound.bookmarkedPages shouldBe listOf(BackupPageBookmark("/a", 7))
+        inbound.savesChapterMarks shouldBe true
+
+        inbound.dropPartsNotSynced(settings.copy(chapters = false))
+        inbound.chapters shouldBe emptyList()
+        inbound.hiddenChapters shouldBe emptyList()
+        inbound.bookmarkedPages shouldBe emptyList()
+        inbound.savesChapterMarks shouldBe false
+    }
+
+    @Test
+    fun `additive restore detects one missing mark and leaves extra local marks alone`() {
+        val inbound = marked(7).apply { backupManga.single().hiddenChapters = listOf("/b") }.backupManga.single()
+        val pages = listOf(BackupPageBookmark("/a", 7), BackupPageBookmark("/a", 8))
+
+        inbound.hasNewChapterMarks(emptyList(), pages) shouldBe true
+        inbound.hasNewChapterMarks(listOf("/b"), emptyList()) shouldBe true
+        inbound.hasNewChapterMarks(listOf("/b", "/c"), pages) shouldBe false
     }
 
     @Test

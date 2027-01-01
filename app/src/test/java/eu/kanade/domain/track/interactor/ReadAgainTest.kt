@@ -15,6 +15,8 @@ import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.chapter.model.Chapter
+import tachiyomi.domain.chapter.repository.ChapterRepository
 import tachiyomi.domain.manga.interactor.GetMergedMangaById
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.interactor.GetTracks
@@ -30,7 +32,7 @@ class ReadAgainTest {
     private val works = mutableListOf<LocalTrackedWork>()
     private val tracks = mockk<GetTracks>()
     private val setRead = mockk<SetReadStatus> {
-        coEvery { await(any<Manga>(), any<Boolean>()) } returns SetReadStatus.Result.Success
+        coEvery { resetForReread(any()) } returns SetReadStatus.Result.Success
     }
     private val local = mockk<LocalTrackerRepository>(relaxUnitFun = true)
     private val delayed = mockk<DelayedTrackingStore>(relaxUnitFun = true)
@@ -93,7 +95,7 @@ class ReadAgainTest {
     @Test
     fun `everything that would mark the chapters as read again starts over`(): Unit = runBlocking {
         readAgain.trackers(manga).map { it.name } shouldBe listOf("Knows rereading", "Doesn't")
-        readAgain.await(manga) shouldBe emptyList()
+        readAgain.await(manga) shouldBe ReadAgain.Result.Done
 
         sent shouldBe listOf(Triple("Knows rereading", 6L, 0.0), Triple("Doesn't", 1L, 0.0))
         verify(exactly = 2) { delayed.removeIfAtMost(any(), Double.MAX_VALUE) }
@@ -103,15 +105,68 @@ class ReadAgainTest {
         listOf(work.lastChapterNumber, work.lastChapterUrl, work.lastProgressAt, work.finishDate) shouldBe
             listOf(null, null, null, null)
         (work.score to work.startDate) shouldBe (8.0 to 3L)
-        coVerify(exactly = 1) { setRead.await(manga, false) }
-        coVerify(exactly = 1) { setRead.await(version, false) }
+        coVerify(exactly = 1) { setRead.resetForReread(listOf(manga, version)) }
+    }
+
+    @Test
+    fun `a failed tracker leaves chapters alone and a retry skips the saved reset`(): Unit = runBlocking {
+        val other = trackers.getValue(2L)
+        coEvery { other.setRemoteStatus(any(), any()) } throws IOException()
+        readAgain.await(manga) shouldBe ReadAgain.Result.Incomplete(listOf("Knows rereading"), listOf("Doesn't"))
+        coVerify(exactly = 0) { setRead.resetForReread(any()) }
+        works shouldBe emptyList()
+
+        coEvery { tracks.getByMangaId(1) } returns listOf(
+            track(1, 1).copy(status = 6L, lastChapterRead = 0.0),
+            track(1, 2),
+        )
+        coEvery { other.setRemoteStatus(any(), any()) } returns Unit
+        readAgain.await(manga) shouldBe ReadAgain.Result.Done
+        sent.size shouldBe 1
+        coVerify(exactly = 2) { other.setRemoteStatus(any(), any()) }
+    }
+
+    @Test
+    fun `the chapter reset uses one write for all editions`(): Unit = runBlocking {
+        val first = Chapter.create().copy(id = 11, mangaId = manga.id, read = true)
+        val second = Chapter.create().copy(id = 22, mangaId = version.id, lastPageRead = 3)
+        val chapters = mockk<ChapterRepository>(relaxUnitFun = true) {
+            coEvery { getChapterByMangaId(manga.id) } returns listOf(first)
+            coEvery { getChapterByMangaId(version.id) } returns listOf(second)
+            coEvery { getChapterById(first.id) } returns first
+            coEvery { getChapterById(second.id) } returns second
+        }
+        val status = SetReadStatus(
+            downloadPreferences = mockk(),
+            deleteDownload = mockk(),
+            mangaRepository = mockk(),
+            chapterRepository = chapters,
+            getMergedChaptersByMangaId = mockk(),
+            recordLocalTrackedChapterProgress = mockk(),
+        )
+        status.resetForReread(listOf(manga, version, manga)) shouldBe SetReadStatus.Result.Success
+        coVerify(exactly = 1) { chapters.updateAll(any()) }
+        coVerify { chapters.updateAll(match { rows -> rows.map { it.id } == listOf(first.id, second.id) }) }
+    }
+
+    @Test
+    fun `a chapter write error never reports success`(): Unit = runBlocking {
+        coEvery { setRead.resetForReread(listOf(manga, version)) } returns SetReadStatus.Result.InternalError(IOException())
+        readAgain.await(manga) shouldBe ReadAgain.Result.Incomplete(listOf("Knows rereading", "Doesn't"))
+    }
+
+    @Test
+    fun `a failed local reset is retryable before any chapters change`(): Unit = runBlocking {
+        coEvery { local.getWork("work") } throws IOException()
+        readAgain.await(manga) shouldBe ReadAgain.Result.Incomplete(listOf("Knows rereading", "Doesn't"))
+        coVerify(exactly = 0) { setRead.resetForReread(any()) }
     }
 
     @Test
     fun `without a connection no chapter is marked as unread`(): Unit = runBlocking {
         offline = true
-        readAgain.await(manga).map { it.name } shouldBe listOf("Knows rereading", "Doesn't")
-        coVerify(exactly = 0) { setRead.await(any<Manga>(), any<Boolean>()) }
+        readAgain.await(manga) shouldBe ReadAgain.Result.Incomplete(emptyList(), listOf("Knows rereading", "Doesn't"))
+        coVerify(exactly = 0) { setRead.resetForReread(any()) }
         works shouldBe emptyList()
     }
 }
