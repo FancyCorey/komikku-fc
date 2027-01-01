@@ -4,15 +4,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.text.AnnotatedString
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -107,7 +104,7 @@ class LocalTrackingDecimalDialogsDeviceTest {
         val malformed = listOf("-2", "8x5", "8,5.1", "1e1", "NaN", "Infinity", "9".repeat(309))
         (malformed + invalid).forEach { input ->
             field.performTextReplacement(input)
-            field.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(input)))
+            assertEquals(input, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
             save.performClick()
             compose.runOnIdle { assertEquals("Unexpected save for '$input'", emptyList<Double?>(), saved) }
         }
@@ -115,7 +112,7 @@ class LocalTrackingDecimalDialogsDeviceTest {
         val accepted = listOf("8,5" to 8.5, "8.5" to 8.5) + valid
         accepted.forEach { (input, _) ->
             field.performTextReplacement(input)
-            field.assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(input)))
+            assertEquals(input, field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
             save.performClick()
         }
         field.performTextReplacement("")

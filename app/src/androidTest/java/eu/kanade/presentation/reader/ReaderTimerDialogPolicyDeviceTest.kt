@@ -31,9 +31,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import tachiyomi.core.common.i18n.pluralStringResource
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.i18n.kmk.KMR
 
 @RunWith(AndroidJUnit4::class)
 class ReaderTimerDialogPolicyDeviceTest {
+
+    private val app get() = ApplicationProvider.getApplicationContext<App>()
 
     @get:Rule
     val composeTestRule = createComposeRule()
@@ -101,7 +106,7 @@ class ReaderTimerDialogPolicyDeviceTest {
             }
 
             val finishCurrentControl = composeTestRule.onNode(
-                hasText("Let me finish the current chapter") and isToggleable(),
+                hasText(app.stringResource(KMR.strings.reading_timer_finish_chapter)) and isToggleable(),
             )
             finishCurrentControl.performScrollTo().assertIsOn().performClick().assertIsOff()
             composeTestRule.runOnIdle {
@@ -109,7 +114,8 @@ class ReaderTimerDialogPolicyDeviceTest {
                 assertEquals(0, startCalls.size)
             }
 
-            composeTestRule.onNodeWithText("Start").performScrollTo().assertIsEnabled().performClick()
+            composeTestRule.onNodeWithText(app.stringResource(KMR.strings.reading_timer_start))
+                .performScrollTo().assertIsEnabled().performClick()
             composeTestRule.runOnIdle {
                 assertEquals(1, startCalls.size)
                 val call = startCalls.single()
@@ -172,10 +178,10 @@ class ReaderTimerDialogPolicyDeviceTest {
         }
 
         composeTestRule.onNode(
-            hasText("5 minutes remaining") and isToggleable(),
+            hasText(app.pluralStringResource(KMR.plurals.reading_timer_warning_minutes_option, 5, 5)) and isToggleable(),
         ).performScrollTo().performClick()
         composeTestRule.onNode(
-            hasText("Let me finish the current chapter") and isToggleable(),
+            hasText(app.stringResource(KMR.strings.reading_timer_finish_chapter)) and isToggleable(),
         ).performScrollTo().assertIsOn().performClick().assertIsOff()
         composeTestRule.runOnIdle {
             assertFalse(finishCurrentChapter)
@@ -183,7 +189,8 @@ class ReaderTimerDialogPolicyDeviceTest {
             assertEquals(0, startCalls.size)
         }
 
-        composeTestRule.onNodeWithText("15 min").performScrollTo().performClick()
+        composeTestRule.onNodeWithText(app.stringResource(KMR.strings.reading_timer_preset_minutes, 15))
+            .performScrollTo().performClick()
         composeTestRule.runOnIdle {
             assertEquals(1, startCalls.size)
             val call = startCalls.single()

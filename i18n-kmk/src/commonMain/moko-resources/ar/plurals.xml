@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="reading_timer_warning_minutes_option">
+        <item quantity="zero">لم يتبق وقت</item>
+        <item quantity="one">بقيت دقيقة واحدة</item>
+        <item quantity="two">بقيت دقيقتان</item>
+        <item quantity="few">بقيت %1$d دقائق</item>
+        <item quantity="many">بقيت %1$d دقيقة</item>
+        <item quantity="other">بقيت %1$d دقيقة</item>
+    </plurals>
+    <plurals name="reading_timer_warning_toast">
+        <item quantity="zero">انتهى وقت القراءة</item>
+        <item quantity="one">بقيت دقيقة واحدة للقراءة</item>
+        <item quantity="two">بقيت دقيقتان للقراءة</item>
+        <item quantity="few">بقيت %1$d دقائق للقراءة</item>
+        <item quantity="many">بقيت %1$d دقيقة للقراءة</item>
+        <item quantity="other">بقيت %1$d دقيقة للقراءة</item>
+    </plurals>
+    <plurals name="outside_cleanup_title">
+        <item quantity="zero">لا توجد تنزيلات لحذفها</item>
+        <item quantity="one">هل تريد حذف تنزيل واحد؟</item>
+        <item quantity="two">هل تريد حذف تنزيلين؟</item>
+        <item quantity="few">هل تريد حذف %1$d تنزيلات؟</item>
+        <item quantity="many">هل تريد حذف %1$d تنزيلًا؟</item>
+        <item quantity="other">هل تريد حذف %1$d تنزيل؟</item>
+    </plurals>
+    <plurals name="outside_cleanup_titles">
+        <item quantity="zero">لا توجد مانغا خارج المكتبة.</item>
+        <item quantity="one">تخصّ هذه التنزيلات عملًا واحدًا خارج مكتبتك.</item>
+        <item quantity="two">تخصّ هذه التنزيلات عملين خارج مكتبتك.</item>
+        <item quantity="few">تخصّ هذه التنزيلات %1$d أعمال خارج مكتبتك.</item>
+        <item quantity="many">تخصّ هذه التنزيلات %1$d عملًا خارج مكتبتك.</item>
+        <item quantity="other">تخصّ هذه التنزيلات %1$d عمل خارج مكتبتك.</item>
+    </plurals>
+    <plurals name="outside_cleanup_confirm">
+        <item quantity="zero">لا توجد تنزيلات</item>
+        <item quantity="one">حذف تنزيل واحد</item>
+        <item quantity="two">حذف تنزيلين</item>
+        <item quantity="few">حذف %1$d تنزيلات</item>
+        <item quantity="many">حذف %1$d تنزيلًا</item>
+        <item quantity="other">حذف %1$d تنزيل</item>
+    </plurals>
+    <plurals name="extension_uninstall_selected_message">
+        <item quantity="zero">لم تُحدَّد أي إضافة.</item>
+        <item quantity="one">سيُلغى تثبيت إضافة واحدة. قد يطلب منك Android تأكيد ذلك.</item>
+        <item quantity="two">سيُلغى تثبيت إضافتين. قد يطلب منك Android تأكيد كل منهما.</item>
+        <item quantity="few">سيُلغى تثبيت %1$d إضافات. قد يطلب منك Android التأكيد لكل إضافة.</item>
+        <item quantity="many">سيُلغى تثبيت %1$d إضافة. قد يطلب منك Android التأكيد لكل إضافة.</item>
+        <item quantity="other">سيُلغى تثبيت %1$d إضافة. قد يطلب منك Android التأكيد لكل إضافة.</item>
+    </plurals>
+    <plurals name="get_started_card_progress">
+        <item quantity="zero">اكتملت %1$d من %2$d</item>
+        <item quantity="one">اكتملت %1$d من %2$d</item>
+        <item quantity="two">اكتملت %1$d من %2$d</item>
+        <item quantity="few">اكتملت %1$d من %2$d</item>
+        <item quantity="many">اكتملت %1$d من %2$d</item>
+        <item quantity="other">اكتملت %1$d من %2$d</item>
+    </plurals>
+</resources>

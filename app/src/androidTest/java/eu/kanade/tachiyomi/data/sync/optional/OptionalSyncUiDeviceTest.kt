@@ -1,19 +1,26 @@
 package eu.kanade.tachiyomi.data.sync.optional
 
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import eu.kanade.presentation.more.settings.screen.data.TrackingSyncReviewPrompt
 import exh.recs.SavedPageSaveDialog
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 
 @RunWith(AndroidJUnit4::class)
 class OptionalSyncUiDeviceTest {
+    private val app get() = ApplicationProvider.getApplicationContext<Context>()
+
     @get:Rule
     val compose = createComposeRule()
 
@@ -26,11 +33,11 @@ class OptionalSyncUiDeviceTest {
                 TrackingSyncReviewPrompt(preview, true, false) { confirmed = true }
             }
         }
-        compose.onNodeWithText("Review tracked manga sync").performClick()
-        compose.onNodeWithText("Later").performClick()
+        compose.onNodeWithText(app.stringResource(KMR.strings.sync_tracking_review_open)).performClick()
+        compose.onNodeWithText(app.stringResource(KMR.strings.sync_tracking_review_later)).performClick()
         compose.runOnIdle { check(!confirmed) }
-        compose.onNodeWithText("Review tracked manga sync").performClick()
-        compose.onNodeWithText("Confirm and sync").performClick()
+        compose.onNodeWithText(app.stringResource(KMR.strings.sync_tracking_review_open)).performClick()
+        compose.onNodeWithText(app.stringResource(KMR.strings.sync_tracking_review_confirm)).performClick()
         compose.runOnIdle { check(confirmed) }
     }
 
@@ -45,7 +52,7 @@ class OptionalSyncUiDeviceTest {
         }
         compose.onNodeWithText(manga.title).assertIsDisplayed()
         compose.runOnIdle { check(!saved) }
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText(app.stringResource(MR.strings.action_save)).performClick()
         compose.runOnIdle { check(saved) }
     }
 }
