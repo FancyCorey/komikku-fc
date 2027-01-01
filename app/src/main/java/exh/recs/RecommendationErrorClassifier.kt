@@ -82,7 +82,7 @@ object RecommendationErrorClassifier {
 
     // CloudflareInterceptor throws a private CloudflareBypassException, usually wrapped in an IOException; match it by
     // name anywhere in the cause chain, as ForYouSourceFailurePolicy does.
-    private fun isSiteCheck(e: Throwable): Boolean =
+    fun isSiteCheck(e: Throwable): Boolean =
         generateSequence(e) { it.cause.takeIf { cause -> cause !== it } }
             .take(8)
             .any { it.javaClass.simpleName == "CloudflareBypassException" }

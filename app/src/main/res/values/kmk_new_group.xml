@@ -10,7 +10,14 @@
     <string name="new_group_saving">Saving group…</string>
     <string name="new_group_create_track">Create group and start tracking</string>
     <string name="new_group_create">Create group</string>
-    <string name="new_group_done">Done</string>
+    <string name="new_group_back_library">Back to your library</string>
+    <string name="new_group_explanation">A group is one manga from different sources. Search for a title to pick its copies.</string>
+    <string name="new_group_before_search">Type a title to search</string>
+    <string name="new_group_before_search_explanation">Results from your sources show here. Anything you already picked stays picked.</string>
+    <plurals name="new_group_matches">
+        <item quantity="one">%d match</item>
+        <item quantity="other">%d matches</item>
+    </plurals>
     <string name="new_group_select_title">Select a title</string>
     <string name="new_group_view_only">Viewing this group.</string>
     <string name="new_group_search_library">Search your library</string>

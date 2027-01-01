@@ -30,6 +30,16 @@ class TrackSearch : Track {
 
     override var finished_reading_date: Long = 0
 
+    // KMK -->
+    override var start_date_changed: Boolean = false
+
+    override var finish_date_changed: Boolean = false
+
+    override var start_date_partial: Boolean = false
+
+    override var finish_date_partial: Boolean = false
+    // KMK <--
+
     override var private: Boolean = false
 
     override lateinit var tracking_url: String

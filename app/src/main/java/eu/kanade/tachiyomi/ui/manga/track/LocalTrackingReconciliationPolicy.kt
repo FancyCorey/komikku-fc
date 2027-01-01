@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.ui.manga.track
 
 import eu.kanade.tachiyomi.data.track.Tracker
-import exh.util.TrackWriteField
 import tachiyomi.domain.track.model.Track
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
@@ -12,15 +11,6 @@ import kotlin.math.abs
 internal object LocalTrackingReconciliationPolicy {
     private const val LOCAL_SCORE_MIN = 1.0
     private const val LOCAL_SCORE_MAX = 100.0
-
-    /** Keeps an explicit retry scoped to the fields that failed in the previous remote attempt. */
-    fun fieldsToAttempt(
-        applicableFields: Set<TrackWriteField>,
-        pendingFields: Set<TrackWriteField>?,
-    ): Set<TrackWriteField> = pendingFields ?: applicableFields
-
-    fun completedFieldCount(attemptedFieldCount: Int, failedFields: Set<TrackWriteField>): Int =
-        (attemptedFieldCount - failedFields.size).coerceAtLeast(0)
 
     fun externalSnapshot(track: Track, tracker: Tracker): LocalTrackedWork.Metadata =
         LocalTrackedWork.Metadata(
@@ -58,34 +48,6 @@ internal object LocalTrackingReconciliationPolicy {
             },
         )
 
-    fun mergeIntoLocal(work: LocalTrackedWork, metadata: LocalTrackedWork.Metadata): LocalTrackedWork =
-        work.copy(
-            status = if (metadata.presentFields.isEmpty()) {
-                metadata.status ?: work.status
-            } else if (LocalTrackedWork.Metadata.Field.STATUS in metadata.presentFields) {
-                metadata.status ?: work.status
-            } else {
-                work.status
-            },
-            lastChapterNumber = metadata.valueOrExisting(LocalTrackedWork.Metadata.Field.CHAPTER, metadata.chapterNumber, work.lastChapterNumber),
-            score = metadata.valueOrExisting(LocalTrackedWork.Metadata.Field.SCORE, metadata.score, work.score),
-            startDate = metadata.valueOrExisting(LocalTrackedWork.Metadata.Field.START_DATE, metadata.startDate, work.startDate),
-            finishDate = metadata.valueOrExisting(LocalTrackedWork.Metadata.Field.FINISH_DATE, metadata.finishDate, work.finishDate),
-            updatedAt = System.currentTimeMillis(),
-        )
-
-    private fun <T> LocalTrackedWork.Metadata.valueOrExisting(
-        field: LocalTrackedWork.Metadata.Field,
-        value: T?,
-        existing: T?,
-    ): T? = if (presentFields.isEmpty()) {
-        value ?: existing
-    } else if (field in presentFields) {
-        value
-    } else {
-        existing
-    }
-
     fun externalStatus(tracker: Tracker, status: LocalTrackedWorkStatus): Long? = when (status) {
         LocalTrackedWorkStatus.READING -> tracker.getReadingStatus()
         LocalTrackedWorkStatus.COMPLETED -> tracker.getCompletionStatus()
@@ -110,10 +72,6 @@ internal object LocalTrackingReconciliationPolicy {
 
     fun exportChapter(chapter: Double?): Int? = chapter?.toInt()
 
-    fun exportScore(tracker: Tracker, localScore: Double?, remoteScore: Double): String? =
-        (localScore?.let { scoreString(tracker, it) } ?: clearScoreString(tracker))
-            ?.takeIf { localScore != null || remoteScore != 0.0 }
-
-    /** Trackers represent an explicitly unrated score with the first score-list value. */
-    fun clearScoreString(tracker: Tracker): String? = tracker.getScoreList().firstOrNull()
+    /** A score left blank here is not sent, so it never clears the tracker's score. */
+    fun exportScore(tracker: Tracker, localScore: Double?): String? = localScore?.let { scoreString(tracker, it) }
 }

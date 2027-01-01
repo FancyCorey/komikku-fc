@@ -41,6 +41,8 @@ When creating a fork:
 - If you enable analytics or crash reporting, configure your own service rather than sending reports to another project's account. Telemetry plugins are conditional in this fork; do not assume every build includes them.
 
 
-### Optional Google Drive sync
+### Optional tracker and Drive setup
+
+For MangaBaka and Comick, [configure your own client IDs](docs/kmk/build-and-verify.md#build) in your user Gradle properties. Keep account data and authentication responses out of reports.
 
 Google Drive support is optional. A distributing fork must configure its own client for its package and signing identity rather than reuse another project's credentials. See [Build and verification](docs/kmk/build-and-verify.md) and [Release channels](docs/kmk/release-channels.md) for the build configuration. Keep client configuration and signing secrets out of commits.

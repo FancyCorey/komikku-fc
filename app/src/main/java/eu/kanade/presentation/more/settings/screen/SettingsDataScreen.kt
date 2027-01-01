@@ -66,6 +66,7 @@ import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SettingsSecurityScreen.PasswordDialog
 import eu.kanade.presentation.more.settings.screen.data.CreateBackupScreen
 import eu.kanade.presentation.more.settings.screen.data.DownloadSpaceScreen
+import eu.kanade.presentation.more.settings.screen.data.OutsideLibraryCleanupDialog
 import eu.kanade.presentation.more.settings.screen.data.RestoreBackupScreen
 import eu.kanade.presentation.more.settings.screen.data.StorageInfo
 import eu.kanade.presentation.more.settings.screen.data.SyncSettingsSelector
@@ -83,6 +84,7 @@ import eu.kanade.tachiyomi.data.cache.CacheClearResult
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.cache.PagePreviewCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.data.download.OutsideLibraryDownloads
 import eu.kanade.tachiyomi.data.export.LibraryExporter
 import eu.kanade.tachiyomi.data.export.LibraryExporter.ExportOptions
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
@@ -408,14 +410,43 @@ object SettingsDataScreen : SearchableSettings {
     private val chapterCacheRevision = mutableIntStateOf(0)
     private val pagePreviewCacheRevision = mutableIntStateOf(0)
 
+    // KMK --> Kept here so turning the phone doesn't start the count again. Null when no cleanup is open.
+    private class OutsideCleanup(val found: OutsideLibraryDownloads? = null)
+    private val outsideCleanup = mutableStateOf<OutsideCleanup?>(null)
+
+    private fun countOutsideLibrary(context: Context) {
+        val cleanup = OutsideCleanup()
+        val started = Injekt.get<DownloadManager>().countDownloadsOutsideLibrary { result ->
+            // Closed meanwhile
+            if (outsideCleanup.value !== cleanup) return@countDownloadsOutsideLibrary
+            outsideCleanup.value = result.getOrNull()?.let(::OutsideCleanup)
+            if (result.isFailure) context.toast(KMR.strings.outside_cleanup_failed)
+        }
+        if (started) outsideCleanup.value = cleanup else context.toast(R.string.kmk_download_cleanup_in_progress)
+    }
+    // KMK <--
+
     @Composable
     private fun getDataGroup(): Preference.PreferenceGroup {
         val navigator = LocalNavigator.currentOrThrow // KMK
+        // KMK -->
+        val context = LocalContext.current.applicationContext
+        outsideCleanup.value?.let { cleanup ->
+            OutsideLibraryCleanupDialog(
+                found = cleanup.found,
+                onConfirm = {
+                    outsideCleanup.value = null
+                    Injekt.get<DownloadManager>().startOutsideLibraryCleanup(it)
+                },
+                onDismiss = { outsideCleanup.value = null },
+            )
+        }
+        // KMK <--
         return storageCleanupGroup(
             libraryPreferences = remember { Injekt.get<LibraryPreferences>() },
             chapterCache = remember { lazy { Injekt.get<ChapterCache>() } },
             pagePreviewCache = remember { lazy { Injekt.get<PagePreviewCache>() } },
-            onDeleteOutsideLibrary = { Injekt.get<DownloadManager>().startOutsideLibraryCleanup() },
+            onDeleteOutsideLibrary = { countOutsideLibrary(context) },
             // KMK -->
             // Full width on tablets: manga open from it
             onOpenDownloadSpace = { (navigator.parent ?: navigator).push(DownloadSpaceScreen()) },
@@ -457,6 +488,7 @@ object SettingsDataScreen : SearchableSettings {
                 // KMK <--
                 Preference.PreferenceItem.TextPreference(
                     title = androidx.compose.ui.res.stringResource(R.string.kmk_cleanup_delete_outside),
+                    subtitle = stringResource(KMR.strings.outside_cleanup_summary),
                     onClick = onDeleteOutsideLibrary,
                 ),
                 cachePreference(

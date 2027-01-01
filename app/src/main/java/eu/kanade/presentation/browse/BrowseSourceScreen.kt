@@ -1,5 +1,7 @@
 package eu.kanade.presentation.browse
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -7,11 +9,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarVisuals
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.paging.LoadState
@@ -22,10 +33,16 @@ import eu.kanade.presentation.browse.components.BrowseSourceEHentaiList
 import eu.kanade.presentation.browse.components.BrowseSourceList
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.util.formattedMessage
+import eu.kanade.presentation.webview.isAllowedWebUrl
 import eu.kanade.tachiyomi.source.DebugBrowseFixtureSource
 import eu.kanade.tachiyomi.source.Source
+import eu.kanade.tachiyomi.source.baseUrlOrNull
+import eu.kanade.tachiyomi.source.getHomeUrlOrNull
+import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseDeterministicFixtureException
+import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import exh.metadata.metadata.RaisedSearchMetadata
+import exh.recs.RecommendationErrorClassifier
 import exh.source.isEhBasedSource
 import exh.util.rememberEvaluationModeEnabled
 import kotlinx.collections.immutable.persistentListOf
@@ -80,6 +97,21 @@ fun BrowseSourceContent(
         append = mangaList.loadState.append,
     )
     val errorState = emptyStatePolicy.error
+    val siteCheck = errorState?.error?.let(RecommendationErrorClassifier::isSiteCheck) == true
+    val siteCheckSource = (source as? HttpSource)?.takeIf { siteCheck && onWebViewClick != null }
+    val siteCheckUrl = remember(siteCheckSource) {
+        siteCheckSource?.getHomeUrlOrNull()?.takeIf(::isAllowedWebUrl)
+            ?: siteCheckSource?.baseUrlOrNull()?.takeIf(::isAllowedWebUrl)
+    }
+    val evaluationModeEnabled = rememberUpdatedState(rememberEvaluationModeEnabled())
+    val openSiteForCheck: (() -> Unit)? = if (siteCheckUrl != null && siteCheckSource != null) {
+        {
+            val title = BrowseSourceTitlePolicy.resolve(evaluationModeEnabled.value, siteCheckSource.id) { siteCheckSource.name }
+            context.startActivity(WebViewActivity.newIntent(context, siteCheckUrl, siteCheckSource.id, title))
+        }
+    } else {
+        null
+    }
 
     val getErrorMessage: (LoadState.Error) -> String = { state ->
         if (isDeterministicBrowseFixtureError(state.error)) {
@@ -89,17 +121,16 @@ fun BrowseSourceContent(
         }
     }
 
-    LaunchedEffect(errorState) {
-        if (mangaList.itemCount > 0 && errorState != null && errorState is LoadState.Error) {
-            val result = snackbarHostState.showSnackbar(
+    val hasResults = mangaList.itemCount > 0
+    LaunchedEffect(errorState, hasResults, siteCheckSource, siteCheckUrl) {
+        if (hasResults && errorState != null) {
+            snackbarHostState.showBrowseLoadError(
                 message = getErrorMessage(errorState),
-                actionLabel = context.stringResource(MR.strings.action_retry),
-                duration = SnackbarDuration.Indefinite,
+                openSiteLabel = context.stringResource(KMR.strings.site_check_open),
+                retryLabel = context.stringResource(MR.strings.action_retry),
+                onOpenSite = openSiteForCheck,
+                onRetry = mangaList::retry,
             )
-            when (result) {
-                SnackbarResult.Dismissed -> snackbarHostState.currentSnackbarData?.dismiss()
-                SnackbarResult.ActionPerformed -> mangaList.retry()
-            }
         }
     }
 
@@ -127,13 +158,22 @@ fun BrowseSourceContent(
                 )
             } else {
                 listOfNotNull(
+                    if (openSiteForCheck != null) {
+                        EmptyScreenAction(
+                            KMR.strings.site_check_open,
+                            icon = Icons.Outlined.Public,
+                            onClick = openSiteForCheck,
+                        )
+                    } else {
+                        null
+                    },
                     EmptyScreenAction(
                         stringRes = MR.strings.action_retry,
                         icon = Icons.Outlined.Refresh,
                         onClick = mangaList::refresh,
                     ),
                     // SY -->
-                    if (onWebViewClick != null) {
+                    if (onWebViewClick != null && !siteCheck) {
                         EmptyScreenAction(
                             MR.strings.action_open_in_web_view,
                             icon = Icons.Outlined.Public,
@@ -225,6 +265,51 @@ fun BrowseSourceContent(
                 // KMK <--
             )
         }
+    }
+}
+
+internal suspend fun SnackbarHostState.showBrowseLoadError(
+    message: String,
+    openSiteLabel: String,
+    retryLabel: String,
+    onOpenSite: (() -> Unit)?,
+    onRetry: () -> Unit,
+) {
+    val result = if (onOpenSite != null) {
+        showSnackbar(BrowseSiteCheckSnackbar(message, retryLabel, openSiteLabel, onOpenSite))
+    } else {
+        showSnackbar(message, retryLabel, duration = SnackbarDuration.Indefinite)
+    }
+    if (result == SnackbarResult.ActionPerformed) onRetry()
+}
+
+internal class BrowseSiteCheckSnackbar(
+    override val message: String,
+    override val actionLabel: String,
+    val openSiteLabel: String,
+    val onOpenSite: () -> Unit,
+) : SnackbarVisuals {
+    override val duration = SnackbarDuration.Indefinite
+    override val withDismissAction = false
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun BrowseLoadSnackbar(data: SnackbarData) {
+    val siteCheck = data.visuals as? BrowseSiteCheckSnackbar
+    if (siteCheck == null) {
+        Snackbar(data)
+    } else {
+        Snackbar(
+            actionOnNewLine = true,
+            action = {
+                val colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary)
+                FlowRow {
+                    TextButton(onClick = siteCheck.onOpenSite, colors = colors) { Text(siteCheck.openSiteLabel) }
+                    TextButton(onClick = data::performAction, colors = colors) { Text(siteCheck.actionLabel) }
+                }
+            },
+        ) { Text(siteCheck.message) }
     }
 }
 

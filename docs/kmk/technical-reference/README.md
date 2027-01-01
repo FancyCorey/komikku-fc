@@ -4,6 +4,8 @@ Use the [feature and code map](../feature-and-code-map.md) to find implementatio
 
 ## Files
 
+For screenshots from [v0.9.5](../visual-guide/README.md#komikku-fc-v095), [v0.9.6](../visual-guide/README.md#komikku-fc-v096), [v0.9.6-fix1](../visual-guide/README.md#komikku-fc-v096-fix1) and [v0.9.7](../visual-guide/README.md#komikku-fc-v097), use the visual guide. The individual screenshot manifests below cover earlier builds.
+
 - [Feature reference](feature-reference.xml) lists routes, screen states, privacy notes, guides, and source files.
 - [v0.9.4 screenshots](screenshot-manifest-v0.9.4.xml) show the updated For You and storage settings and the reader reset prompt.
 - [v0.9.3-fix2 screenshots](screenshot-manifest-v0.9.3-fix2.xml) include the phone tracking panel, About, What’s New, and illustrated sample states.

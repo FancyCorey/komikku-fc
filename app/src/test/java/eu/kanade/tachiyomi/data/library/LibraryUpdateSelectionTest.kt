@@ -13,6 +13,27 @@ class LibraryUpdateSelectionTest {
     lateinit var root: File
 
     @Test
+    fun `overlapping refresh requests survive shuffled retries cancellations and reopenings`() {
+        repeat(16) { seed ->
+            val random = kotlin.random.Random(seed)
+            val entries = (1L..6L).associate { id ->
+                UUID(seed.toLong(), id) to (1L..80L).filter { random.nextBoolean() }.toSet()
+            }.toMutableMap()
+            entries.forEach { (request, ids) -> LibraryUpdateSelection(root, request).write(ids) }
+            for (request in entries.keys.shuffled(random)) {
+                val cancelled = LibraryUpdateSelection(root, request)
+                cancelled.remove()
+                entries.remove(request)
+                assertThrows(FileNotFoundException::class.java) { cancelled.read() }
+                entries.forEach { (other, ids) ->
+                    if (random.nextBoolean()) LibraryUpdateSelection(root, other).write(ids)
+                    assertEquals(ids, LibraryUpdateSelection(root, other).read(), "seed=$seed cancelled=$request")
+                }
+            }
+        }
+    }
+
+    @Test
     fun `large sparse selection survives reopening and is isolated by request ID`() {
         val request = UUID.randomUUID()
         val selected = (1L..5_000L).mapTo(mutableSetOf()) { it * 971_251_007L }

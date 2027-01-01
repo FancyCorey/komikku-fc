@@ -101,6 +101,7 @@ import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.history.interactor.GetNextChapters
 import tachiyomi.domain.history.interactor.UpsertHistory
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.manga.interactor.GetCustomMangaInfo
 import tachiyomi.domain.manga.interactor.GetFlatMetadataById
 import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.manga.interactor.GetMangaByUrlAndSourceId
@@ -2381,6 +2382,49 @@ class ReaderViewModelAlternateSourceGenerationTest {
     }
 
     @Test
+    fun bestVersionReadCarriesOnlyTheChosenPairThroughNavigation() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        var fixture: Fixture? = null
+        try {
+            fixture = retainedFixture()
+            val current = requireNotNull(fixture)
+            coEvery { current.candidateSource.getPageList(any()) } returns listOf(Page(index = 0, url = "page://choice"))
+            coEvery { current.getLinks.awaitBySourceUrl(any(), any()) } returns null
+            val reader = current.viewModel
+            assertTrue(reader.init(CANDIDATE_MANGA_ID, CANDIDATE_CHAPTER_ID, 0, comparisonOriginId = MANGA_ID).getOrThrow())
+            assertTrue(reader.alternateSourceContextActions.value.addToLibrary)
+            assertFalse(reader.alternateSourceContextActions.value.returnToPrimary)
+            assertTrue(reader.alternateSourceReaderState.value.session == null)
+            val choice = requireNotNull(awaitReal(5_000) { reader.mainSourceGroup.first { it != null } })
+            assertTrue(choice.groupId == null)
+            assertEquals(CANDIDATE_MANGA_ID, choice.session.targetId)
+            assertEquals(MANGA_ID, choice.session.originId)
+            assertTrue(reader.returnToLibraryAfterComparison(CANDIDATE_MANGA_ID, null))
+            assertFalse(reader.returnToLibraryAfterComparison(CANDIDATE_MANGA_ID, MANGA_ID))
+            assertFalse(reader.returnToLibraryAfterComparison(null, null))
+            coVerify(exactly = 0) { current.updateManga.awaitUpdateFavorite(CANDIDATE_MANGA_ID, true) }
+            val target = requireNotNull(current.getManga.await(CANDIDATE_MANGA_ID))
+            coEvery { current.updateManga.awaitUpdateFavorite(CANDIDATE_MANGA_ID, true) } returns true
+            coEvery { current.getManga.await(CANDIDATE_MANGA_ID) } returns target.copy(favorite = true)
+            reader.addCurrentMangaToLibrary()
+            awaitReal(5_000) { reader.addedToLibraryHere.first { CANDIDATE_MANGA_ID in it } }
+            assertTrue(reader.returnToLibraryAfterComparison(null, null))
+            coVerify(exactly = 1) { current.updateManga.awaitUpdateFavorite(CANDIDATE_MANGA_ID, true) }
+            coVerify(exactly = 0) { current.updateManga.awaitUpdateFavorite(MANGA_ID, true) }
+            assertTrue(reader.openFromIntent(MANGA_ID, FIRST_CHAPTER_ID, null).getOrThrow())
+            assertFalse(reader.alternateSourceContextActions.value.addToLibrary)
+            assertFalse(reader.returnToLibraryAfterComparison(CANDIDATE_MANGA_ID, null))
+            reader.requestUseAsMain(choice)
+            assertTrue(reader.sameMangaPrompt.value == null)
+            assertTrue(reader.openFromIntent(CANDIDATE_MANGA_ID, CANDIDATE_CHAPTER_ID, 0, preview = true, comparisonOriginId = MANGA_ID).getOrThrow())
+            assertFalse(reader.alternateSourceContextActions.value.addToLibrary)
+            assertTrue(reader.mainSourceGroup.value == null)
+        } finally {
+            closeRetainedFixture(fixture)
+        }
+    }
+
+    @Test
     fun swapButtonListsSourcesFromAnAlternateAndAgainFromTheOriginal() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         var fixture: Fixture? = null
@@ -2952,6 +2996,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
         }
         coEvery { originSource.getPageList(any()) } returns
             if (pageCount == 1) listOf(Page(index = 0, url = "page://one")) else List(pageCount) { Page(it, url = "page://$it") }
+        val updateManga = mockk<UpdateManga>(relaxed = true)
         val getManga = mockk<GetManga>(relaxed = true)
         coEvery { getManga.await(MANGA_ID) } returns manga
         val getChapter = mockk<GetChapter>(relaxed = true)
@@ -2991,7 +3036,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             trackChapter = mockk<TrackChapter>(relaxed = true),
             recordLocalTrackedChapterProgress = mockk<RecordLocalTrackedChapterProgress>(relaxed = true),
             getManga = getManga,
-            updateManga = mockk<UpdateManga>(relaxed = true),
+            updateManga = updateManga,
             getChapter = getChapter,
             getChaptersByMangaId = getChaptersByMangaId,
             getNextChapters = getNextChapters,
@@ -3029,6 +3074,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
             manga,
             chapters,
             originSource,
+            updateManga,
             getManga,
             getChapter,
             getChaptersByMangaId,
@@ -3068,6 +3114,7 @@ class ReaderViewModelAlternateSourceGenerationTest {
         val originManga: Manga,
         val originChapters: List<Chapter>,
         val originSource: HttpSource,
+        val updateManga: UpdateManga,
         val getManga: GetManga,
         val getChapter: GetChapter,
         val getChaptersByMangaId: GetChaptersByMangaId,
@@ -3119,6 +3166,11 @@ class ReaderViewModelAlternateSourceGenerationTest {
                         addSingletonFactory<PreferenceStore> { preferenceStore }
                         addSingletonFactory<GetCrossSourceMangaLinks> { getLinks }
                         addSingletonFactory<Application> { application }
+                        addSingletonFactory<GetCustomMangaInfo> {
+                            val customInfo = mockk<GetCustomMangaInfo>()
+                            every { customInfo.get(any()) } returns null
+                            customInfo
+                        }
                         addSingletonFactory<ChapterCache> { chapterCache }
                         addSingletonFactory<GetAlternateSourceBridge> { getAlternateSourceBridge }
                         addSingletonFactory<ReplaceAlternateSourceBridge> { replaceAlternateSourceBridge }

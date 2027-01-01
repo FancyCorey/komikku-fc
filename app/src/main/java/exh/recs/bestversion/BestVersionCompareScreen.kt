@@ -265,7 +265,11 @@ class BestVersionCompareScreen(
                     } else if (!preview && returnSelection) {
                         finishWithSelection(context, target.manga.id, target.chapter.url, page)
                     } else {
-                        context.startActivity(ReaderActivity.newIntent(context, target.manga.id, localChapter.id, page, preview))
+                        val intent = ReaderActivity.newIntent(context, target.manga.id, localChapter.id, page, preview)
+                        if (!preview) {
+                            intent.putExtra(ReaderActivity.EXTRA_COMPARISON_ORIGIN, state.originManga?.id ?: originMangaId)
+                        }
+                        context.startActivity(intent)
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
@@ -477,7 +481,7 @@ class BestVersionCompareScreen(
                             originReaderChapter = state.comparisonChapter(state.originKey),
                             onSelectBest = screenModel::selectBestVersion,
                             onReadFromHere = if (returnSelection) {
-                                { manga -> finishWithSelection(context, manga.id) }
+                                { manga, chapter -> finishWithSelection(context, manga.id, chapter?.url) }
                             } else {
                                 null
                             },
@@ -1236,7 +1240,7 @@ private fun ComparePreviewContent(
     onOpenReader: (Manga, SChapter) -> Unit,
     onRetryCandidate: (MangaIdentityKey) -> Unit, // KMK v0.8.17-fix1
     // KMK v0.8.25: non-null when opened from the reader: pick this version to read from instead of selecting a best version
-    onReadFromHere: ((Manga) -> Unit)? = null,
+    onReadFromHere: ((Manga, SChapter?) -> Unit)? = null,
 ) {
     // Thumbnail decoding happens after the source preview state is Loaded. Keep this small,
     // presentation-only retry ledger separate from the source/model state so a failed image can be
@@ -1580,7 +1584,7 @@ private fun ComparePreviewContent(
                         // KMK v0.8.25: opened from the reader: only another version can be read from; nothing is migrated
                         if (!isOrigin) {
                             Button(
-                                onClick = { onReadFromHere(manga) },
+                                onClick = { onReadFromHere(manga, readerChapter) },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(stringResource(KMR.strings.best_version_read_from_here_action))

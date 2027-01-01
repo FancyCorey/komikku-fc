@@ -135,11 +135,12 @@ class MyAnimeListApi(
                 .add("is_rereading", (track.status == MyAnimeList.REREADING).toString())
                 .add("score", track.score.toString())
                 .add("num_chapters_read", track.last_chapter_read.toInt().toString())
-            convertToIsoDate(track.started_reading_date)?.let {
-                formBodyBuilder.add("start_date", it)
+            // KMK: MyAnimeList only updates the values it is sent, so its own dates stay as they are
+            if (track.start_date_changed) {
+                convertToIsoDate(track.started_reading_date)?.let { formBodyBuilder.add("start_date", it) }
             }
-            convertToIsoDate(track.finished_reading_date)?.let {
-                formBodyBuilder.add("finish_date", it)
+            if (track.finish_date_changed) {
+                convertToIsoDate(track.finished_reading_date)?.let { formBodyBuilder.add("finish_date", it) }
             }
 
             val request = Request.Builder()

@@ -267,6 +267,7 @@ class LocalTrackerRepositoryImpl(
             local_trackerQueries.deleteSources(duplicateId)
             local_trackerQueries.deleteWorkSourceProgress(duplicateId)
             local_trackerQueries.deleteLists(duplicateId)
+            earlier_tracking_valuesQueries.moveToWork(canonicalId, duplicateId)
             local_trackerQueries.deleteWork(duplicateId)
         }
     }

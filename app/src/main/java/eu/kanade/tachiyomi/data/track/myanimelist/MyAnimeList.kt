@@ -78,6 +78,9 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
     }
 
     private suspend fun add(track: Track): Track {
+        // KMK: a new entry has no dates of its own yet
+        track.start_date_changed = track.started_reading_date != 0L
+        track.finish_date_changed = track.finished_reading_date != 0L
         return api.updateItem(track)
     }
 
@@ -86,11 +89,11 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
             if (didReadChapter) {
                 if (track.last_chapter_read.toLong() == track.total_chapters && track.total_chapters > 0) {
                     track.status = COMPLETED
-                    track.finished_reading_date = System.currentTimeMillis()
+                    fillBlankFinishDate(track)
                 } else if (track.status != REREADING) {
                     track.status = READING
                     if (track.last_chapter_read == 1.0) {
-                        track.started_reading_date = System.currentTimeMillis()
+                        fillBlankStartDate(track)
                     }
                 }
             }

@@ -14,10 +14,10 @@ class ExtensionIconCacheSourceTest {
     private val coverMetadata = File("src/main/java/eu/kanade/tachiyomi/data/coil/MangaCoverMetadata.kt").readText()
 
     @Test
-    fun `installs, updates and removals drop the cached extension icon`() {
-        assertEquals(2, Regex("iconMap\\.remove\\(extension\\.pkgName\\)").findAll(manager).count())
-        val unregister = manager.substringAfter("private fun unregisterExtension(pkgName: String) {").substringBefore("}")
-        assertTrue(unregister.contains("iconMap.remove(pkgName)"))
+    fun `extension icons come from the loaded extension, so updates and removals can't leave an old one`() {
+        val icons = manager.substringAfter("fun getAppIconForSource").substringBefore("// SY -->")
+        assertTrue(icons.contains("installedExtensionForSource(sourceId)?.let { return it.icon }"))
+        assertTrue(!manager.contains("loadIcon("))
     }
 
     @Test

@@ -743,6 +743,55 @@ class SharedSourceDownloadTest {
         assertEquals(0, root.scans)
     }
 
+    @Test
+    fun `counts asked for while the app opens wait for the saved list instead of listing everything`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        writeCbz(downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle), chapter(manga, 1), "page", null, null)
+        val root = fixture.countedRoot(downloads)
+        saveList(fixture)
+        assertEquals(1, root.scans)
+
+        // The library is on screen before the extensions have loaded.
+        fixture.provider.beginSourceRegistration()
+        val reopened = fixture.newCache(backgroundScope)
+        var updates = 0
+        backgroundScope.launch { reopened.changes.collect { updates++ } }
+        runCurrent()
+        assertEquals(0, reopened.getDownloadCount(manga))
+        runCurrent()
+        val shown = updates
+
+        fixture.registerFolders(listOf(alpha))
+        runCurrent()
+        assertTrue(updates > shown)
+        assertEquals(1, reopened.getDownloadCount(manga))
+        assertEquals(1, root.scans)
+
+        // It's still checked once.
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(2, root.scans)
+    }
+
+    @Test
+    fun `an unreadable saved list is replaced by a new one`() = runTest {
+        val manga = row(10, alpha, "/ordinary", "Ordinary title")
+        val fixture = Fixture(listOf(alpha), listOf(manga), cacheScope = backgroundScope)
+        writeCbz(downloads.resolve(fixture.provider.getSourceDirName(alpha)).resolve(manga.ogTitle), chapter(manga, 1), "page", null, null)
+        val root = fixture.countedRoot(downloads)
+        saveList(fixture)
+        fixture.provider.beginSourceRegistration()
+        fixture.context.cacheDir.resolve("dl_index_cache_v3").writeBytes(byteArrayOf(1, 2, 3))
+
+        val reopened = fixture.newCache(backgroundScope)
+        assertEquals(0, reopened.getDownloadCount(manga))
+        fixture.registerFolders(listOf(alpha))
+        runCurrent()
+        assertEquals(1, reopened.getDownloadCount(manga))
+        assertEquals(2, root.scans)
+    }
+
     /** Looks at the downloads and saves the list, for the next launch to read. */
     private suspend fun TestScope.saveList(fixture: Fixture) {
         fixture.registerFolders(listOf(alpha))

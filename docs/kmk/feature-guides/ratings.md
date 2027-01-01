@@ -8,7 +8,7 @@ Select manga in **For You** and tap **Rate** to see all four ratings. Your rated
 
 On a manga page, tap the rating button below the title and choose **Love**, **Like**, **Dislike**, or **Not interested**. Tap the heart in For You to open a rated collection. Choose **Share rating with other sources** in the rating menu to find matching editions. Select only editions of the same manga, then tap **Group selected sources**. This confirms your picks and merges their existing groups. You can leave other matches unconfirmed. Your sharing settings decide whether a newly linked edition inherits a rating or reading progress. Grouping alone leaves your library selection as it was.
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/where-you-find-it.svg"><img src="../diagrams/guide-flows/ratings/where-you-find-it.svg" width="308" alt="Diagram for Where you find it"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/where-you-find-it.svg"><img src="../diagrams/guide-flows/ratings/where-you-find-it.svg" width="308" alt="Choose a rating on the manga page and verify other editions before sharing it."></a></p>
 
 ## Choose or clear a rating
 
@@ -19,7 +19,7 @@ Each manga has one current rating. Choosing Like after Love replaces Love; choos
 
 Tap the heart in For You and choose Loved, Liked, Disliked, or Not interested to review your choices. A manga appears in the collection for its current rating. Linking versions does not merge their chapter lists or make them a single library entry.
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/choose-or-clear-a-rating.svg"><img src="../diagrams/guide-flows/ratings/choose-or-clear-a-rating.svg" width="320" alt="Diagram for Choose or clear a rating"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/choose-or-clear-a-rating.svg"><img src="../diagrams/guide-flows/ratings/choose-or-clear-a-rating.svg" width="320" alt="Choose another rating to move a manga between lists or clear it to leave the manga unrated."></a></p>
 
 ## When a rating changes tracking
 
@@ -28,7 +28,7 @@ Tap the heart in For You and choose Loved, Liked, Disliked, or Not interested to
 <p align="center"><img src="../visual-guide/v0.9.3-dev/dropped-status.png" width="300" alt="When a rating changes tracking — Check for Dropped under Your progress"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Check for Dropped under Your progress.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/when-a-rating-changes-tracking.svg"><img src="../diagrams/guide-flows/ratings/when-a-rating-changes-tracking.svg" width="300" alt="Diagram for When a rating changes tracking"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/when-a-rating-changes-tracking.svg"><img src="../diagrams/guide-flows/ratings/when-a-rating-changes-tracking.svg" width="300" alt="Changing a negative rating can restore a previous status unless you have changed it since."></a></p>
 
 ## Settings that affect rating
 
@@ -60,7 +60,7 @@ When **Rate a group together** is on, clearing a rating also clears it from conf
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-sharing.png" width="280" alt="Settings that affect rating — Choose separately whether to share ratings and tracking"></p>
 <p align="center"><em>v0.9.3 development build · Choose separately whether to share ratings and tracking.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/settings-that-affect-rating.svg"><img src="../diagrams/guide-flows/ratings/settings-that-affect-rating.svg" width="480" alt="Diagram for Settings that affect rating"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/settings-that-affect-rating.svg"><img src="../diagrams/guide-flows/ratings/settings-that-affect-rating.svg" width="480" alt="Rating together, starting local tracking and sharing tracking are separate choices."></a></p>
 
 ## Rate a whole group at once
 
@@ -70,7 +70,7 @@ Select it to choose Love, Like, Dislike, or Not interested, or **Not rated** to 
 
 In v0.8.25, confirming a version through **Best Version** gives it the group's rating when **Rate a group together** is on, even if the version is outside local tracking. A rating you set yourself stays in place.
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/rate-a-whole-group-at-once.svg"><img src="../diagrams/guide-flows/ratings/rate-a-whole-group-at-once.svg" width="267" alt="Diagram for Rate a whole group at once"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/rate-a-whole-group-at-once.svg"><img src="../diagrams/guide-flows/ratings/rate-a-whole-group-at-once.svg" width="267" alt="Use Group rating to set or clear a rating on confirmed versions."></a></p>
 
 ## What Action History can restore
 
@@ -81,7 +81,7 @@ After a supported rating change, open [Action history](reading.md#action-history
 
 If **Dislike** changed a linked reading status and the tracker is unreachable when you tap **Undo**, Komikku FC keeps the previous status and retries later. Check the action in **Action history** to see what it restores.
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/what-action-history-can-restore.svg"><img src="../diagrams/guide-flows/ratings/what-action-history-can-restore.svg" width="362" alt="Diagram for What Action History can restore"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/what-action-history-can-restore.svg"><img src="../diagrams/guide-flows/ratings/what-action-history-can-restore.svg" width="362" alt="Undo restores the earlier rating when available. Check for a newer change if it cannot be restored."></a></p>
 
 ## Linked-version behavior
 
@@ -93,7 +93,7 @@ To combine entries, select two or more matching versions in a rated collection, 
 
 **Find other versions** searches for editions to group. Choose **Add versions to library** to save selected editions in your library. You can also request recommendations from one version or from the linked group.
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/linked-version-behavior.svg"><img src="../diagrams/guide-flows/ratings/linked-version-behavior.svg" width="480" alt="Diagram for Linked-version behavior"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/linked-version-behavior.svg"><img src="../diagrams/guide-flows/ratings/linked-version-behavior.svg" width="480" alt="Four editions can appear as one pair and two individual cards, or as four separate rows."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-sharing.png" width="280" alt="Settings for sharing progress and ratings between linked versions."></p>
 <p align="center"><em>v0.9.3 development build · Settings for sharing progress and ratings between linked versions.</em></p>
@@ -111,7 +111,7 @@ To manage chapter progress separately, see [Local tracking](local-tracking.md). 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/main-source-and-review.png" width="280" alt="Which version represents a group? — Choose how the app picks the main source"></p>
 <p align="center"><em>v0.9.3 development build · Choose the main source automatically in Groups and ratings.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/which-version-represents-a-group.svg"><img src="../diagrams/guide-flows/ratings/which-version-represents-a-group.svg" width="301" alt="Diagram for Which version represents a group?"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/which-version-represents-a-group.svg"><img src="../diagrams/guide-flows/ratings/which-version-represents-a-group.svg" width="301" alt="Use a different edition as main to change the title and cover shown for the group."></a></p>
 
 ## Preference states
 
@@ -120,7 +120,7 @@ Every rating replaces the previous choice in one action and moves the manga to t
 <p align="center"><img src="../visual-guide/reader-completion-preference.png" width="280" alt="Reader rating prompt with Love, Like, Dislike and Mark not interested"></p>
 <p align="center"><em>v0.8.20-fix5 · The reader’s optional end-of-chapter prompt shows all four ratings.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/preference-states.svg"><img src="../diagrams/guide-flows/ratings/preference-states.svg" width="274" alt="Diagram for Preference states"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/preference-states.svg"><img src="../diagrams/guide-flows/ratings/preference-states.svg" width="274" alt="Changing a rating moves the manga to another collection. Clearing it leaves it unrated."></a></p>
 
 ## Change a rating and revisit it
 
@@ -133,7 +133,7 @@ Only supported saved changes can have an Undo action. Read any failure or confli
 <p align="center"><img src="../visual-guide/action-history-undo.png" width="280" alt="Change a rating and revisit it — Undo a recent rating from Action history"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Undo a recent rating from Action history.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/change-a-rating-and-revisit-it.svg"><img src="../diagrams/guide-flows/ratings/change-a-rating-and-revisit-it.svg" width="279" alt="Diagram for Change a rating and revisit it"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/change-a-rating-and-revisit-it.svg"><img src="../diagrams/guide-flows/ratings/change-a-rating-and-revisit-it.svg" width="279" alt="Check a changed rating in the rated list. Use Undo when available or edit the rating directly."></a></p>
 
 ## Create or merge a group
 
@@ -148,7 +148,7 @@ The confirmation also applies when combining existing groups.
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-list.png" width="280" alt="Create or merge a group — Start a group from the bottom of the tracked groups page"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Start a group from the bottom of the tracked groups page.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/create-or-merge-a-group.svg"><img src="../diagrams/guide-flows/ratings/create-or-merge-a-group.svg" width="480" alt="Diagram for Create or merge a group"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/create-or-merge-a-group.svg"><img src="../diagrams/guide-flows/ratings/create-or-merge-a-group.svg" width="480" alt="Create a group from Tracked manga groups or merge matching editions from the rated list."></a></p>
 
 ## Maintain a group
 
@@ -177,7 +177,7 @@ Not interested is a full preference with its own collection and marker. It can b
 
 If the displayed cover fails to load, the app tries other available covers from the group before showing a placeholder.
 
-<p align="center"><a href="../diagrams/guide-flows/ratings/grouped-display.svg"><img src="../diagrams/guide-flows/ratings/grouped-display.svg" width="300" alt="Diagram for Grouped display"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/ratings/grouped-display.svg"><img src="../diagrams/guide-flows/ratings/grouped-display.svg" width="300" alt="The displayed group card depends on your preferred version and automatic selection settings."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/main-source-and-review.png" width="280" alt="Choose how the app determines the main edition for a group."></p>
 <p align="center"><em>v0.9.3 development build · Choose how the app determines the main edition for a group.</em></p>

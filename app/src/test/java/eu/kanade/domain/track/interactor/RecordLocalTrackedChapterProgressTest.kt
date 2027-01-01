@@ -126,7 +126,6 @@ class RecordLocalTrackedChapterProgressTest {
             val repository = mockk<LocalTrackerRepository>(relaxed = true)
             var storedWork = work("origin-work", "Origin").copy(
                 status = initialStatus,
-                lastChapterNumber = 1.0,
                 startDate = null,
             )
             coEvery { repository.getWorkIdBySourceUrl(1L, "/origin") } returns storedWork.id
@@ -882,7 +881,7 @@ class RecordLocalTrackedChapterProgressTest {
             repository.upsertInheritedWork(
                 match {
                     it.id == "target-work" && it.status == LocalTrackedWorkStatus.READING &&
-                        it.startDate == 20L && it.finishDate == null
+                        it.startDate == null && it.finishDate == null
                 },
             )
         }

@@ -8,7 +8,7 @@ Open **Settings > Data and storage**. Tap **Create backup** to save a copy or **
 
 Automatic backups need a storage location. Choose one under **Storage location** at the top of Data and storage. Until you do, the line under **Automatic backup frequency** says automatic backups are paused and shows when the last one ran.
 
-<p align="center"><a href="../diagrams/guide-flows/backups/where-you-find-it.svg"><img src="../diagrams/guide-flows/backups/where-you-find-it.svg" width="480" alt="Diagram for Where you find it"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/backups/where-you-find-it.svg"><img src="../diagrams/guide-flows/backups/where-you-find-it.svg" width="480" alt="Open Data and storage in Settings to create or restore a backup."></a></p>
 
 <p align="center"><img src="../visual-guide/backup-and-restore.png" width="260" alt="Backup and restore choices"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Backup and restore actions in Data and storage.</em></p>
@@ -26,7 +26,7 @@ Check these options before creating the file:
 | Local tracking | Local reading status, last-read chapter, score, dates, lists, linked source entries, each version's saved progress and sharing choice, and which versions you removed from local tracking. |
 | App settings | App preferences, including recommendation controls stored as settings. Select this as well as Ratings, tags and manga groups if you want those controls back. |
 | Source settings | Settings belonging to your installed configurable sources. |
-| Include sensitive settings | Optional private settings such as tracker sign-in details, the SyncYomi API key, and the WebDAV password. This is off by default for backups. Leave it off unless you need those details in the file. |
+| Include sensitive settings | Can include sign-in details, the SyncYomi API key and the WebDAV password. This also controls whether a new backup includes Discord accounts. This is off by default for backups. Leave it off unless you need those details in the file. |
 
 You can select **Ratings, tags and manga groups** by itself to save just that data. Scheduled backups keep older copies until a new backup passes validation.
 
@@ -34,7 +34,7 @@ The **Preview For You** list stays on this device. After restoring on another de
 
 For a backup of linked reading progress, include **Ratings, tags and manga groups** and **Local tracking**, along with the library and chapter data you want to keep. These are separate choices: saving ratings does not automatically save local tracking. A backup does not undo changes on a tracker website or other outside service.
 
-<p align="center"><a href="../diagrams/guide-flows/backups/what-komikku-fc-adds-to-a-backup.svg"><img src="../diagrams/guide-flows/backups/what-komikku-fc-adds-to-a-backup.svg" width="480" alt="Diagram for What Komikku FC adds to a backup"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/backups/what-komikku-fc-adds-to-a-backup.svg"><img src="../diagrams/guide-flows/backups/what-komikku-fc-adds-to-a-backup.svg" width="480" alt="Choose library data, ratings, progress and settings before saving the file."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3/backup-options.png" width="280" alt="What Komikku FC adds to a backup — Include Local tracking to keep progress alongside your library"></p>
 <p align="center"><em>v0.9.3 · Include Local tracking to keep progress alongside your library.</em></p>
@@ -43,14 +43,24 @@ For a backup of linked reading progress, include **Ratings, tags and manga group
 
 In **Settings → Data and storage → Sync → Choose what to sync**, **Ratings, tags and manga groups** is off until you enable it on this device. Turn it on to sync ratings, tag choices, linked and preferred versions, source-quality signals, and saved alternate-source pairs and chapter matches. Turning it off stops sending changes from this device and stops applying incoming taste data here. When sync rewrites a backup it has read, it keeps the taste data already on the server.
 
-Use a file backup to transfer **Local tracking**, saved For You focus modes, and seen manga keys. The **Tracking** sync option still covers the tracker entries saved with your library.
+**Update all devices to v0.9.7** before using the two options below. Leave sync off on older devices until you update them. Both are off by default. Turn on the ones you want on each device.
+
+- **Tracked manga** shares local status, progress, groups, lists, dates, scores and sharing exceptions. Local files and groups with private links stay on the device. Tap **Sync now**, then return to **Choose what to sync** to review your first merge. If both devices changed the same entry, choose what to keep. Tap **Later** to leave those changes pending. **Tracking** is a separate option for external tracker entries.
+- **Saved For You pages** lets you send a selection without replacing the other device’s feed. Open **Browse → For You**, tap **Save for other devices** in the menu, review the visible manga and save. The page includes titles, source names, manga addresses, order and the date you saved it.
+
+Sync the device where you saved the page first, then sync the other device. Open **For You → Saved pages** from the menu. Removing a page removes it on your other devices when they sync. You can’t use saved pages in incognito mode.
+
+Keep using a file backup for saved focus modes and seen manga keys. If you use SyncYomi, finish a normal sync on one device before turning on these options.
 
 With **SyncYomi v1**, let the first device finish its initial sync before starting sync on a second device. Komikku checks again just before creating the first backup, but the server can still accept a competing first upload between that check and the upload.
 
-<p align="center"><a href="../diagrams/guide-flows/backups/choose-what-to-sync.svg"><img src="../diagrams/guide-flows/backups/choose-what-to-sync.svg" width="480" alt="Diagram for Choose what to sync"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/backups/choose-what-to-sync.svg"><img src="../diagrams/guide-flows/backups/choose-what-to-sync.svg" width="468" alt="Sync choices for taste, local progress and saved lists"></a></p>
 
-<p align="center"><img src="../visual-guide/v0.9.3-dev/sync-options.png" width="280" alt="Choose what to sync — Check which groups of data you want to share between devices"></p>
-<p align="center"><em>v0.9.3 development build · sample data · Check which groups of data you want to share between devices.</em></p>
+<p align="center"><img src="../visual-guide/v0.9.7/sync-tracked.png" width="280" alt="Choose what to sync with Tracked manga off and Tracking on"></p>
+<p align="center"><em>v0.9.7 Dev · Tracked manga shares local progress. Tracking is a separate choice for external trackers.</em></p>
+
+<p align="center"><img src="../visual-guide/v0.9.7/sync-saved.png" width="280" alt="Saved For You pages is off under Recommendations in Choose what to sync"></p>
+<p align="center"><em>v0.9.7 Dev · Scroll down to share saved lists without changing the other device’s For You feed.</em></p>
 
 ## Restore and check the result
 
@@ -63,7 +73,7 @@ With **Local tracking** selected for backup and restore, a file can carry your c
 
 Cancelling stops the remaining work and keeps entries already restored. Check the result notification for errors, then review the affected sections before retrying. You may need to reinstall a source extension or sign in again. A backup can restore only fields it saved.
 
-<p align="center"><a href="../diagrams/guide-flows/backups/restore-and-check-the-result.svg"><img src="../diagrams/guide-flows/backups/restore-and-check-the-result.svg" width="271" alt="Diagram for Restore and check the result"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/backups/restore-and-check-the-result.svg"><img src="../diagrams/guide-flows/backups/restore-and-check-the-result.svg" width="271" alt="Back up the destination first, restore the sections you need and check your library and progress."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-top.png" width="280" alt="Restore and check the result — Restore backup sits beside Create backup"></p>
 <p align="center"><em>v0.9.3 development build · Restore backup sits beside Create backup.</em></p>
@@ -76,6 +86,8 @@ If you close Google’s permission screen before finishing, return to **Sign in*
 
 **Returning after a long break in Fix 1.** Suppose you remove a series on your phone while your tablet is offline. When the tablet reconnects, sync checks what changed since its last completed sync. Opening the tablet or having a larger library doesn’t give it priority. A category you rename can still appear under both names on another device.
 
+**Update every device.** After a device with v0.9.7 syncs, older versions can’t read the Drive file and their sync fails. Update the app on each device, then tap **Sync now** again.
+
 **Different choices on two devices.** If you set a different reading mode or chapter sort for the same manga on each device, the choice already in Drive is used. If you wrote different notes, sync pauses so you can check both copies.
 
 **Review library removals.** If sync pauses, tap **Sync now** to see separate counts for this device and Drive. Tap **Cancel** if either looks wrong. Check both libraries and make a local backup before you confirm. To accept the changes, tap **Sync now** in the dialog.
@@ -84,7 +96,7 @@ If you close Google’s permission screen before finishing, return to **Sign in*
 
 You can back up and restore a local file on any supported device. Local backups exclude your Drive account and its authorization.
 
-<p align="center"><a href="../diagrams/guide-flows/backups/google-drive-sync.svg"><img src="../diagrams/guide-flows/backups/google-drive-sync.svg" width="265" alt="Diagram for Google Drive sync"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/backups/google-drive-sync.svg"><img src="../diagrams/guide-flows/backups/google-drive-sync.svg" width="265" alt="Sign in on both devices and sync the same categories, starting on the device with your changes."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.6-fix1/drive-sync.png" width="280" alt="In Data and storage, select Google Drive, sign in and choose what to sync."></p>
 <p align="center"><em>v0.9.6-fix1 Dev · In Data and storage, select Google Drive, sign in and choose what to sync.</em></p>
@@ -113,7 +125,7 @@ Keep the backup somewhere you trust. It can reveal your library, ratings, readin
 
 If a manual backup fails after the app has registered its destination, the file may be incomplete. If prompted, choose **Keep** to leave it in place or **Remove** to delete that file. If the app cannot verify the destination after returning from the file picker, it leaves the file in place. Check a kept file before relying on it.
 
-<p align="center"><a href="../diagrams/guide-flows/backups/protect-your-backup.svg"><img src="../diagrams/guide-flows/backups/protect-your-backup.svg" width="418" alt="Diagram for Protect your backup"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/backups/protect-your-backup.svg"><img src="../diagrams/guide-flows/backups/protect-your-backup.svg" width="418" alt="Leave sensitive settings off unless you need to move sign-in details. Keep the file private."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.1/create-backup.png" width="280" alt="Protect your backup — Review what the file will contain before you save it"></p>
 <p align="center"><em>v0.9.1 · Review what the file will contain before you save it.</em></p>
@@ -145,7 +157,7 @@ Sign-in details depend on the sensitive-settings option. You may need to sign in
 
 See [Local tracking](local-tracking.md) for shared chapter progress and [Ratings](ratings.md) for linked groups and preferred versions.
 
-<p align="center"><a href="../diagrams/guide-flows/backups/what-a-backup-does-not-save.svg"><img src="../diagrams/guide-flows/backups/what-a-backup-does-not-save.svg" width="480" alt="Diagram for What a backup does not save"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/backups/what-a-backup-does-not-save.svg"><img src="../diagrams/guide-flows/backups/what-a-backup-does-not-save.svg" width="480" alt="Copy chapter files separately, rebuild the search index and reinstall trusted extensions."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/storage-bottom.png" width="280" alt="What a backup does not save — Downloads take up space separately from your backup"></p>
 <p align="center"><em>v0.9.3 development build · Downloads take up space separately from your backup.</em></p>

@@ -183,7 +183,7 @@ class EveryTrackerSignedInComposeTest {
         }
     }
 
-    private fun sheetEntries(services: List<Tracker>): List<TrackerEntry> {
+    private fun sheetEntries(services: List<Tracker>, isLinked: (Int) -> Boolean = { it % 3 != 2 }): List<TrackerEntry> {
         val work = LocalTrackedWork(
             id = "work", title = titles[0], normalizedTitle = "solo", status = LocalTrackedWorkStatus.READING,
             lastChapterSource = null, lastChapterNumber = 126.0, lastChapterUrl = null, lastChapterLabel = null,
@@ -196,7 +196,7 @@ class EveryTrackerSignedInComposeTest {
                     lastChapterRead = 126.0, totalChapters = 200, status = 1L, score = 8.0, remoteUrl = "",
                     startDate = 1_735_732_800_000L, finishDate = 0L, private = false,
                 )
-                TrackItem(track.takeIf { index % 3 != 2 }, service)
+                TrackItem(track.takeIf { isLinked(index) }, service)
             },
             work,
         )
@@ -210,17 +210,24 @@ class EveryTrackerSignedInComposeTest {
         onMangaGroupClick = {},
     )
 
-    private fun checkSheet(name: String) {
-        val entries = sheetEntries(everyTracker)
+    private fun checkSheet(name: String, isLinked: (Int) -> Boolean = { it % 3 != 2 }) {
+        val entries = sheetEntries(everyTracker, isLinked)
         compose.setContent {
             MaterialTheme {
                 Column(Modifier.testTag(BEST_VERSION_FIXTURE).background(MaterialTheme.colorScheme.surface)) { Sheet(entries) }
             }
         }
         compose.exportBestVersionFixture("$name-top")
-        for (service in everyTracker) compose.onNodeWithContentDescription(service.name).performScrollTo().assertIsDisplayed()
+        for ((index, service) in everyTracker.withIndex()) {
+            // Services not added yet are buttons with their name
+            val node = if (isLinked(index)) compose.onNodeWithContentDescription(service.name) else compose.onNodeWithText(service.name)
+            node.performScrollTo().assertIsDisplayed()
+        }
         compose.exportBestVersionFixture("$name-bottom")
     }
+
+    @Test
+    fun trackingSheetWithMostTrackersNotAdded() = checkSheet("every-tracker-sheet-two-linked") { it < 2 }
 
     @Test
     fun trackingSheetOnAPhone() = checkSheet("every-tracker-sheet-phone")

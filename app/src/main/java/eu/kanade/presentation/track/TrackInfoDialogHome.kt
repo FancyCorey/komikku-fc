@@ -1,13 +1,16 @@
 package eu.kanade.presentation.track
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -41,10 +44,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,11 +57,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
@@ -107,10 +114,22 @@ fun TrackInfoDialogHome(
     localTitle: String? = null,
     onMangaGroupClick: (() -> Unit)? = null,
     onLocalRemoveClick: (() -> Unit)? = null,
+    firstTrackerId: Long = 0L,
+    onShowFirstChange: ((TrackItem, Boolean) -> Unit)? = null,
+    onEarlierValuesClick: (() -> Unit)? = null,
 ) {
+    // KMK -->
+    val external = entries.filterIsInstance<TrackerEntry.External>().map { it.item }
+    val (linked, notLinked) = external.partition { it.track != null }
+    val hasLocal = entries.any { it is TrackerEntry.Local && it.work != null }
+    // The page stays visible behind the sheet, except on screens too low to spare the room
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    val maxHeight = if (screenHeight >= 600) (screenHeight * 0.76f).dp else Dp.Unspecified
+    // KMK <--
     Column(
         modifier = Modifier
             .animateContentSize()
+            .heightIn(max = maxHeight)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
@@ -128,26 +147,97 @@ fun TrackInfoDialogHome(
                     onDetailsClick = onLocalDetailsClick,
                     onChapterClick = onLocalChapterClick,
                     onReconcileClick = onLocalReconcileClick,
-                    onOtherVersionsClick = onLocalOtherVersionsClick.takeIf { showLocalOtherVersions },
                     onSettingsClick = onLocalSettingsClick,
-                    hasExternalTrackers = entries.any { it is TrackerEntry.External && it.item.track != null },
-                    onGroupClick = onMangaGroupClick,
+                    hasExternalTrackers = linked.isNotEmpty(),
+                    onEarlierValuesClick = onEarlierValuesClick,
                     onRemoveClick = onLocalRemoveClick,
                 )
-                is TrackerEntry.External -> ExternalTrackerRow(
-                    item = entry.item,
-                    dateFormat = dateFormat,
-                    onStatusClick = onStatusClick,
-                    onChapterClick = onChapterClick,
-                    onScoreClick = onScoreClick,
-                    onStartDateEdit = onStartDateEdit,
-                    onEndDateEdit = onEndDateEdit,
-                    onNewSearch = onNewSearch,
-                    onOpenInBrowser = onOpenInBrowser,
-                    onRemoved = onRemoved,
-                    onCopyLink = onCopyLink,
-                    onTogglePrivate = onTogglePrivate,
-                )
+                is TrackerEntry.External -> if (entry.item.track != null) {
+                    // Keeps an open menu and the screen reader's place with its tracker when the order changes
+                    key(entry.item.tracker.id) {
+                        ExternalTrackerRow(
+                            item = entry.item,
+                            dateFormat = dateFormat,
+                            onStatusClick = onStatusClick,
+                            onChapterClick = onChapterClick,
+                            onScoreClick = onScoreClick,
+                            onStartDateEdit = onStartDateEdit,
+                            onEndDateEdit = onEndDateEdit,
+                            onNewSearch = onNewSearch,
+                            onOpenInBrowser = onOpenInBrowser,
+                            onRemoved = onRemoved,
+                            onCopyLink = onCopyLink,
+                            onTogglePrivate = onTogglePrivate,
+                            showsFirst = entry.item.tracker.id == firstTrackerId,
+                            // Reached from Your progress when that is being tracked
+                            onEarlierValuesClick = onEarlierValuesClick.takeIf { !hasLocal },
+                            onShowFirstChange = onShowFirstChange.takeIf { linked.size > 1 || entry.item.tracker.id == firstTrackerId },
+                        )
+                    }
+                }
+            }
+        }
+        if (notLinked.isNotEmpty()) AddTrackers(notLinked, onNewSearch)
+        val local = entries.filterIsInstance<TrackerEntry.Local>().firstOrNull()?.work
+        if (local != null && (onMangaGroupClick != null || showLocalOtherVersions)) {
+            // KMK v0.9.0: the group and other sources are part of this manga's progress, so they sit with it as rows
+            Column {
+                if (onMangaGroupClick != null) {
+                    LocalTrackingLinkRow(
+                        icon = Icons.Outlined.CollectionsBookmark,
+                        title = androidx.compose.ui.res.stringResource(R.string.tracking_manga_groups_heading),
+                        summary = stringResource(KMR.strings.local_tracking_group_summary),
+                        onClick = onMangaGroupClick,
+                    )
+                }
+                if (showLocalOtherVersions) {
+                    LocalTrackingLinkRow(
+                        icon = Icons.Outlined.Search,
+                        title = stringResource(KMR.strings.local_tracking_other_versions),
+                        summary = stringResource(KMR.strings.local_tracking_other_versions_summary),
+                        onClick = onLocalOtherVersionsClick,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** KMK: the services this manga isn't on yet, as buttons that take one line together instead of one each. */
+@Composable
+private fun AddTrackers(items: List<TrackItem>, onNewSearch: (TrackItem) -> Unit) {
+    val label = stringResource(MR.strings.add_tracking)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = label,
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items.forEach { item ->
+                key(item.tracker.id) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                            .clickable(onClickLabel = label, role = Role.Button) { onNewSearch(item) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            painter = painterResource(item.tracker.getLogo()),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp).clip(MaterialTheme.shapes.small),
+                        )
+                        Text(item.tracker.name, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
         }
     }
@@ -167,6 +257,9 @@ private fun ExternalTrackerRow(
     onRemoved: (TrackItem) -> Unit,
     onCopyLink: (TrackItem) -> Unit,
     onTogglePrivate: (TrackItem) -> Unit,
+    showsFirst: Boolean,
+    onShowFirstChange: ((TrackItem, Boolean) -> Unit)?,
+    onEarlierValuesClick: (() -> Unit)?,
 ) {
     if (item.track != null) {
         val locale = LocalConfiguration.current.locales[0]
@@ -207,11 +300,9 @@ private fun ExternalTrackerRow(
             private = item.track.private,
             onTogglePrivate = { onTogglePrivate(item) }
                 .takeIf { supportsPrivate },
-        )
-    } else {
-        TrackInfoItemEmpty(
-            tracker = item.tracker,
-            onNewSearch = { onNewSearch(item) },
+            showsFirst = showsFirst,
+            onShowFirstChange = onShowFirstChange?.let { change -> { first -> change(item, first) } },
+            onEarlierValuesClick = onEarlierValuesClick,
         )
     }
 }
@@ -233,11 +324,10 @@ private fun LocalTrackerInfoItem(
     onDetailsClick: (LocalTrackDetailsFocus) -> Unit,
     onChapterClick: () -> Unit,
     onReconcileClick: () -> Unit,
-    onOtherVersionsClick: (() -> Unit)?,
     onSettingsClick: () -> Unit,
     // KMK v0.9.0: reconciling only means something when an external tracker is connected
     hasExternalTrackers: Boolean = true,
-    onGroupClick: (() -> Unit)? = null,
+    onEarlierValuesClick: (() -> Unit)?,
     onRemoveClick: (() -> Unit)? = null,
 ) {
     if (work == null) {
@@ -294,13 +384,13 @@ private fun LocalTrackerInfoItem(
                     text = stringResource(KMR.strings.local_tracking_header),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                Text(
-                    text = stringResource(KMR.strings.local_tracking_header_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-            LocalTrackerSettingsButton(onSettingsClick)
+            LocalTrackerMenu(
+                onReconcileClick = onReconcileClick.takeIf { hasExternalTrackers },
+                onEarlierValuesClick = onEarlierValuesClick,
+                onSettingsClick = onSettingsClick,
+                onRemoveClick = onRemoveClick,
+            )
         }
         val locale = LocalConfiguration.current.locales[0]
         TrackDetailsPanel(
@@ -317,37 +407,39 @@ private fun LocalTrackerInfoItem(
             showScore = true,
             showDates = true,
         )
-        // KMK v0.9.0: the group and other sources are part of this manga's progress, so they sit with it as rows
-        if (onGroupClick != null) {
-            LocalTrackingLinkRow(
-                icon = Icons.Outlined.CollectionsBookmark,
-                title = androidx.compose.ui.res.stringResource(R.string.tracking_manga_groups_heading),
-                summary = stringResource(KMR.strings.local_tracking_group_summary),
-                onClick = onGroupClick,
+    }
+}
+
+/** KMK: what is used less often than the values themselves. */
+@Composable
+private fun LocalTrackerMenu(
+    onReconcileClick: (() -> Unit)?,
+    onEarlierValuesClick: (() -> Unit)?,
+    onSettingsClick: () -> Unit,
+    onRemoveClick: (() -> Unit)?,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = stringResource(KMR.strings.wording_tracker_more, stringResource(KMR.strings.local_tracking_header)),
             )
         }
-        if (onOtherVersionsClick != null) {
-            LocalTrackingLinkRow(
-                icon = Icons.Outlined.Search,
-                title = stringResource(KMR.strings.local_tracking_other_versions),
-                summary = stringResource(KMR.strings.local_tracking_other_versions_summary),
-                onClick = onOtherVersionsClick,
-            )
-        }
-        if (hasExternalTrackers) {
-            TextButton(
-                onClick = onReconcileClick,
-                modifier = Modifier.align(Alignment.End),
-            ) {
-                Text(stringResource(KMR.strings.local_tracking_reconcile))
-            }
-        }
-        if (onRemoveClick != null) {
-            TextButton(
-                onClick = onRemoveClick,
-                modifier = Modifier.align(Alignment.End),
-            ) {
-                Text(stringResource(KMR.strings.remove_local_tracking))
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            listOfNotNull(
+                onReconcileClick?.let { KMR.strings.local_tracking_reconcile to it },
+                onEarlierValuesClick?.let { KMR.strings.earlier_values to it },
+                KMR.strings.kmk_local_tracking_settings to onSettingsClick,
+                onRemoveClick?.let { KMR.strings.remove_local_tracking to it },
+            ).forEach { (label, onClick) ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    onClick = {
+                        expanded = false
+                        onClick()
+                    },
+                )
             }
         }
     }
@@ -483,6 +575,9 @@ private fun TrackInfoItem(
     onCopyLink: () -> Unit,
     private: Boolean,
     onTogglePrivate: (() -> Unit)?,
+    showsFirst: Boolean,
+    onShowFirstChange: ((Boolean) -> Unit)?,
+    onEarlierValuesClick: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val changeMatchLabel = stringResource(MR.strings.track_find_different_match)
@@ -551,6 +646,9 @@ private fun TrackInfoItem(
                 onCopyLink = onCopyLink,
                 private = private,
                 onTogglePrivate = onTogglePrivate,
+                showsFirst = showsFirst,
+                onShowFirstChange = onShowFirstChange,
+                onEarlierValuesClick = onEarlierValuesClick,
             )
         }
 
@@ -606,26 +704,6 @@ private fun TrackDetailsItem(
 }
 
 @Composable
-private fun TrackInfoItemEmpty(
-    tracker: Tracker,
-    onNewSearch: () -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TrackLogoIcon(tracker)
-        TextButton(
-            onClick = onNewSearch,
-            modifier = Modifier
-                .padding(start = 16.dp)
-                .weight(1f),
-        ) {
-            Text(text = stringResource(MR.strings.add_tracking))
-        }
-    }
-}
-
-@Composable
 private fun TrackInfoItemMenu(
     trackerName: String,
     onOpenInBrowser: () -> Unit,
@@ -633,6 +711,9 @@ private fun TrackInfoItemMenu(
     onCopyLink: () -> Unit,
     private: Boolean,
     onTogglePrivate: (() -> Unit)?,
+    showsFirst: Boolean,
+    onShowFirstChange: ((Boolean) -> Unit)?,
+    onEarlierValuesClick: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
@@ -646,6 +727,26 @@ private fun TrackInfoItemMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
+            if (onShowFirstChange != null) {
+                DropdownMenuItem(
+                    text = {
+                        Text(stringResource(if (showsFirst) KMR.strings.tracker_show_first_off else KMR.strings.tracker_show_first))
+                    },
+                    onClick = {
+                        onShowFirstChange(!showsFirst)
+                        expanded = false
+                    },
+                )
+            }
+            if (onEarlierValuesClick != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(KMR.strings.earlier_values)) },
+                    onClick = {
+                        onEarlierValuesClick()
+                        expanded = false
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(MR.strings.action_open_in_browser)) },
                 onClick = {

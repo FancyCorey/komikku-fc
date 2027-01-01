@@ -109,13 +109,16 @@ import eu.kanade.presentation.components.SafArtifactCleanupDialog
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.manga.components.LocalOfflineCovers
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.more.settings.screen.SettingsDataScreen
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.sync.optional.SavedPages
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceScreen
 import eu.kanade.tachiyomi.ui.browse.source.globalsearch.GlobalSearchScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
+import eu.kanade.tachiyomi.ui.setting.showSettingsPage
 import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.networkStateFlow
 import eu.kanade.tachiyomi.util.system.toast
@@ -146,6 +149,7 @@ import tachiyomi.domain.taste.model.MangaRating
 import tachiyomi.domain.taste.model.normalizeTag
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
+import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -179,7 +183,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
             hasConnection = { context.activeNetworkState().isConnected },
         )
     }
-    val aniListCharts = rememberScreenModel { exh.recs.anilist.AniListChartsScreenModel() }
+    val trackerLists = rememberScreenModel { exh.recs.trackerlists.TrackerListsScreenModel() }
+    val trackerListsState by trackerLists.state.collectAsState()
     LaunchedEffect(screenModel, context) {
         context.networkStateFlow().collect { network ->
             if (!network.isConnected) screenModel.onConnectionLost()
@@ -196,6 +201,10 @@ fun Screen.personalRecommendationsTab(): TabContent {
         rawState.forYouDisplayState(if (rawState.checkingEligibility) null else exclusions)
     }
     val scope = rememberCoroutineScope()
+    val savedPageAccess = remember { SavedPageAccess() }
+    val savedPageCapture = remember { SavedPageCapture() }
+    var savedPageReview by remember { mutableStateOf<SavedPageDraft?>(null) }
+    var savingPage by remember { mutableStateOf(false) }
 
     // The outer navigator owns HomeScreen. A completed push can dispose this composition
     // before Voyager goes idle, so keep the pending visit with the retained screen model.
@@ -252,6 +261,7 @@ fun Screen.personalRecommendationsTab(): TabContent {
     LaunchedEffect(Unit) { ForYouFocusRequest.requests.collect { focusDialogOpen = true } }
     // KMK v0.8.25: arrange the sources on this page; the settings model it needs is only created while arranging
     var arrangingSources by rememberSaveable { mutableStateOf(false) }
+    var arrangingTrackerLists by rememberSaveable { mutableStateOf(false) }
     val persistedFocus by screenModel.activeFocusCriteria.collectAsState()
     var focusInclude by remember(persistedFocus) { mutableStateOf(persistedFocus.include) }
     var focusExclude by remember(persistedFocus) { mutableStateOf(persistedFocus.exclude) }
@@ -657,6 +667,45 @@ fun Screen.personalRecommendationsTab(): TabContent {
     }
     // KMK <--
 
+    savedPageReview?.let { reviewed ->
+        val incognito by remember(savedPageAccess) { savedPageAccess.incognitoChanges() }
+            .collectAsState(savedPageAccess.incognito())
+        LaunchedEffect(incognito) {
+            if (incognito) savedPageReview = null
+        }
+        LaunchedEffect(reviewed) {
+            savedPageAccess.connectionChanges().collect { (configured, accountScope) ->
+                if (!configured || accountScope != reviewed.accountScope || !savedPageAccess.enabled()) {
+                    savedPageReview = null
+                }
+            }
+        }
+        if (!incognito) {
+            SavedPageSaveDialog(
+                picks = reviewed.picks,
+                evaluationMode = rememberEvaluationModeEnabled(),
+                onDismiss = { savedPageReview = null },
+                onConfirm = {
+                    savedPageReview = null
+                    savingPage = true
+                    scope.launch {
+                        try {
+                            val success = savedPageAction {
+                                check(SavedPages.scope() == reviewed.accountScope)
+                                check(savedPageAccess.capture(reviewed.cards) == reviewed.picks)
+                                check(savedPageAccess.enabled() && !savedPageAccess.incognito())
+                                SavedPages.save(reviewed.picks, reviewed.accountScope)
+                            }
+                            context.toast(if (success) KMR.strings.saved_pages_saved else KMR.strings.saved_pages_error)
+                        } finally {
+                            savingPage = false
+                        }
+                    }
+                },
+            )
+        }
+    }
+
     return TabContent(
         titleRes = KMR.strings.taste_recommendations_tab,
         // KMK v0.8.11: Loved/Liked/Disliked were three separate always-visible top-bar icons plus
@@ -748,12 +797,56 @@ fun Screen.personalRecommendationsTab(): TabContent {
             // KMK v0.8.25: arrange the For You sources on the page itself
             AppBar.OverflowAction(
                 title = stringResource(KMR.strings.rec_arrange_sources),
-                onClick = { arrangingSources = true },
+                onClick = {
+                    arrangingTrackerLists = false
+                    arrangingSources = true
+                },
             ),
             // KMK v0.8.24: the source evaluation page, one tap from For You
             AppBar.OverflowAction(
                 title = stringResource(KMR.strings.rec_hub_check_sources),
                 onClick = { navigator.push(exh.recs.evaluation.SourceEvaluationScreen()) },
+            ),
+            AppBar.OverflowAction(
+                title = stringResource(KMR.strings.saved_pages_save),
+                onClick = savePage@{
+                    if (savingPage || savedPageReview != null) return@savePage
+                    if (savedPageAccess.incognito()) {
+                        context.toast(KMR.strings.saved_pages_incognito)
+                        return@savePage
+                    }
+                    if (!savedPageAccess.configured()) {
+                        navigator.showSettingsPage(SettingsDataScreen, context.contextStringResource(SYMR.strings.pref_sync_service))
+                        return@savePage
+                    }
+                    val accountScope = SavedPages.scope()
+                    if (!savedPageAccess.enabled() || accountScope == null) {
+                        navigator.push(SavedPagesScreen())
+                        return@savePage
+                    }
+                    val cards = savedPageCapture.read?.invoke().orEmpty()
+                    savingPage = true
+                    scope.launch {
+                        try {
+                            val captured = savedPageAction {
+                                val picks = savedPageAccess.capture(cards)
+                                check(SavedPages.scope() == accountScope)
+                                if (picks.isEmpty()) {
+                                    context.toast(KMR.strings.saved_pages_no_picks)
+                                } else {
+                                    savedPageReview = SavedPageDraft(accountScope, cards, picks)
+                                }
+                            }
+                            if (!captured) context.toast(KMR.strings.saved_pages_error)
+                        } finally {
+                            savingPage = false
+                        }
+                    }
+                },
+            ),
+            AppBar.OverflowAction(
+                title = stringResource(KMR.strings.saved_pages_title),
+                onClick = { navigator.push(SavedPagesScreen()) },
             ),
             // KMK --> v0.7.5: Export Top Picks -- moved to overflow in v0.8.11 (Phase G).
             AppBar.OverflowAction(
@@ -883,6 +976,9 @@ fun Screen.personalRecommendationsTab(): TabContent {
                     val arrangeModel = rememberScreenModel { exh.recs.settings.RecommendationsSettingsScreenModel() }
                     ForYouArrangeSources(
                         screenModel = arrangeModel,
+                        trackerLists = trackerLists,
+                        showTrackerLists = arrangingTrackerLists,
+                        onShowTrackerLists = { arrangingTrackerLists = it },
                         displayedSourceIds = remember(derived, showBroaderResults) {
                             derived?.let { snapshot ->
                                 snapshot.visibleSourceOrder(snapshot.focus.isActive && !showBroaderResults).map { it.id }
@@ -897,9 +993,41 @@ fun Screen.personalRecommendationsTab(): TabContent {
                 } else if (exclusions == null) {
                     ForYouExclusionStatus(exclusionRead, retryExclusions, Modifier.padding(contentPadding))
                 } else {
+                    val trackerListsRow: @Composable (Boolean) -> Unit = { enabled ->
+                        exh.recs.trackerlists.TrackerListsRow(
+                            state = trackerListsState,
+                            enabled = enabled,
+                            onLoad = trackerLists::load,
+                            onChooseService = trackerLists::choose,
+                            onChooseSort = trackerLists::choose,
+                            onPlace = { place ->
+                                trackerLists.place(place)
+                                if (place == exh.recs.trackerlists.TrackerListsPlace.HIDDEN) {
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        val choice = snackbarHostState.showSnackbar(
+                                            message = context.contextStringResource(KMR.strings.for_you_tracker_lists_hidden),
+                                            actionLabel = context.contextStringResource(MR.strings.action_undo),
+                                            withDismissAction = true,
+                                            duration = SnackbarDuration.Long,
+                                        )
+                                        if (choice == SnackbarResult.ActionPerformed) trackerLists.undoHide()
+                                    }
+                                }
+                            },
+                            onArrange = {
+                                arrangingTrackerLists = true
+                                arrangingSources = true
+                            },
+                            onOpen = { entry ->
+                                navigator.push(entry.mangaId?.let { MangaScreen(it) } ?: GlobalSearchScreen(entry.title))
+                            },
+                        )
+                    }
                     Column(modifier = Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         PersonalRecommendationsContent(
                             derived = derived,
+                            savedPageCapture = savedPageCapture,
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             state = state,
                             focusCriteria = focusCriteria,
@@ -1051,17 +1179,8 @@ fun Screen.personalRecommendationsTab(): TabContent {
                                 selectedManga = ForYouSelectionPolicy.clear()
                                 if (ids.isNotEmpty()) navigator.push(exh.recs.links.TrackLocallyBatchScreen(ids))
                             },
-                            aniListRow = { enabled ->
-                                exh.recs.anilist.AniListChartsRow(
-                                    state = aniListCharts.state.collectAsState().value,
-                                    enabled = enabled,
-                                    onLoad = aniListCharts::load,
-                                    onChoose = aniListCharts::choose,
-                                    onOpen = { entry ->
-                                        navigator.push(entry.mangaId?.let { MangaScreen(it) } ?: GlobalSearchScreen(entry.title))
-                                    },
-                                )
-                            },
+                            trackerListsSpot = trackerListsState.spot,
+                            trackerListsRow = trackerListsRow.takeIf { trackerListsState.visible },
                             onRetrySource = screenModel::retrySource,
                             onRetryFailedSources = screenModel::retryFailedSources,
                             // KMK v0.8.24
@@ -1212,6 +1331,7 @@ internal fun PersonalRecommendationsContent(
     getManga: @Composable (Manga) -> State<Manga>,
     // Reports the visible cards once the load and display derivation agree. The model deduplicates by generation.
     onVisibleResultsRendered: (List<PersonalRecommendation>) -> Unit = {},
+    savedPageCapture: SavedPageCapture? = null,
     onGroupWhenIdle: (List<PersonalRecommendation>) -> Unit = {},
     onClickItem: (Manga) -> Unit,
     onClickSource: (Source) -> Unit,
@@ -1246,8 +1366,10 @@ internal fun PersonalRecommendationsContent(
     onTrackLocallySelected: () -> Unit = {},
     // KMK v0.9.0
     onWhyThisSelected: () -> Unit = {},
-    /** AniList's own lists, under everything picked for the reader. */
-    aniListRow: (@Composable (enabled: Boolean) -> Unit)? = null,
+    /** Public lists of trackers, above or under everything picked for the reader. */
+    trackerListsRow: (@Composable (enabled: Boolean) -> Unit)? = null,
+    trackerListsSpot: exh.recs.trackerlists.TrackerListsSpot =
+        exh.recs.trackerlists.TrackerListsSpot(exh.recs.trackerlists.TrackerListsPlace.BOTTOM),
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
 ) = CompositionLocalProvider(LocalOfflineCovers provides state.isOffline) {
     // Keep the viewport through eligibility checks without keeping unverified rows visible.
@@ -1356,6 +1478,12 @@ internal fun PersonalRecommendationsContent(
             val combinedOriginal = display.state.combinedResult
             val combinedEffective = if (useFocusedResults) display.focusedTopPicks else combinedOriginal
             // KMK: Count a card as shown only once it has settled on screen. Loaded but unseen cards do not count.
+            if (savedPageCapture != null && rowsReady) {
+                DisposableEffect(savedPageCapture, feedListState, visibleRows) {
+                    savedPageCapture.read = { visibleRows.visibleEntries(feedListState).orEmpty() }
+                    onDispose { savedPageCapture.read = null }
+                }
+            }
             ReportSettledVisibleCards(
                 active = allDone && rowsReady,
                 restartKeys = arrayOf(state.resultGeneration, IdentityKey(display), useFocusedResults),
@@ -1563,6 +1691,22 @@ internal fun PersonalRecommendationsContent(
                                 }
                             }
                         }
+                        // Follow the tracker lists when they are moved, so it's clear where they went.
+                        val shownPlace = remember { arrayOf(trackerListsSpot.place) }
+                        LaunchedEffect(trackerListsSpot.place) {
+                            if (shownPlace[0] == trackerListsSpot.place) return@LaunchedEffect
+                            shownPlace[0] = trackerListsSpot.place
+                            if (trackerListsRow == null) return@LaunchedEffect
+                            androidx.compose.runtime.withFrameNanos { }
+                            when (trackerListsSpot.place) {
+                                exh.recs.trackerlists.TrackerListsPlace.TOP -> feedListState.scrollToItem(0)
+                                exh.recs.trackerlists.TrackerListsPlace.BOTTOM ->
+                                    feedListState.scrollToItem((feedListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0))
+                                else -> Unit
+                            }
+                        }
+                        val trackerListsShown = trackerListsRow?.takeIf { !useFocusedResults }
+                        val trackerListsSlot = trackerListsSpot.slot.takeIf { trackerListsSpot.place == exh.recs.trackerlists.TrackerListsPlace.BETWEEN }
                         LazyColumn(
                             state = feedListState,
                             contentPadding = contentPadding,
@@ -1656,6 +1800,9 @@ internal fun PersonalRecommendationsContent(
                                     }
                                 }
                             }
+                            if (trackerListsShown != null && trackerListsSpot.place == exh.recs.trackerlists.TrackerListsPlace.TOP) {
+                                item(key = "tracker_lists", contentType = "tracker_lists") { trackerListsShown(!selectionMode) }
+                            }
                             // Top Picks row — appears first, derived from all source results
                             if (hasCombinedOriginal) {
                                 item(key = "top_picks", contentType = "cards") {
@@ -1700,7 +1847,10 @@ internal fun PersonalRecommendationsContent(
                                 }
                             }
                             // Per-source rows in priority order
-                            visibleOrderedSources.forEach { source ->
+                            visibleOrderedSources.forEachIndexed { sourceIndex, source ->
+                                if (trackerListsShown != null && sourceIndex == trackerListsSlot) {
+                                    item(key = "tracker_lists", contentType = "tracker_lists") { trackerListsShown(!selectionMode) }
+                                }
                                 item(
                                     key = source.id,
                                     contentType = if (originalDedupedMap[source] is PersonalRecommendationResult.Success) "cards" else "status",
@@ -1815,8 +1965,13 @@ internal fun PersonalRecommendationsContent(
                                 }
                             }
                             if (!restingAtTop) restingCard()
-                            if (aniListRow != null && allDone && !useFocusedResults) {
-                                item(key = "anilist_charts", contentType = "anilist") { aniListRow(!selectionMode) }
+                            val trackerListsAtEnd = if (trackerListsSlot == null) {
+                                trackerListsSpot.place == exh.recs.trackerlists.TrackerListsPlace.BOTTOM
+                            } else {
+                                trackerListsSlot >= visibleOrderedSources.size
+                            }
+                            if (trackerListsShown != null && trackerListsAtEnd && allDone) {
+                                item(key = "tracker_lists", contentType = "tracker_lists") { trackerListsShown(!selectionMode) }
                             }
                         }
                         // KMK --> v0.7.29

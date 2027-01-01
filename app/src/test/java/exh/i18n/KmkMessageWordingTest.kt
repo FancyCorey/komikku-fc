@@ -35,6 +35,7 @@ class KmkMessageWordingTest {
         )
         assertEquals("Skip sources that find nothing", strings["rec_auto_recheck_apply"])
         assertTrue(strings.getValue("rec_hub_skipped_row_summary").contains("Skip sources that find nothing"))
+        assertTrue(strings.getValue("rec_hub_skipped_row_summary").contains("Automatic checks"))
     }
 
     @Test
@@ -176,8 +177,8 @@ class KmkMessageWordingTest {
         "library_export_failed",
         "local_tracking_date_order_error",
         "local_tracking_group_rating_failed",
-        "local_tracking_reconcile_external_value",
-        "local_tracking_reconcile_status",
+        "tracking_sync_failed",
+        "tracking_sync_partial",
         "local_tracking_no_metadata",
         "tracking_remote_remove_unconfirmed",
         "error_source_internal",

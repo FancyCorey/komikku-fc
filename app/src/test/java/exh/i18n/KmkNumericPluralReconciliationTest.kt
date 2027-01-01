@@ -100,6 +100,12 @@ class KmkNumericPluralReconciliationTest {
         val numericArgument = Regex("%\\d+\\\$d")
 
         val fixedNumericStringNames = sortedSetOf(
+            // The snapshot count uses the same noun for one manga and several.
+            "saved_pages_capture_count",
+            // Review rows show a label followed by the number, without a count-dependent noun.
+            "sync_tracking_review_local_count",
+            "sync_tracking_review_remote_count",
+            "sync_tracking_review_result_count",
             "alternate_source_reader_generic_chapter",
             "alternate_source_reader_generic_source",
             "best_version_preview_page_content_description",
@@ -120,7 +126,7 @@ class KmkNumericPluralReconciliationTest {
             "extension_uninstall_selected",
             // KMK v0.9.0: undo results list three labelled counts, a fixed format
             "for_you_auto_group_undo_status",
-            "local_tracking_export_partial",
+            "tracking_sync_partial",
             "migration_list_result_partial_message",
             "migration_list_result_partial_message_with_skipped",
             "ocr_notification_complete_v2",

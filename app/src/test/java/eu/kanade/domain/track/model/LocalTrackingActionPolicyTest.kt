@@ -54,6 +54,33 @@ class LocalTrackingActionPolicyTest {
     }
 
     @Test
+    fun `something added as Completed gets a finish date only if a day it was read is known`() {
+        assertEquals(null, LocalTrackingActionPolicy.finishDateWhenAdded(LocalTrackedWorkStatus.COMPLETED, 42L, null))
+        assertEquals(42L, LocalTrackingActionPolicy.finishDateWhenAdded(LocalTrackedWorkStatus.COMPLETED, 42L, 7L))
+        assertEquals(null, LocalTrackingActionPolicy.finishDateWhenAdded(LocalTrackedWorkStatus.READING, 42L, 7L))
+    }
+
+    @Test
+    fun `choosing Completed again keeps the finish date`() {
+        val finished = work(LocalTrackedWorkStatus.COMPLETED).copy(finishDate = 7L)
+        assertEquals(7L, LocalTrackingActionPolicy.finishDateForStatus(LocalTrackedWorkStatus.COMPLETED, 42L, finished))
+        assertEquals(null, LocalTrackingActionPolicy.finishDateForStatus(LocalTrackedWorkStatus.COMPLETED, 42L, finished.copy(finishDate = null)))
+        assertEquals(42L, LocalTrackingActionPolicy.finishDateForStatus(LocalTrackedWorkStatus.COMPLETED, 42L, work(LocalTrackedWorkStatus.READING)))
+        assertEquals(null, LocalTrackingActionPolicy.finishDateForStatus(LocalTrackedWorkStatus.READING, 42L, finished))
+    }
+
+    @Test
+    fun `an unknown start stays empty once something was read`() {
+        val planned = work(LocalTrackedWorkStatus.PLANNED)
+        assertEquals(42L, LocalTrackingActionPolicy.startDateForStatus(LocalTrackedWorkStatus.READING, 42L, planned))
+        assertEquals(null, LocalTrackingActionPolicy.startDateForStatus(LocalTrackedWorkStatus.PLANNED, 42L, planned))
+        assertEquals(3L, LocalTrackingActionPolicy.startDateForStatus(LocalTrackedWorkStatus.READING, 42L, planned.copy(startDate = 3L)))
+        for (read in listOf(planned.copy(lastChapterNumber = 5.0), planned.copy(lastChapterUrl = "/chapter"))) {
+            assertEquals(null, LocalTrackingActionPolicy.startDateForStatus(LocalTrackedWorkStatus.READING, 42L, read))
+        }
+    }
+
+    @Test
     fun `progress resumes non-completed local work and preserves completed work`() {
         assertEquals(LocalTrackedWorkStatus.READING, LocalTrackedProgressInheritancePolicy.statusAfterProgress(LocalTrackedWorkStatus.PLANNED))
         assertEquals(LocalTrackedWorkStatus.READING, LocalTrackedProgressInheritancePolicy.statusAfterProgress(LocalTrackedWorkStatus.ON_HOLD))

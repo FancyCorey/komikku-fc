@@ -301,6 +301,82 @@ class AutomaticTrackerBindTest {
         }
     }
 
+    private fun aniListVariables(index: Int = requests.lastIndex) =
+        json.parseToJsonElement(requests[index]).jsonObject.getValue("variables").jsonObject
+
+    private fun saved(service: Tracker, read: Double) = item(service).apply {
+        library_id = 3L
+        total_chapters = 12L
+        last_chapter_read = read
+        status = service.getReadingStatus()
+    }
+
+    @Test
+    fun readingNeverSendsDatesTheTrackerAlreadyHas() {
+        val tracker = Anilist(2L)
+        for (chapter in listOf(1.0, 5.0, 12.0)) {
+            val track = saved(tracker, chapter).apply {
+                started_reading_date = 1_000L
+                finished_reading_date = 2_000L
+            }
+            val updated = runBlocking { tracker.update(track, didReadChapter = true) }
+            assertEquals(1_000L to 2_000L, updated.started_reading_date to updated.finished_reading_date)
+            assertFalse("startedAt" in aniListVariables() || "completedAt" in aniListVariables())
+        }
+    }
+
+    @Test
+    fun firstAndLastChapterFillOnlyDatesAniListTrulyLacks() {
+        val tracker = Anilist(2L)
+        fun entry(started: String, completed: String) {
+            privateEntry = privateEntry
+                .replace(Regex("\"startedAt\":\\{[^}]*}"), "\"startedAt\":$started")
+                .replace(Regex("\"completedAt\":\\{[^}]*}"), "\"completedAt\":$completed")
+        }
+        entry(started = "{}", completed = "{}")
+        runBlocking { tracker.update(saved(tracker, 1.0), didReadChapter = true) }
+        assertTrue("startedAt" in aniListVariables() && "completedAt" !in aniListVariables())
+        runBlocking { tracker.update(saved(tracker, 12.0), didReadChapter = true) }
+        assertTrue("completedAt" in aniListVariables() && "startedAt" !in aniListVariables())
+
+        // Only a year, or a year and month: it reads as blank here but must survive.
+        entry(started = "{\"year\":2020}", completed = "{\"year\":2021,\"month\":5}")
+        for (chapter in listOf(1.0, 12.0)) {
+            val updated = runBlocking { tracker.update(saved(tracker, chapter), didReadChapter = true) }
+            assertEquals(0L to 0L, updated.started_reading_date to updated.finished_reading_date)
+            assertFalse("startedAt" in aniListVariables() || "completedAt" in aniListVariables())
+        }
+    }
+
+    @Test
+    fun malOnlySendsDatesChangedHereAndCanStillClearOne() {
+        withMalUri {
+            val tracker = MyAnimeList(1L)
+            fixture = """{"status":"reading","is_rereading":false,"num_chapters_read":5,"score":0}"""
+            runBlocking { tracker.update(saved(tracker, 5.0).apply { started_reading_date = 1_000L }) }
+            assertFalse("start_date" in requests.last() || "finish_date" in requests.last())
+
+            runBlocking { tracker.update(saved(tracker, 1.0), didReadChapter = true) }
+            assertTrue(Regex("start_date=\\d{4}-\\d{2}-\\d{2}") in requests.last())
+
+            val cleared = saved(tracker, 5.0).apply { start_date_changed = true }
+            runBlocking { tracker.update(cleared) }
+            assertTrue("start_date=" in requests.last().split("&"))
+            assertFalse("finish_date" in requests.last())
+        }
+    }
+
+    @Test
+    fun mangaBakaReplacementSendsBackDatesThatAreOnlyBlankHere() {
+        val tracker = MangaBaka(TrackerManager.MANGABAKA)
+        fixture = """{"data":{"state":"reading","start_date":"2020-05-04T00:00:00Z","finish_date":null,"is_private":true,"progress_chapter":4,"rating":80}}"""
+        runBlocking { tracker.update(saved(tracker, 5.0)) }
+        assertTrue("\"start_date\":\"2020-05-04\"" in requests.last())
+
+        runBlocking { tracker.update(saved(tracker, 5.0).apply { start_date_changed = true }) }
+        assertTrue("\"start_date\":null" in requests.last())
+    }
+
     private fun withMalUri(block: () -> Unit) {
         val uri = mockk<Uri>()
         val builder = mockk<Uri.Builder>()

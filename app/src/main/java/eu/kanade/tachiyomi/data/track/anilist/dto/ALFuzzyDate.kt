@@ -10,6 +10,10 @@ data class ALFuzzyDate(
     val month: Int?,
     val day: Int?,
 ) {
+    // KMK: AniList can hold only a year, or a year and month
+    val isPartial: Boolean
+        get() = toEpochMilli() == 0L && (year != null || month != null || day != null)
+
     fun toEpochMilli(): Long = try {
         LocalDate.of(year!!, month!!, day!!)
             .atStartOfDay(ZoneId.systemDefault())

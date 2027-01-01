@@ -363,7 +363,7 @@ class SubCategoryDatabaseTest {
                 },
                 0,
             ).value shouldBe listOf("Reading", 68L, 1L, 0L)
-            Database.Schema.version shouldBe 86
+            Database.Schema.version shouldBe 87
         } finally {
             old.close()
         }

@@ -40,17 +40,18 @@ personal recommendations, source comparison, ratings, and local tracking.
 
 [User guide](docs/kmk/user-guide.md) · [Feature guides](docs/kmk/feature-guides/README.md) · [Screenshots](docs/kmk/visual-guide/README.md) · [Release notes](docs/kmk/release-notes.md)
 
-## Coming in v0.9.7
+## New in v0.9.7
 
-This version isn’t released yet.
+[Read the release notes](docs/kmk/releases/v0.9.7.md). If you sync across devices, update them all before syncing.
 
-- **Library:** sub-categories, and **Find duplicates** in the Library menu.
+- **Library:** organize manga with sub-categories, use **Find duplicates** in the Library menu and filter History by category.
 - **Chapters:** bookmark single pages, hide chapters and read a finished manga again.
 - **Discover:** what’s trending, popular and top rated on AniList in For You, and sequels and prequels on manga pages.
 - **MangaBaka:** import your library from a file.
 - **Switch sources:** search for a manga under every name its group uses.
 - **Extensions:** press and hold one to select several and uninstall them together. Being offline no longer marks extensions as orphaned.
-- **Speed:** Library and History open faster when you’ve opened thousands of manga.
+- **Tracking:** put your preferred tracker first. When you add a tracker without a start date, it can use the earliest date already recorded.
+- **Sync:** [share local tracking or a saved For You page](docs/kmk/feature-guides/backups.md#choose-what-to-sync) across your devices. Both options are off by default.
 
 ## Help and bug reports
 

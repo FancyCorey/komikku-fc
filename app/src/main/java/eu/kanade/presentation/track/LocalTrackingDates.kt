@@ -13,8 +13,9 @@ internal fun Long.toLocalTrackingDate(zone: ZoneId = ZoneId.systemDefault()): Lo
     return if (utc.toLocalTime() == LocalTime.MIDNIGHT) utc.toLocalDate() else LocalDate.ofInstant(instant, zone)
 }
 
-internal fun Long.toExternalTrackerComparisonDate(): LocalDate =
-    Instant.ofEpochMilli(this).atOffset(ZoneOffset.UTC).toLocalDate()
+/** Trackers hold a calendar day as midnight in the phone's time zone. */
+internal fun Long.toTrackerDateMillis(zone: ZoneId = ZoneId.systemDefault()): Long =
+    toLocalTrackingDate(zone).atStartOfDay(zone).toInstant().toEpochMilli()
 
 internal fun LocalDate.toTrackingPickerMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 

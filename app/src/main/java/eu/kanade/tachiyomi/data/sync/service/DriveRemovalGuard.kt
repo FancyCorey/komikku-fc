@@ -34,7 +34,7 @@ internal object DriveRemovalGuard {
 
     // The settings screen knows the owner before Drive resolves the file. Keep only hashes in memory.
     fun owner(account: String, deviceId: String, options: SyncSettings): String =
-        listOf(account, deviceId, options.toString()).joinToString("\u0000").encodeUtf8().sha256().hex()
+        listOf(account, deviceId, options.ordinaryIdentity()).joinToString("\u0000").encodeUtf8().sha256().hex()
 
     private var currentOwner: String? = null
     private var pendingReview: Review? = null

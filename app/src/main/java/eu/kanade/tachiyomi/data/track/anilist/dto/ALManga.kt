@@ -56,6 +56,8 @@ data class ALUserManga(
     val chaptersRead: Int,
     val startDateFuzzy: Long,
     val completedDateFuzzy: Long,
+    val startDatePartial: Boolean,
+    val completedDatePartial: Boolean,
     val manga: ALManga,
     val private: Boolean,
 ) {
@@ -66,6 +68,8 @@ data class ALUserManga(
         score = scoreRaw.toDouble()
         started_reading_date = startDateFuzzy
         finished_reading_date = completedDateFuzzy
+        start_date_partial = startDatePartial
+        finish_date_partial = completedDatePartial
         last_chapter_read = chaptersRead.toDouble()
         library_id = libraryId
         total_chapters = manga.totalChapters

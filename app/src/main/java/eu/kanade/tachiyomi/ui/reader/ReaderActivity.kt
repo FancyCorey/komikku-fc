@@ -185,6 +185,9 @@ open class ReaderActivity : BaseActivity() {
         /** v0.8.25: read-only preview of a chapter (see [newIntent]). */
         const val EXTRA_PREVIEW = "preview"
 
+        // KMK: only a committed Read from Best Version supplies this, never a preview.
+        internal const val EXTRA_COMPARISON_ORIGIN = "kmk_comparison_origin"
+
         fun newIntent(
             context: Context,
             mangaId: Long?,
@@ -312,6 +315,7 @@ open class ReaderActivity : BaseActivity() {
                     route.page,
                     ocrTarget = ocrTarget,
                     preview = preview,
+                    comparisonOriginId = intent.getLongExtra(EXTRA_COMPARISON_ORIGIN, -1L).takeIf { it > 0 && !preview },
                 )
             }
         }
@@ -1040,6 +1044,9 @@ open class ReaderActivity : BaseActivity() {
                 route.page,
                 preview = intent.getBooleanExtra(EXTRA_PREVIEW, false),
                 ocrTarget = ocrTarget,
+                comparisonOriginId = intent.getLongExtra(EXTRA_COMPARISON_ORIGIN, -1L).takeIf {
+                    it > 0 && !intent.getBooleanExtra(EXTRA_PREVIEW, false)
+                },
             )
         }
     }
@@ -1249,7 +1256,19 @@ open class ReaderActivity : BaseActivity() {
             }
         }
         if (!isFinishing && !isChangingConfigurations) {
-            viewModel.takeMainForExit()?.let { openMangaScreen(it, migrateFrom = viewModel.takeMigrateFromForExit()) }
+            // KMK: a saved comparison should not leave Best Version under the reader.
+            val chosen = viewModel.takeMainForExit()
+            val migrateFrom = chosen?.let { viewModel.takeMigrateFromForExit() }
+            if (viewModel.returnToLibraryAfterComparison(chosen, migrateFrom)) {
+                startActivity(
+                    Intent(this, MainActivity::class.java).apply {
+                        action = Constants.SHORTCUT_LIBRARY
+                        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    },
+                )
+            } else if (chosen != null) {
+                openMangaScreen(chosen, migrateFrom = migrateFrom)
+            }
         }
         openingJob?.cancel()
         if (!isChangingConfigurations) viewModel.clearSessionRecovery()

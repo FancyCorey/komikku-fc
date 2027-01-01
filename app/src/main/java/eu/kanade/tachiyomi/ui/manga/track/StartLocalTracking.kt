@@ -3,7 +3,12 @@ package eu.kanade.tachiyomi.ui.manga.track
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
 import eu.kanade.domain.track.interactor.SyncLocalTrackingFromExternal
+import eu.kanade.domain.track.interactor.knownStartDate
+import eu.kanade.domain.track.model.KnownStartDate
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
+import eu.kanade.domain.track.model.oldestUsable
+import eu.kanade.presentation.track.toLocalTrackingDate
+import eu.kanade.presentation.track.toTrackingPickerMillis
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -232,9 +237,8 @@ class StartLocalTracking(
                     localTrackerRepository.upsertWork(
                         existingWork.copy(
                             status = status,
-                            startDate = existingWork.startDate
-                                ?: now.takeIf { status != LocalTrackedWorkStatus.PLANNED },
-                            finishDate = LocalTrackingActionPolicy.finishDateForStatus(status, now),
+                            startDate = LocalTrackingActionPolicy.startDateForStatus(status, now, existingWork),
+                            finishDate = LocalTrackingActionPolicy.finishDateForStatus(status, now, existingWork),
                             updatedAt = now,
                         ),
                     )
@@ -289,7 +293,7 @@ class StartLocalTracking(
             localTrackerRepository.upsertSource(sourceFor(manga, shared.id, shared.createdAt, now))
             return shared.id
         }
-        val work = newWork(manga, newWorkId ?: UUID.randomUUID().toString(), checkNotNull(status), seed(listOf(manga), now), now)
+        val work = newWork(manga, newWorkId ?: UUID.randomUUID().toString(), checkNotNull(status), seed(listOf(manga), now), now, fromTrackers = false)
         localTrackerRepository.migrateSourceRelationship(sourceFor(manga, work.id, now, now), null, work)
         return work.id
     }
@@ -553,12 +557,13 @@ class StartLocalTracking(
         )
     }
 
-    private fun newWork(
+    private suspend fun newWork(
         manga: Manga,
         workId: String,
         status: LocalTrackedWorkStatus,
         seed: LocalTrackingHistoryProgressPolicy.Seed<Manga>?,
         now: Long,
+        fromTrackers: Boolean = true,
     ) = LocalTrackedWork(
         id = workId,
         title = manga.title,
@@ -569,11 +574,43 @@ class StartLocalTracking(
         lastChapterUrl = seed?.chapter?.url,
         lastChapterLabel = seed?.chapter?.name,
         lastProgressAt = seed?.progressAt,
-        startDate = seed?.firstReadAt ?: now.takeIf { status != LocalTrackedWorkStatus.PLANNED },
-        finishDate = LocalTrackingActionPolicy.finishDateForStatus(status, now),
+        startDate = newStartDate(manga, status, seed, now, fromTrackers),
+        finishDate = LocalTrackingActionPolicy.finishDateWhenAdded(status, now, seed?.firstReadAt),
         createdAt = now,
         updatedAt = now,
     )
+
+    /**
+     * The oldest day known from the reading history and the linked trackers. Today only if nothing was read anywhere yet.
+     * When the trackers can't be looked up, tracking still starts, without guessing a date.
+     */
+    private suspend fun newStartDate(
+        manga: Manga,
+        status: LocalTrackedWorkStatus,
+        seed: LocalTrackingHistoryProgressPolicy.Seed<Manga>?,
+        now: Long,
+        fromTrackers: Boolean,
+    ): Long? {
+        val firstRead = seed?.firstReadAt
+        var readElsewhere = false
+        val fromLinks = try {
+            val linked = if (fromTrackers) cachedTrackItems(manga).mapNotNull { it.track } else emptyList()
+            readElsewhere = linked.any { it.lastChapterRead > 0 }
+            linked.mapNotNull { it.knownStartDate() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "KMK tracking: could not look up the linked trackers' start dates" }
+            return firstRead
+        }
+        val known = listOfNotNull(firstRead?.let { KnownStartDate(it.toLocalTrackingDate()) }) + fromLinks
+        val oldest = known.oldestUsable()
+        return when {
+            oldest != null -> firstRead?.takeIf { it.toLocalTrackingDate() == oldest } ?: oldest.toTrackingPickerMillis()
+            known.isNotEmpty() || seed != null || readElsewhere -> null
+            else -> now.takeIf { status != LocalTrackedWorkStatus.PLANNED }
+        }
+    }
 
     private fun sourceFor(manga: Manga, workId: String, createdAt: Long, now: Long) = LocalTrackedWorkSource(
         workId = workId,

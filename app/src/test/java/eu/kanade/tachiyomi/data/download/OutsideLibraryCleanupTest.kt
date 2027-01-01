@@ -35,10 +35,10 @@ class OutsideLibraryCleanupTest {
 
     // The Windows host lacks both Android lstat and a JDK file key. Supply an identity
     // for the tiny fixtures only. On hosts with native keys, exercise the production path.
-    private fun fileCleanup(): CleanupCounts = if (java.io.File.separatorChar == '/') {
-        CleanupCounts()
+    private fun fileCleanup(countOnly: Boolean = false, only: Set<String>? = null) = if (java.io.File.separatorChar == '/') {
+        CleanupCounts(countOnly, only)
     } else {
-        CleanupCounts { file, attrs ->
+        CleanupCounts(countOnly, only) { file, attrs ->
             attrs.fileKey() ?: if (attrs.isDirectory) attrs.creationTime() else file.readBytes().toList()
         }
     }
@@ -96,6 +96,84 @@ class OutsideLibraryCleanupTest {
         assertTrue(extra.exists())
         assertTrue(staging.exists())
         assertEquals("keep", note.readText())
+    }
+
+    @Test
+    fun countingDeletesNothingAndTheCleanupKeepsWhatWasNotCounted() = runBlocking {
+        val chapter = temp.newFolder("One")
+        chapter.resolve("001.jpg").writeText("page")
+        val archive = temp.newFile("Two.cbz").apply { writeText("archive") }
+        val names = setOf("One", "Two.cbz", "Three.cbz")
+        val root = requireNotNull(UniFile.fromFile(temp.root))
+
+        val counted = fileCleanup(countOnly = true)
+        counted.deleteKnownDownloads(root, names) { _, _ -> true }
+        assertEquals(2, counted.downloads)
+        assertFalse(counted.incomplete)
+        assertTrue(chapter.resolve("001.jpg").exists() && archive.exists())
+
+        // Finished after the reader saw the count
+        val later = temp.newFile("Three.cbz").apply { writeText("later") }
+        val deleted = fileCleanup(only = counted.found)
+        deleted.deleteKnownDownloads(root, names) { _, _ -> true }
+        assertEquals(2, deleted.downloads)
+        assertFalse(chapter.exists() || archive.exists())
+        assertTrue(later.exists())
+    }
+
+    @Test
+    fun interruptedCleanupPreservesNewChangedAndNewlyProtectedDownloads() = runBlocking {
+        repeat(12) { seed ->
+            val rng = kotlin.random.Random(seed)
+            val dir = temp.newFolder("batch$seed")
+            val root = requireNotNull(UniFile.fromFile(dir))
+            val files = List(6) { dir.resolve("$it.cbz").apply { writeText("original") } }.shuffled(rng)
+            val names = files.map { it.name }.toSet() + "late.cbz"
+            val counted = fileCleanup(countOnly = true)
+            counted.deleteKnownDownloads(root, names) { _, _ -> true }
+            assertEquals(6, counted.downloads)
+            val changed = files.take(2)
+            val protectedFiles = files.drop(2).take(2)
+            val late = dir.resolve("late.cbz")
+            val events = listOf<() -> Unit>(
+                { late.writeText("new download") },
+                { changed.first().appendText("more pages") },
+                { changed.last().writeText("different upload") },
+            )
+            events.shuffled(rng).forEach { it() }
+            val cleanup = fileCleanup(only = counted.found)
+            cleanup.deleteKnownDownloads(root, names) { name, _ -> name !in protectedFiles.map { it.name } }
+            assertEquals("seed=$seed", 2, cleanup.downloads)
+            assertTrue("seed=$seed", (changed + protectedFiles + late).all { it.isFile })
+            assertTrue(files.takeLast(2).none { it.exists() })
+        }
+    }
+
+    @Test
+    fun aCountedDownloadThatIsProtectedAfterwardsIsKept() = runBlocking {
+        val archive = temp.newFile("One.cbz").apply { writeText("archive") }
+        val root = requireNotNull(UniFile.fromFile(temp.root))
+        val counted = fileCleanup(countOnly = true)
+        counted.deleteKnownDownloads(root, setOf("One.cbz")) { _, _ -> true }
+        val deleted = fileCleanup(only = counted.found)
+        deleted.deleteKnownDownloads(root, setOf("One.cbz"), outsideLibrary = { false }) { _, _ -> true }
+        assertEquals(0, deleted.downloads)
+        assertTrue(archive.exists())
+    }
+
+    @Test
+    fun pageAddedAfterConfirmationPreservesEntireChapter() = runBlocking {
+        val chapter = temp.newFolder("One")
+        val page = chapter.resolve("001.jpg").apply { writeText("page") }
+        val root = requireNotNull(UniFile.fromFile(temp.root))
+        val counted = fileCleanup(countOnly = true)
+        counted.deleteKnownDownloads(root, setOf("One")) { _, _ -> true }
+        assertEquals(1, counted.downloads)
+        val later = chapter.resolve("002.jpg").apply { writeText("later") }
+        val deleted = fileCleanup(only = counted.found)
+        deleted.deleteKnownDownloads(root, setOf("One")) { _, _ -> true }
+        assertEquals(0, deleted.downloads)
+        assertTrue(page.exists() && later.exists())
     }
 
     @Test

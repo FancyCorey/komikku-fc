@@ -13,8 +13,9 @@ import eu.kanade.tachiyomi.ui.reader.model.InsertPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
-import eu.kanade.tachiyomi.ui.webview.WebViewActivity
+import eu.kanade.tachiyomi.ui.reader.viewer.bindPageWebViewAction
 import eu.kanade.tachiyomi.widget.ViewPagerAdapter
+import exh.recs.RecommendationErrorClassifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -135,7 +136,7 @@ class PagerPageHolder(
                         }
                     }
                     Page.State.Ready -> setImage()
-                    is Page.State.Error -> setError(state.error)
+                    is Page.State.Error -> setError(state.error, page)
                 }
             }
         }
@@ -147,7 +148,7 @@ class PagerPageHolder(
     private fun setQueued() {
         initProgressIndicator()
         progressIndicator?.show()
-        removeErrorLayout()
+        updateErrorLayout()
     }
 
     /**
@@ -156,7 +157,7 @@ class PagerPageHolder(
     private fun setLoading() {
         initProgressIndicator()
         progressIndicator?.show()
-        removeErrorLayout()
+        updateErrorLayout()
     }
 
     /**
@@ -165,7 +166,7 @@ class PagerPageHolder(
     private fun setDownloading() {
         initProgressIndicator()
         progressIndicator?.show()
-        removeErrorLayout()
+        updateErrorLayout()
     }
 
     /**
@@ -227,7 +228,7 @@ class PagerPageHolder(
                 if (!isAnimated) {
                     pageBackground = background
                 }
-                removeErrorLayout()
+                updateErrorLayout()
             }
         } catch (e: CancellationException) {
             throw e
@@ -426,9 +427,9 @@ class PagerPageHolder(
     /**
      * Called when the page has an error.
      */
-    private fun setError(error: Throwable?) {
+    private fun setError(error: Throwable?, failedPage: ReaderPage = page) {
         progressIndicator?.hide()
-        showErrorLayout(error)
+        showErrorLayout(error, failedPage)
     }
 
     override fun onImageLoaded() {
@@ -452,27 +453,19 @@ class PagerPageHolder(
         viewer.activity.hideMenu()
     }
 
-    private fun showErrorLayout(error: Throwable?): ReaderErrorBinding {
+    private fun showErrorLayout(error: Throwable?, failedPage: ReaderPage): ReaderErrorBinding {
         if (errorLayout == null) {
             errorLayout = ReaderErrorBinding.inflate(LayoutInflater.from(context), this, true)
             errorLayout?.actionRetry?.viewer = viewer
-            errorLayout?.actionRetry?.setOnClickListener {
-                page.chapter.pageLoader?.retryPage(page)
-            }
+        }
+        errorLayout?.actionRetry?.setOnClickListener {
+            failedPage.chapter.pageLoader?.retryPage(failedPage)
         }
 
-        val imageUrl = page.imageUrl
-        errorLayout?.actionOpenInWebView?.isVisible = imageUrl != null
-        if (imageUrl != null) {
-            if (imageUrl.startsWith("http", true)) {
-                errorLayout?.actionOpenInWebView?.viewer = viewer
-                errorLayout?.actionOpenInWebView?.setOnClickListener {
-                    val sourceId = viewer.activity.viewModel.manga?.source
-
-                    val intent = WebViewActivity.newIntent(context, imageUrl, sourceId)
-                    context.startActivity(intent)
-                }
-            }
+        val siteCheck = error != null && RecommendationErrorClassifier.isSiteCheck(error)
+        errorLayout?.actionOpenInWebView?.apply {
+            viewer = this@PagerPageHolder.viewer
+            bindPageWebViewAction(failedPage, siteCheck, this@PagerPageHolder.viewer.activity.viewModel.manga?.source)
         }
 
         errorLayout?.errorMessage?.text = with(context) { error?.readerErrorMessage }
@@ -483,9 +476,16 @@ class PagerPageHolder(
     }
 
     /**
-     * Removes the decode error layout from the holder, if found.
+     * Clears the error unless another page in the spread is still waiting for a site check.
      */
-    private fun removeErrorLayout() {
+    private fun updateErrorLayout() {
+        for (candidate in listOfNotNull(page, extraPage)) {
+            val error = (candidate.status as? Page.State.Error)?.error ?: continue
+            if (RecommendationErrorClassifier.isSiteCheck(error)) {
+                showErrorLayout(error, candidate)
+                return
+            }
+        }
         errorLayout?.root?.isVisible = false
         errorLayout = null
     }

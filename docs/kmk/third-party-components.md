@@ -23,7 +23,7 @@ The SDK may contact Google for updates or compatibility information and send tec
 <p align="center"><img src="visual-guide/v0.9.3-dev/ocr-home.png" width="280" alt="Search text in downloads shows Make downloads searchable"></p>
 <p align="center"><em>v0.9.3 development build · Open Search text in downloads to start the local index.</em></p>
 
-<p align="center"><a href="diagrams/guide-flows/third-party-components/ml-kit-text-recognition.svg"><img src="diagrams/guide-flows/third-party-components/ml-kit-text-recognition.svg" width="258" alt="Diagram for ML Kit text recognition"></a></p>
+<p align="center"><a href="diagrams/guide-flows/third-party-components/ml-kit-text-recognition.svg"><img src="diagrams/guide-flows/third-party-components/ml-kit-text-recognition.svg" width="258" alt="Recognize chapter text on the device and search the local index."></a></p>
 
 ## SQLDelight SQLite driver
 
@@ -48,4 +48,4 @@ Before publishing a release, regenerate or inspect the app's open-source license
 <p align="center"><img src="visual-guide/v0.9.3-dev/storage-cloud.png" width="280" alt="Data and storage shows Google Drive under Sync"></p>
 <p align="center"><em>v0.9.3 development build · Choose Google Drive in the app’s Sync settings.</em></p>
 
-<p align="center"><a href="diagrams/guide-flows/third-party-components/google-drive-sync.svg"><img src="diagrams/guide-flows/third-party-components/google-drive-sync.svg" width="278" alt="Diagram for Google Drive sync"></a></p>
+<p align="center"><a href="diagrams/guide-flows/third-party-components/google-drive-sync.svg"><img src="diagrams/guide-flows/third-party-components/google-drive-sync.svg" width="278" alt="Sign in with Google Play services and choose what to sync to the app’s private Drive folder."></a></p>

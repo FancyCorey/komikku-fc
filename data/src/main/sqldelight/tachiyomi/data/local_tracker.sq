@@ -102,6 +102,24 @@ WHERE
 deleteWork:
 DELETE FROM local_tracked_work WHERE id = :id;
 
+getWorkHistoryForSyncArchive:
+SELECT field, value, changed_at FROM earlier_tracking_values
+WHERE work_id = :workId
+ORDER BY changed_at DESC, _id DESC;
+
+deleteArchivedWorkHistory:
+DELETE FROM earlier_tracking_values WHERE work_id = :workId;
+
+-- Earlier values must already have been moved or archived before deleting the parent.
+-- The sync transaction verifies that each approved removal actually took effect.
+deleteWorkForSync:
+DELETE FROM local_tracked_work
+WHERE id = :id
+AND NOT EXISTS (
+    SELECT 1 FROM earlier_tracking_values
+    WHERE work_id = local_tracked_work.id
+);
+
 deleteSources:
 DELETE FROM local_tracked_work_source WHERE work_id = :workId;
 
@@ -261,6 +279,9 @@ SELECT EXISTS(
 excludeLocalTracking:
 INSERT OR IGNORE INTO local_tracking_exclusion(source, url) VALUES (:source, :url);
 
+deleteLocalTrackingExclusion:
+DELETE FROM local_tracking_exclusion WHERE source = :source AND url = :url;
+
 getActiveLocalTrackingExclusions:
 SELECT exclusion.source, exclusion.url
 FROM local_tracking_exclusion AS exclusion
@@ -300,7 +321,8 @@ SET
     last_chapter_label = :chapterLabel,
     last_progress_at = :progressAt,
     status = CASE WHEN status = 'PLANNED' THEN 'READING' ELSE status END,
-    start_date = coalesce(start_date, :progressAt),
+    start_date = CASE WHEN last_chapter_url IS NULL AND (last_chapter_number IS NULL OR last_chapter_number = 0)
+                      THEN coalesce(start_date, :progressAt) ELSE start_date END,
     updated_at = max(updated_at, :progressAt)
 WHERE id = :workId
   AND (
@@ -330,7 +352,8 @@ SET
     last_chapter_label = :chapterLabel,
     last_progress_at = :progressAt,
     status = CASE WHEN :chapterNumber > 0 AND status = 'PLANNED' THEN 'READING' ELSE status END,
-    start_date = CASE WHEN :chapterNumber > 0 THEN coalesce(start_date, :progressAt) ELSE start_date END,
+    start_date = CASE WHEN :chapterNumber > 0 AND last_chapter_url IS NULL AND (last_chapter_number IS NULL OR last_chapter_number = 0)
+                      THEN coalesce(start_date, :progressAt) ELSE start_date END,
     updated_at = max(updated_at, :progressAt)
 WHERE id = :workId
   AND (
@@ -379,6 +402,10 @@ WHERE work_id = :workId ORDER BY normalized_name ASC;
 
 deleteLists:
 DELETE FROM local_tracked_work_list WHERE work_id = :workId;
+
+deleteList:
+DELETE FROM local_tracked_work_list
+WHERE work_id = :workId AND normalized_name = :normalizedName;
 
 insertList:
 INSERT INTO local_tracked_work_list(work_id, list_name, normalized_name, created_at)

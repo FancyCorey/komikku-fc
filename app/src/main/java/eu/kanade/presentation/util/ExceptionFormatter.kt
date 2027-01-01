@@ -4,6 +4,7 @@ import android.content.Context
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.RecoverableSourceRuntimeException
 import eu.kanade.tachiyomi.util.system.isOnline
+import exh.recs.RecommendationErrorClassifier
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.data.source.NoResultsException
 import tachiyomi.domain.source.model.SourceNotInstalledException
@@ -14,6 +15,8 @@ import java.net.UnknownHostException
 context(context: Context)
 val Throwable.formattedMessage: String
     get() {
+        // KMK
+        if (RecommendationErrorClassifier.isSiteCheck(this)) return context.stringResource(KMR.strings.site_check_message)
         when (this) {
             is HttpException -> return context.stringResource(MR.strings.exception_http, code)
             is UnknownHostException -> {

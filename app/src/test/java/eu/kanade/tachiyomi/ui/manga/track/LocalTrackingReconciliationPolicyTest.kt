@@ -11,39 +11,6 @@ import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 
 class LocalTrackingReconciliationPolicyTest {
 
-    @Test
-    fun `partial retry attempts only fields that failed previously`() {
-        val applicable = setOf(
-            TrackWriteField.STATUS,
-            TrackWriteField.CHAPTER_PROGRESS,
-            TrackWriteField.SCORE,
-        )
-        val failed = setOf(TrackWriteField.STATUS, TrackWriteField.SCORE)
-
-        assertEquals(
-            failed,
-            LocalTrackingReconciliationPolicy.fieldsToAttempt(applicable, failed),
-            "a retry must not repeat a field already confirmed remotely",
-        )
-    }
-
-    @Test
-    fun `offline failure is reported as zero completed fields without negative counts`() {
-        assertEquals(
-            0,
-            LocalTrackingReconciliationPolicy.completedFieldCount(
-                attemptedFieldCount = 2,
-                failedFields = setOf(TrackWriteField.STATUS, TrackWriteField.SCORE),
-            ),
-        )
-        assertEquals(
-            0,
-            LocalTrackingReconciliationPolicy.completedFieldCount(
-                attemptedFieldCount = 0,
-                failedFields = setOf(TrackWriteField.STATUS),
-            ),
-        )
-    }
     private val remote = Track(
         id = 1L,
         mangaId = 2L,
@@ -126,41 +93,6 @@ class LocalTrackingReconciliationPolicyTest {
     }
 
     @Test
-    fun `merge preserves local values when external field is unavailable`() {
-        val merged = LocalTrackingReconciliationPolicy.mergeIntoLocal(
-            local,
-            LocalTrackedWork.Metadata(chapterNumber = 12.0, score = null, startDate = null, finishDate = null),
-        )
-
-        assertEquals(12.0, merged.lastChapterNumber)
-        assertEquals(40.0, merged.score)
-        assertEquals(null, merged.startDate)
-        assertEquals(null, merged.finishDate)
-    }
-
-    @Test
-    fun `merge clears supported external fields when the tracker has cleared them`() {
-        val merged = LocalTrackingReconciliationPolicy.mergeIntoLocal(
-            local.copy(startDate = 1_000L, finishDate = 2_000L),
-            LocalTrackedWork.Metadata(
-                chapterNumber = 12.0,
-                score = null,
-                startDate = null,
-                finishDate = null,
-                presentFields = setOf(
-                    LocalTrackedWork.Metadata.Field.SCORE,
-                    LocalTrackedWork.Metadata.Field.START_DATE,
-                    LocalTrackedWork.Metadata.Field.FINISH_DATE,
-                ),
-            ),
-        )
-
-        assertEquals(null, merged.score)
-        assertEquals(null, merged.startDate)
-        assertEquals(null, merged.finishDate)
-    }
-
-    @Test
     fun `outbound chapter uses the whole number and score keeps its original tracker option`() {
         val tracker = DummyTracker(
             id = 3L,
@@ -170,9 +102,8 @@ class LocalTrackingReconciliationPolicyTest {
 
         assertEquals(12, LocalTrackingReconciliationPolicy.exportChapter(12.75))
         assertEquals(null, LocalTrackingReconciliationPolicy.exportChapter(null))
-        assertEquals("4.5", LocalTrackingReconciliationPolicy.exportScore(tracker, 46.0, 5.0))
-        assertEquals("0", LocalTrackingReconciliationPolicy.exportScore(tracker, null, 5.0))
-        assertEquals(null, LocalTrackingReconciliationPolicy.exportScore(tracker, null, 0.0))
+        assertEquals("4.5", LocalTrackingReconciliationPolicy.exportScore(tracker, 46.0))
+        assertEquals(null, LocalTrackingReconciliationPolicy.exportScore(tracker, null))
     }
 
     @Test
@@ -196,17 +127,6 @@ class LocalTrackingReconciliationPolicyTest {
 
         assertEquals("10", LocalTrackingReconciliationPolicy.scoreString(tracker, 100.0))
         assertEquals(null, LocalTrackingReconciliationPolicy.scoreString(tracker, 0.0))
-    }
-
-    @Test
-    fun `clear score uses the tracker's unrated value`() {
-        val tracker = DummyTracker(
-            id = 3L,
-            name = "Tracker",
-            valScoreList = listOf("-", "5", "10").toImmutableList(),
-        )
-
-        assertEquals("-", LocalTrackingReconciliationPolicy.clearScoreString(tracker))
     }
 
     @Test

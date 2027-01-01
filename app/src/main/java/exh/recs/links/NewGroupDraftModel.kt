@@ -68,6 +68,24 @@ internal data class NewGroupDraftState(
             else -> picks
         }
 
+    /** Library titles that can still be picked and match the search. */
+    val libraryMatches: List<NewGroupPick> by lazy {
+        val picked = picks.mapTo(mutableSetOf()) { it.key }
+        library.orEmpty().filter { it.key !in grouped && it.key !in picked && matchesLibraryQuery(it) }
+    }
+
+    /** Everything the search found is already picked, so there is nothing missing to report. */
+    val allMatchesPicked: Boolean get() = libraryMatches.isEmpty() && picks.any(::matchesLibraryQuery)
+
+    private fun matchesLibraryQuery(pick: NewGroupPick): Boolean {
+        val query = libraryQuery.trim()
+        return pick.manga.title.contains(query, ignoreCase = true) || pick.manga.ogTitle.contains(query, ignoreCase = true)
+    }
+
+    val canPickAll: Boolean get() = libraryMatches.isNotEmpty()
+
+    fun pickAll(): NewGroupDraftState = if (canPickAll) copy(picks = picks + libraryMatches) else this
+
     fun toggle(pick: NewGroupPick): NewGroupDraftState {
         if (pick.key in grouped) return this
         fun toggleIn(current: List<NewGroupPick>) =
@@ -185,6 +203,10 @@ internal class NewGroupDraftModel(
     }
 
     fun toggle(pick: NewGroupPick) = mutableState.update { it.toggle(pick) }
+
+    fun pickAll() = mutableState.update { it.pickAll() }
+
+    fun clearPicks() = mutableState.update { it.copy(picks = emptyList()) }
 
     fun review() = mutableState.update { it.review().copy(reviewStale = false) }
 

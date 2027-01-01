@@ -24,6 +24,7 @@ import eu.kanade.domain.source.interactor.ToggleLanguage
 import eu.kanade.domain.source.interactor.ToggleSource
 import eu.kanade.domain.source.interactor.ToggleSourcePin
 import eu.kanade.domain.track.interactor.AddTracks
+import eu.kanade.domain.track.interactor.GetKnownStartDate
 import eu.kanade.domain.track.interactor.RecordLocalTrackedChapterProgress
 import eu.kanade.domain.track.interactor.RefreshTracks
 import eu.kanade.domain.track.interactor.SyncChapterProgressWithTrack
@@ -164,7 +165,8 @@ class DomainModule : InjektModule {
         addSingletonFactory<TrackRepository> { TrackRepositoryImpl(get()) }
         addFactory { TrackChapter(get(), get(), get(), get()) }
         addFactory { RecordLocalTrackedChapterProgress(get()) }
-        addFactory { AddTracks(get(), get(), get(), get(), get()) }
+        addFactory { GetKnownStartDate(get(), get(), get(), get()) } // KMK
+        addFactory { AddTracks(get(), get(), get(), get(), get(), get()) }
         addFactory { SyncLocalTrackingFromExternal(get(), get(), get(), get(), get(), get(), get(), get()) }
         addFactory { RefreshTracks(get(), get(), get(), get(), get()) }
         addFactory { DeleteTrack(get()) }

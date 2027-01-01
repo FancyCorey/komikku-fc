@@ -725,4 +725,16 @@
         <item quantity="one">%1$d chapter hidden</item>
         <item quantity="other">%1$d chapters hidden</item>
     </plurals>
+    <plurals name="outside_cleanup_title">
+        <item quantity="one">Delete %1$d download?</item>
+        <item quantity="other">Delete %1$d downloads?</item>
+    </plurals>
+    <plurals name="outside_cleanup_titles">
+        <item quantity="one">Found in %1$d manga that isn’t in your library.</item>
+        <item quantity="other">Found in %1$d manga that aren’t in your library.</item>
+    </plurals>
+    <plurals name="outside_cleanup_confirm">
+        <item quantity="one">Delete %1$d download</item>
+        <item quantity="other">Delete %1$d downloads</item>
+    </plurals>
 </resources>

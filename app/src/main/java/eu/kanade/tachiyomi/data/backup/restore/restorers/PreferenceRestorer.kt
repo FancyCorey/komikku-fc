@@ -42,11 +42,13 @@ class PreferenceRestorer(
     suspend fun restoreApp(
         preferences: List<BackupPreference>,
         backupCategories: List<BackupCategory>?,
+        exact: Boolean = false,
     ): Int {
         val failed = restorePreferences(
             preferences,
             preferenceStore,
             backupCategories,
+            exact,
         )
 
         LibraryUpdateJob.setupTask(context)
@@ -67,6 +69,8 @@ class PreferenceRestorer(
         toRestore: List<BackupPreference>,
         preferenceStore: PreferenceStore,
         backupCategories: List<BackupCategory>? = null,
+        // KMK: Drive sync already decided the result, so an empty list of pinned sources is a choice too.
+        exact: Boolean = false,
     ): Int {
         val allCategories = if (backupCategories != null) getCategories.await() else emptyList()
         // KMK -->
@@ -142,6 +146,7 @@ class PreferenceRestorer(
                                             key,
                                             value.value,
                                             preferenceStore,
+                                            exact,
                                         )
                                     SourcePreferences.SAME_NAME_GROUPS_KEPT_APART_PREF_KEY -> {
                                         val preference = preferenceStore.getStringSet(key)
@@ -204,10 +209,23 @@ class PreferenceRestorer(
         key: String,
         value: Set<String>,
         preferenceStore: PreferenceStore,
+        exact: Boolean,
     ) {
-        if (value.isEmpty()) return
+        if (value.isEmpty() && !exact) return
 
         val valueToSet = EXHMigrations.migrateSourceIds(value)
         preferenceStore.getStringSet(key).set(valueToSet)
     }
+
+    // KMK -->
+    companion object {
+        /** App settings that [restorePreferences] always leaves as they are on this device. */
+        internal fun staysOnDevice(key: String): Boolean =
+            TrackPreferences.isDeviceSession(key) ||
+                SyncPreferences.isDriveAuthorizationPreference(key) ||
+                exh.recs.matching.GroupJoinConfirmations.isOwnershipPreference(key) ||
+                Preference.isAppState(key) ||
+                key == DatabaseBackedPreferenceStore.PREVIEW_KEY
+    }
+    // KMK <--
 }

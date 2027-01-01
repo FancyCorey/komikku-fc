@@ -6,6 +6,8 @@ import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.IntPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.matchBackupCategories
+import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
+import exh.EXHMigrations
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
 
@@ -34,8 +36,18 @@ internal object DrivePreferences {
         }
     }
 
+    /** Whether restoring [incoming] would write it. A setting this device keeps to itself is never waited for. */
+    fun restorable(saved: BackupPreference?, incoming: BackupPreference): Boolean =
+        !PreferenceRestorer.staysOnDevice(incoming.key) &&
+            (saved == null || saved.value::class == incoming.value::class)
+
     fun applied(actual: BackupPreference?, expected: BackupPreference): Boolean {
         if (actual == expected) return true
+        if (expected.key == SourcePreferences.PINNED_SOURCES_PREF_KEY) {
+            // Restoring replaces the old numbers of a few built-in sources.
+            val pinned = expected.value as? StringSetPreferenceValue ?: return false
+            return (actual?.value as? StringSetPreferenceValue)?.value.orEmpty() == EXHMigrations.migrateSourceIds(pinned.value)
+        }
         if (expected.key !in keys && expected.key != SourcePreferences.SAME_NAME_GROUPS_KEPT_APART_PREF_KEY) return false
         val saved = actual?.value as? StringSetPreferenceValue ?: return false
         val wanted = expected.value as? StringSetPreferenceValue ?: return false

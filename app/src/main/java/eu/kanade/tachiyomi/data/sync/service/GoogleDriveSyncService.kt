@@ -16,6 +16,7 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
 import eu.kanade.tachiyomi.data.sync.SyncNotifier
+import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -62,7 +63,7 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
 
     private val appName = context.stringResource(MR.strings.app_name)
 
-    private val remoteFileName = "${appName}_sync.proto.gz"
+    private val remoteFileName = driveFileName(appName, isDebugBuildType)
 
     private val googleDriveService: GoogleDriveService = Injekt.get()
 
@@ -111,7 +112,7 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
                         }
                     },
                     resolve = { target ->
-                        val remote = target.remote.backup
+                        val remote = target.remote.backup.copy(syncedTracking = null, savedForYou = null)
                         val key = scope(target.fileId)
                         val plan = journal.resolve(
                             key,
@@ -142,14 +143,26 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
                     write = { upload, target ->
                         check(options == syncPreferences.getSyncSettings() && options.tasteProfile == tasteProfile)
                         currentCoroutineContext().ensureActive()
-                        if (replay) return@transferDriveSnapshot
+                        // KMK: preserve optional sections even when only the ordinary journal is replaying.
+                        val previous = target?.remote?.backup
+                        val ordinary = checkNotNull(upload.backup)
+                        val outgoing = optional?.prepare(ordinary, previous) ?: ordinary.copy(
+                            syncedTracking = previous?.syncedTracking,
+                            savedForYou = previous?.savedForYou,
+                        )
+                        if (replay && outgoing.syncedTracking == previous?.syncedTracking &&
+                            outgoing.savedForYou == previous?.savedForYou
+                        ) {
+                            return@transferDriveSnapshot
+                        }
                         if (target == null) {
                             // No prior shared file exists. A failed create must not leave an
                             // unbound journal entry. The next attempt always lists Drive first.
                             journal.checkCanCreate()
                         }
                         stage = DriveIssue.UPLOAD
-                        val id = pushDriveSnapshot(drive, upload, target, protoBuf, remoteFileName) {
+                        val wire = upload.copy(backup = outgoing)
+                        val id = pushDriveSnapshot(drive, wire, target, protoBuf, remoteFileName) {
                             context.stringResource(MR.strings.empty_backup_error)
                         }
                         if (target == null) {
@@ -264,8 +277,14 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
     }
 }
 
+/** Debug builds sync only with each other. An older regular app refuses a file that has newer fields. */
+internal fun driveFileName(appName: String, debug: Boolean) = if (debug) "${appName}_debug_sync.proto.gz" else "${appName}_sync.proto.gz"
+
+// Preserve the pre-0.9.7 journal identity. Optional sync owns its own baseline.
+internal fun SyncSettings.ordinaryIdentity() = toString().substringBefore(", trackedManga=") + ")"
+
 internal fun driveScope(account: String, device: String, file: String, options: SyncSettings) =
-    listOf(account, device, file, options.toString()).joinToString("\u0000")
+    listOf(account, device, file, options.ordinaryIdentity()).joinToString("\u0000")
 
 internal fun pushDriveSnapshot(
     drive: Drive,

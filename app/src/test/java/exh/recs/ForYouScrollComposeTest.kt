@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,6 +28,8 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.tachiyomi.source.Source
 import exh.recs.links.GroupingFixtureCoverShadow
+import exh.recs.trackerlists.TrackerListsPlace
+import exh.recs.trackerlists.TrackerListsSpot
 import exh.util.FakePreferenceStore
 import kotlinx.collections.immutable.toPersistentList
 import kotlinx.collections.immutable.toPersistentMap
@@ -105,7 +109,7 @@ class ForYouScrollComposeTest {
 
     private val sources = (1..20).map { StubSource(it * 10L, "en", "Source $it") }
 
-    private fun showFeed() {
+    private fun showFeed(trackerLists: TrackerListsSpot? = null) {
         val rows = sources.associate { source ->
             val cards = (0 until 13).map {
                 val manga = Manga.create().copy(
@@ -145,6 +149,8 @@ class ForYouScrollComposeTest {
                     onClickTopPicks = {},
                     onRetrySource = { _, _ -> },
                     onRetryFailedSources = { _, _ -> },
+                    trackerListsRow = trackerLists?.let { { _ -> Text("Tracker lists here") } },
+                    trackerListsSpot = trackerLists ?: TrackerListsSpot(TrackerListsPlace.BOTTOM),
                     contentPadding = PaddingValues(),
                 )
             }
@@ -163,6 +169,14 @@ class ForYouScrollComposeTest {
             up()
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun trackerListsAppearAfterTheChosenNumberOfSources() {
+        showFeed(TrackerListsSpot(TrackerListsPlace.BETWEEN, 1))
+        fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("Source 1") < top("Tracker lists here"))
+        assertTrue(top("Tracker lists here") < top("Source 2"))
     }
 
     @Test

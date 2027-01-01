@@ -77,6 +77,7 @@ import exh.log.EHLogLevel
 import exh.log.EnhancedFilePrinter
 import exh.log.XLogLogcatLogger
 import exh.log.xLogD
+import exh.recs.ForYouVisibility
 import exh.recs.KmkRecsReleaseNotes
 import exh.recs.bestversion.BestVersionReaderImage
 import exh.recs.evaluation.SourceEvaluationStartupRecovery
@@ -179,6 +180,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             // nothing to restore, or settings not readable yet
         }
 
+        setScreenWorkVisible(false) // KMK: the process may have started for a worker alone.
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
 
         val scope = ProcessLifecycleOwner.get().lifecycleScope
@@ -341,6 +343,18 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         )
     }
 
+    // KMK: Android may defer UI_HIDDEN or skip it during foreground work. Use the same process
+    // lifecycle as For You and never initialize the image loader just because visibility changed.
+    private val coverCacheLock = Any()
+    private var coverCache: MemoryCache? = null
+
+    private fun setScreenWorkVisible(visible: Boolean) {
+        ForYouVisibility.process.setVisible(visible)
+        synchronized(coverCacheLock) {
+            coverCache?.apply { maxSize = if (visible) initialMaxSize else initialMaxSize / 4 }
+        }
+    }
+
     override fun newImageLoader(context: Context): ImageLoader {
         return ImageLoader.Builder(this).apply {
             val callFactoryLazy = lazy { Injekt.get<NetworkHelper>().client }
@@ -370,11 +384,12 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                     .build(),
             )
 
-            memoryCache(
-                MemoryCache.Builder()
-                    .maxSizePercent(context)
-                    .build(),
-            )
+            val covers = MemoryCache.Builder().maxSizePercent(context).build()
+            synchronized(coverCacheLock) {
+                coverCache = covers
+                if (!ForYouVisibility.process.isVisible) covers.maxSize = covers.initialMaxSize / 4
+            }
+            memoryCache(covers)
 
             crossfade((300 * this@App.animatorDurationScale).toInt())
             allowRgb565(DeviceUtil.isLowRamDevice(this@App))
@@ -389,6 +404,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     override fun onStart(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStart()
+        setScreenWorkVisible(true) // KMK
 
         val syncPreferences: SyncPreferences = Injekt.get()
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
@@ -406,6 +422,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     }
 
     override fun onStop(owner: LifecycleOwner) {
+        setScreenWorkVisible(false) // KMK
         SecureActivityDelegate.onApplicationStopped()
 
         // AM (DISCORD) -->

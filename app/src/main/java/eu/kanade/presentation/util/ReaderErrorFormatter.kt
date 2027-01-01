@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.RecoverableSourceRuntimeException
 import eu.kanade.tachiyomi.source.SourceDiscoveryException
 import eu.kanade.tachiyomi.util.system.isOnline
+import exh.recs.RecommendationErrorClassifier
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.source.model.SourceNotInstalledException
 import tachiyomi.i18n.MR
@@ -15,6 +16,7 @@ import java.util.Collections
 import java.util.IdentityHashMap
 
 internal enum class ReaderErrorMessageKind {
+    SITE_CHECK,
     HTTP,
     NETWORK,
     FILE_ACCESS,
@@ -25,6 +27,7 @@ internal enum class ReaderErrorMessageKind {
 
 internal object ReaderErrorMessagePolicy {
     fun classify(error: Throwable): ReaderErrorMessageKind {
+        if (RecommendationErrorClassifier.isSiteCheck(error)) return ReaderErrorMessageKind.SITE_CHECK
         val cause = error.readerRootCause()
         return when (cause) {
             is HttpException -> ReaderErrorMessageKind.HTTP
@@ -42,6 +45,7 @@ val Throwable.readerErrorMessage: String
     get() {
         val cause = readerRootCause()
         return when (ReaderErrorMessagePolicy.classify(this)) {
+            ReaderErrorMessageKind.SITE_CHECK -> context.stringResource(KMR.strings.site_check_reader_message)
             ReaderErrorMessageKind.HTTP -> context.stringResource(
                 MR.strings.exception_http,
                 (cause as HttpException).code,

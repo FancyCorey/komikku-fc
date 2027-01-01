@@ -21,8 +21,9 @@ object TrackLinkedVersionMirrorPolicy {
             totalChapters = updated.totalChapters,
             status = updated.status,
             score = updated.score,
-            startDate = updated.startDate,
-            finishDate = updated.finishDate,
+            // While reading, a blank never replaces a date. An edit or refresh is the tracker's own state, blanks included.
+            startDate = updated.startDate.takeIf { allowLower || it > 0L } ?: sibling.startDate,
+            finishDate = updated.finishDate.takeIf { allowLower || it > 0L } ?: sibling.finishDate,
             // Every tracker update sends the whole entry, including this flag. A sibling left with a stale value would
             // undo a privacy change on the next edit made from that version.
             private = updated.private,

@@ -29,7 +29,7 @@ class PreferenceBackupCreator(
         // KMK: keep tracker records portable without copying device-bound sessions.
         return snapshot.filterKeys { it != DatabaseBackedPreferenceStore.PREVIEW_KEY && !TrackPreferences.isDeviceSession(it) }
             .toBackupPreferences()
-            .withPrivatePreferences(includePrivatePreferences, legacySyncCredentialKeys)
+            .withPrivatePreferences(includePrivatePreferences, appPreferences = true)
     }
 
     fun createSource(includePrivatePreferences: Boolean): List<BackupSourcePreferences> {
@@ -63,16 +63,13 @@ class PreferenceBackupCreator(
                 }
             }
     }
+}
 
-    private fun List<BackupPreference>.withPrivatePreferences(include: Boolean, additionalPrivateKeys: Set<String> = emptySet()) =
-        if (include) {
-            this
-        } else {
-            this.filter { !Preference.isPrivate(it.key) && it.key !in additionalPrivateKeys }
-        }
+// KMK: older backups and sync files use these unprefixed app keys. A source can have unrelated
+// preferences with the same names, so apply these exceptions only to the app settings.
+private val legacyPrivateAppKeys = setOf("connection_sync_client_api_key", "connection_webdav_password", "discord_accounts")
 
-    private companion object {
-        // Preserve the keys used by existing local settings and old backups.
-        val legacySyncCredentialKeys = setOf("connection_sync_client_api_key", "connection_webdav_password")
-    }
+internal fun List<BackupPreference>.withPrivatePreferences(include: Boolean, appPreferences: Boolean = false): List<BackupPreference> {
+    if (include) return this
+    return filterNot { Preference.isPrivate(it.key) || (appPreferences && it.key in legacyPrivateAppKeys) }
 }

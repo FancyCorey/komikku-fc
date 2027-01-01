@@ -4,14 +4,18 @@ For You suggests manga from your chosen installed sources. It combines matches f
 
 ## Where you find it
 
-Open **Browse**, then select **For You**. Use **Focus** in the toolbar to narrow the feed, the gear to open **Recommendation settings**, and the heart to open your rated lists. To refresh, pull down or choose **Refresh** from the menu.
+Open **Browse**, then select **For You**. Use **Focus** in the toolbar to narrow the feed, the gear to open **Recommendations**, and the heart to open your rated lists. To refresh, pull down or choose **Refresh** from the menu.
+
+If you switch apps, new chapter checks for recommendations wait until you return. For You keeps the details it already has. Requests already in progress can finish.
+
+Want to open these picks on another device? Enable [Saved For You pages](backups.md#choose-what-to-sync) on both devices. In the For You menu, tap **Save for other devices** and review the titles. Sync the first device, then the second. Choose **Saved pages** on the second device to see the list.
 
 In Fix 1, open a manga or your settings and press **Back** to continue browsing the same feed. For a day after loading, For You only checks on your device for titles to hide. It builds the feed again when you change a rating, tag, group or recommendation setting. Pull down at the top for fresh results. If you lose your connection, you can still browse available recommendations. Reconnect and refresh when you want new ones. The menu also opens [Check sources against your taste](source-evaluation.md).
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="Browse with Sources, For You and Extensions tabs"></p>
 <p align="center"><em>v0.9.3 development build · Tap For You from Browse.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/where-you-find-it.svg"><img src="../diagrams/guide-flows/recommendations/where-you-find-it.svg" width="480" alt="Diagram for Where you find it"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/where-you-find-it.svg"><img src="../diagrams/guide-flows/recommendations/where-you-find-it.svg" width="480" alt="Open For You in Browse. Use Focus, the settings gear or the heart for rated manga."></a></p>
 
 ## What For You is designed to do
 
@@ -28,7 +32,7 @@ On the For You page, hold a card to select it, then choose **More → Why this?*
 <p align="center"><img src="../visual-guide/v0.8.24/your-taste-tags.png" width="280" alt="What For You is designed to do — Preferred tags help shape your recommendations"></p>
 <p align="center"><em>v0.8.24 · Preferred tags help shape your recommendations.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/what-for-you-is-designed-to-do.svg"><img src="../diagrams/guide-flows/recommendations/what-for-you-is-designed-to-do.svg" width="480" alt="Diagram for What For You is designed to do"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/what-for-you-is-designed-to-do.svg"><img src="../diagrams/guide-flows/recommendations/what-for-you-is-designed-to-do.svg" width="480" alt="For You ranks eligible discoveries using your preferences and optional recent reading."></a></p>
 
 ## What you see on the page
 
@@ -40,7 +44,7 @@ On the For You page, hold a card to select it, then choose **More → Why this?*
 
 The order can change as new results arrive and previously shown manga move lower. Your filters still apply.
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/what-you-see-on-the-page.svg"><img src="../diagrams/guide-flows/recommendations/what-you-see-on-the-page.svg" width="480" alt="Diagram for What you see on the page"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/what-you-see-on-the-page.svg"><img src="../diagrams/guide-flows/recommendations/what-you-see-on-the-page.svg" width="480" alt="Open a topic or manga, or check the source row when results are missing."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.7/offline.png" width="300" alt="For You showing the offline message and Retry"></p>
 <p align="center"><em>If there are no saved recommendations, reconnect and tap Retry.</em></p>
@@ -54,7 +58,7 @@ When For You saves a new version to a group you track, [automatic linking](local
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-sharing.png" width="280" alt="Groups and ratings with automatic same-manga grouping enabled"></p>
 <p align="center"><em>v0.9.3 development build · Turn on Group the same manga automatically under Groups and ratings.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/when-for-you-adds-manga-to-your-groups.svg"><img src="../diagrams/guide-flows/recommendations/when-for-you-adds-manga-to-your-groups.svg" width="419" alt="Diagram for When For You adds manga to your groups"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/when-for-you-adds-manga-to-your-groups.svg"><img src="../diagrams/guide-flows/recommendations/when-for-you-adds-manga-to-your-groups.svg" width="419" alt="A group notice lets you review or undo automatic matches."></a></p>
 
 ## Arrange Browse tabs
 
@@ -63,7 +67,7 @@ Hold a tab in **Browse** to open **Edit tabs**. Use the arrows to move a tab, or
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-tabs.png" width="280" alt="Arrange Browse tabs — Decide which tabs appear in Browse"></p>
 <p align="center"><em>v0.9.3 development build · Decide which tabs appear in Browse.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/arrange-browse-tabs.svg"><img src="../diagrams/guide-flows/recommendations/arrange-browse-tabs.svg" width="480" alt="Diagram for Arrange Browse tabs"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/arrange-browse-tabs.svg"><img src="../diagrams/guide-flows/recommendations/arrange-browse-tabs.svg" width="480" alt="Press and hold a Browse tab to move, hide or restore tabs."></a></p>
 
 ## More recommendations for a manga
 
@@ -75,15 +79,19 @@ To include installed sources, turn on **Search extensions for recommendations** 
 
 In Fix 1, each source starts with up to five genres it supports. If it finds nothing, the app tries fewer genres, down to one. A source without matching filters gets one genre as a search term. If that also fails, the app tries the manga title.
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/more-recommendations-for-a-manga.svg"><img src="../diagrams/guide-flows/recommendations/more-recommendations-for-a-manga.svg" width="331" alt="Diagram for More recommendations for a manga"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/more-recommendations-for-a-manga.svg"><img src="../diagrams/guide-flows/recommendations/more-recommendations-for-a-manga.svg" width="331" alt="Open See Recommendations on a manga for more suggestions like it."></a></p>
 
 ## Sequels and prequels
 
 In v0.9.7, a manga linked to AniList can show **Sequels and prequels** on its page. Tap a story to open your copy, or to search your sources if you don’t have it. The button only appears when AniList lists something.
 
-## On AniList
+## Popular on trackers
 
-In v0.9.7, the **On AniList** row at the end of For You has **Trending**, **Popular** and **Top rated**. Tap a manga to open your copy or search your sources for it. You don’t need an AniList account, and nothing about your library is sent. Tags you block stay out.
+In v0.9.7, the end of For You shows what’s **Trending**, **Popular** and **Top rated** on AniList. Tap a manga to open your copy or search your sources for it. You don’t need an account, nothing about your library is sent, and your tracking never changes. Tags you block stay out.
+
+To see more trackers, open the three-dot menu beside the list and tap **Choose trackers**. You can turn on AniList, Kitsu, MangaUpdates, MangaBaka and Shikimori, and drag them into the order you want. With more than one on, tap a name to see its list. MangaUpdates has no **Popular** list and Shikimori has no **Trending** list.
+
+The same menu moves the lists to the top or bottom of For You, or hides them. To put them anywhere else, open **More options > Arrange sources** and drag **Popular on trackers** between two sources. To bring hidden lists back, open the **Tracker lists** tab there and choose **Top**, **Middle** or **Bottom**.
 
 ## Rate a source in Extensions
 
@@ -92,7 +100,7 @@ In **Browse > Extensions**, tap the three-dot menu on an installed or available 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/extension-menu.png" width="280" alt="Rate a source in Extensions — Rate a source without leaving Extensions"></p>
 <p align="center"><em>v0.9.3 development build · Rate a source without leaving Extensions.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/rate-a-source-in-extensions.svg"><img src="../diagrams/guide-flows/recommendations/rate-a-source-in-extensions.svg" width="281" alt="Diagram for Rate a source in Extensions"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/rate-a-source-in-extensions.svg"><img src="../diagrams/guide-flows/recommendations/rate-a-source-in-extensions.svg" width="281" alt="Open the extension menu and pick the source to rate if it offers several."></a></p>
 
 ## Arrange sources on the page
 
@@ -105,7 +113,7 @@ Open **More options > Arrange sources**. Drag the handles to reorder sources, or
 <p align="center"><img src="../visual-guide/v0.8.25/arrange-sources.png" width="260" alt="Arrange sources panel on the For You page with draggable source rows and a Done button"></p>
 <p align="center"><em>Arrange sources in v0.8.25.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/arrange-sources-on-the-page.svg"><img src="../diagrams/guide-flows/recommendations/arrange-sources-on-the-page.svg" width="480" alt="Diagram for Arrange sources on the page"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/arrange-sources-on-the-page.svg"><img src="../diagrams/guide-flows/recommendations/arrange-sources-on-the-page.svg" width="480" alt="Arrange sources lets you choose automatic or manual order and turn sources on or off."></a></p>
 
 ## How a refresh finds manga
 
@@ -115,7 +123,7 @@ For You searches your enabled sources in your chosen order, a few at a time. The
 
 For each source, For You first searches for your taste. If those searches return no manga and did not fail, it tries the source's Popular page. Your filters still apply to those results; this does not guarantee a full row. Empty results are not reused from the cache, so the next refresh searches again.
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/how-a-refresh-finds-manga.svg"><img src="../diagrams/guide-flows/recommendations/how-a-refresh-finds-manga.svg" width="306" alt="Diagram for How a refresh finds manga"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/how-a-refresh-finds-manga.svg"><img src="../diagrams/guide-flows/recommendations/how-a-refresh-finds-manga.svg" width="306" alt="Refresh searches enabled sources and shows errors or filtered results for each."></a></p>
 
 ### When a source's manga don't match your taste
 
@@ -126,13 +134,13 @@ Looser matches still respect your blocked tags, dislikes, ratings, known-manga c
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed.png" width="280" alt="Show looser matches turned on in For You feed settings"></p>
 <p align="center"><em>v0.8.24 · Control looser matches from For You feed.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/when-a-source-s-manga-don-t-match-your-taste.svg"><img src="../diagrams/guide-flows/recommendations/when-a-source-s-manga-don-t-match-your-taste.svg" width="372" alt="Diagram for When a source&#x27;s manga don&#x27;t match your taste"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/when-a-source-s-manga-don-t-match-your-taste.svg"><img src="../diagrams/guide-flows/recommendations/when-a-source-s-manga-don-t-match-your-taste.svg" width="372" alt="Depending on your settings, an empty row may show looser matches or stay empty."></a></p>
 
 ### When a source is much slower than the others
 
 If a source takes too long, For You stops that attempt. For You retries temporary failures up to three times, then waits an hour before the next check. If that check fails too, it waits four hours, then a day. Refreshing or reopening the feed does not reset the wait. A site can require a longer wait. If a source needs a browser check or an extension update, fix that first. The time limit follows how long your other sources took, and it is always between 30 seconds and 3 minutes. Until the first source finishes, the limit is 3 minutes. On a slow connection every source takes longer, so the limit grows with them instead of cutting sources off at a fixed time.
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/when-a-source-is-much-slower-than-the-others.svg"><img src="../diagrams/guide-flows/recommendations/when-a-source-is-much-slower-than-the-others.svg" width="408" alt="Diagram for When a source is much slower than the others"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/when-a-source-is-much-slower-than-the-others.svg"><img src="../diagrams/guide-flows/recommendations/when-a-source-is-much-slower-than-the-others.svg" width="408" alt="A source that runs out of time can be retried."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-failed-source.png" width="280" alt="Failed For You rows show Try again beside other recovery actions."></p>
 <p align="center"><em>v0.8.24 · Failed For You rows show Try again beside other recovery actions.</em></p>
@@ -184,7 +192,7 @@ The row offers these actions when they apply:
 
 A note also appears when the extension has an update available or is no longer offered by its repository, which can mean the source stopped working. For a source that failed in most of its recent refreshes, the row also says how often, for example "This source failed in 17 of its last 17 refreshes".
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/when-a-source-fails.svg"><img src="../diagrams/guide-flows/recommendations/when-a-source-fails.svg" width="458" alt="Diagram for When a source fails"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/when-a-source-fails.svg"><img src="../diagrams/guide-flows/recommendations/when-a-source-fails.svg" width="458" alt="Complete a requested browser check before retrying, or follow the source’s error action."></a></p>
 
 ## Minimum chapter count
 
@@ -195,7 +203,7 @@ A note also appears when the extension has an update available or is no longer o
 
 Titles with an unknown count stay visible until the app checks them. While saving data, For You limits the initial check and skips extra checks as you scroll.
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/minimum-chapter-count.svg"><img src="../diagrams/guide-flows/recommendations/minimum-chapter-count.svg" width="300" alt="Diagram for Minimum chapter count"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/minimum-chapter-count.svg"><img src="../diagrams/guide-flows/recommendations/minimum-chapter-count.svg" width="300" alt="The minimum applies to known chapter counts. An unknown count can still pass."></a></p>
 
 ## Saving data
 
@@ -213,7 +221,7 @@ While saving data, For You:
 
 A manga's Recommendations and the library recommendation search look in at most 6 of your sources instead of 20 and fetch fewer details. Your filters are unchanged.
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/saving-data.svg"><img src="../diagrams/guide-flows/recommendations/saving-data.svg" width="480" alt="Diagram for Saving data"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/saving-data.svg"><img src="../diagrams/guide-flows/recommendations/saving-data.svg" width="480" alt="Use Automatic for limited connections or choose when to reduce searches yourself."></a></p>
 
 ## Focus on what you want now
 
@@ -245,7 +253,7 @@ While a focus is active, tap **Show broader results** to return to your usual re
 
 With at least one tag included or excluded, use **Save as…** beside **Apply** to name and save the selection. It stays available when the tag search finds no matches. Rename, reorder, or delete saved modes under **Settings > Recommendations > Focus modes**.
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/focus-on-what-you-want-now.svg"><img src="../diagrams/guide-flows/recommendations/focus-on-what-you-want-now.svg" width="377" alt="Diagram for Focus on what you want now"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/focus-on-what-you-want-now.svg"><img src="../diagrams/guide-flows/recommendations/focus-on-what-you-want-now.svg" width="377" alt="Select tags, apply Focus and broaden the results if needed."></a></p>
 
 ## Top Picks, selection, and sharing
 
@@ -258,13 +266,13 @@ Hold a card, select any other manga, then tap **Rate** to choose **Love**, **Lik
 
 Top Picks, an individual source row, or a rated collection can also be exported as a recommendation bundle to share. Import opens a review screen first. Check the manga and source matches before adding anything to your library. Entries that cannot be matched or read are identified rather than silently added as another manga. See [Sharing](sharing.md).
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/top-picks-selection-and-sharing.svg"><img src="../diagrams/guide-flows/recommendations/top-picks-selection-and-sharing.svg" width="473" alt="Diagram for Top Picks, selection, and sharing"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/top-picks-selection-and-sharing.svg"><img src="../diagrams/guide-flows/recommendations/top-picks-selection-and-sharing.svg" width="473" alt="Press and hold a manga to rate several titles, or export a recommendation bundle."></a></p>
 
 ## Recommendations from a group
 
 In a rated list, open the menu for a confirmed group with at least two versions and choose **See group recommendations**. The search uses titles and tags from all confirmed versions. Results appear source by source, and the preview-size setting controls how many appear at first. Leaving the page stops unfinished work; a slow or failing source affects its own row rather than the whole result.
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/recommendations-from-a-group.svg"><img src="../diagrams/guide-flows/recommendations/recommendations-from-a-group.svg" width="274" alt="Diagram for Recommendations from a group"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/recommendations-from-a-group.svg"><img src="../diagrams/guide-flows/recommendations/recommendations-from-a-group.svg" width="274" alt="A group search uses confirmed titles and tags and shows results by source."></a></p>
 
 ## One source's row
 
@@ -278,7 +286,7 @@ In a rated list, open the menu for a confirmed group with at least two versions 
 
 Every path still applies your blocked tags, dislikes, ratings, and known-manga choices first.
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/one-source-s-row.svg"><img src="../diagrams/guide-flows/recommendations/one-source-s-row.svg" width="388" alt="Diagram for One source&#x27;s row"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/one-source-s-row.svg"><img src="../diagrams/guide-flows/recommendations/one-source-s-row.svg" width="388" alt="A source row may show matches, an empty result or a retry after failure."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-check-source.png" width="280" alt="The row shows the result after Check source could not load the Popular page."></p>
 <p align="center"><em>v0.8.24 · Check the source from its row when there is a problem.</em></p>
@@ -296,13 +304,13 @@ These are **For You** rules, not a promise about every recommendation search. Ne
 <p align="center"><img src="../visual-guide/v0.9.3-dev/taste-main.png" width="280" alt="Which manga can appear — Filter familiar manga and short series"></p>
 <p align="center"><em>v0.9.3 development build · Filter familiar manga and short series.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/which-manga-can-appear.svg"><img src="../diagrams/guide-flows/recommendations/which-manga-can-appear.svg" width="278" alt="Diagram for Which manga can appear"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/which-manga-can-appear.svg"><img src="../diagrams/guide-flows/recommendations/which-manga-can-appear.svg" width="278" alt="Language, blocked items and chapter count narrow the list before scoring and result limits."></a></p>
 
 ## How a title is scored
 
 For You ranks matches using tags from your ratings and [recent reading](recommendation-settings.md#use-recent-reading). Tags you consistently rate well count more. Tags on nearly everything you rate count a little less, and a long tag list carries less weight per tag. One manga you disliked has less effect on a tag than repeated dislikes. To see what raised or lowered a pick, hold its card and choose **More > Why this?**. To exclude a tag from future picks, choose **Block** under **Your taste**.
 
-<p align="center"><a href="../diagrams/guide-flows/recommendations/how-a-title-is-scored.svg"><img src="../diagrams/guide-flows/recommendations/how-a-title-is-scored.svg" width="480" alt="Diagram for How a title is scored"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/recommendations/how-a-title-is-scored.svg"><img src="../diagrams/guide-flows/recommendations/how-a-title-is-scored.svg" width="480" alt="Your ratings, tags and optional recent reading affect the scores explained by Why this?"></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-fix2/why-this.png" width="320" alt="Why this dialog showing tags that raised and lowered a recommendation and a similar loved title"></p>
 <p align="center"><em>v0.9.3-fix2 candidate · Compose render with sample titles. Why this? shows why the title appeared.</em></p>

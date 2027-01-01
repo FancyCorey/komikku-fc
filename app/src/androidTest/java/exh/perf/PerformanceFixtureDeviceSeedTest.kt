@@ -39,6 +39,7 @@ import uy.kohesive.injekt.api.get
  * The profile defaults to `realistic-1k`; pass `-e profile <stable-profile-id>` to select one of
  * [PerformanceFixtureSpec.PROFILES], or pass `-e totalManga <n>` for a quick custom-scale smoke
  * check. Profile selection takes precedence over `totalManga`.
+ * Pass `-e sourceIds <id,id,...>` to use installed sources, so their names and icons load as they would for a reader.
  */
 @RunWith(AndroidJUnit4::class)
 class PerformanceFixtureDeviceSeedTest {
@@ -52,6 +53,9 @@ class PerformanceFixtureDeviceSeedTest {
             requestedProfile != null -> PerformanceFixtureSpec.profile(requestedProfile)
             requestedTotal != null -> PerformanceFixtureSpec.REALISTIC.copy(totalManga = requestedTotal)
             else -> PerformanceFixtureSpec.REALISTIC
+        }.let { spec ->
+            val sourceIds = arguments.getString("sourceIds")?.split(',')?.map(String::toLong)
+            if (sourceIds == null) spec else spec.copy(availableSourceIds = sourceIds)
         }
 
         Log.i(TAG, "Generating fixture dataset: profile=${requestedProfile ?: "realistic-1k"}, totalManga=${spec.totalManga}, seed=${spec.seed}")

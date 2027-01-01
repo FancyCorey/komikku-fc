@@ -997,6 +997,7 @@ class MatchApplyConflictTest {
             confirmedGroupTasteRatingActions = ratingActions,
             getHistory = history,
             getChapter = mockk(),
+            hasReadChapters = { false },
             shareMatcherGroup = share,
             groupRepository = { repo },
             inGroupTransaction = { it() },

@@ -12,7 +12,7 @@ Komikku FC builds on Komikku's library, reader, downloads, tracking, backups, an
 
 Komikku FC does not add a separate recommendation account or server. Local tools can use saved data, but online searches still need a working source and connection.
 
-<p align="center"><a href="diagrams/guide-flows/how-kmk-works/what-the-app-uses.svg"><img src="diagrams/guide-flows/how-kmk-works/what-the-app-uses.svg" width="267" alt="Diagram for What the app uses"></a></p>
+<p align="center"><a href="diagrams/guide-flows/how-kmk-works/what-the-app-uses.svg"><img src="diagrams/guide-flows/how-kmk-works/what-the-app-uses.svg" width="267" alt="Extensions request manga from sources. The app saves library and reading progress locally."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/browse-home.png" width="280" alt="What the app uses — Select a source to browse its manga"></p>
 <p align="center"><em>v0.9.3 development build · Select a source to browse its manga.</em></p>
@@ -84,9 +84,11 @@ Cancelling stops pending work where supported. It does not reverse an extension 
 - **OCR text** is kept locally and can be rebuilt from downloaded pages. It is excluded from backup and sync. Clearing the text index does not delete the pages.
 - **Backups** can include ratings, settings, linked versions, and local tracking when you select their separate options. Sensitive settings are optional; protect any backup you share.
 
+[Sync options](feature-guides/backups.md#choose-what-to-sync) let you share local tracking and saved lists from For You separately. A saved page keeps the order you saw when you saved it. Your live suggestions can still differ between devices.
+
 See [Privacy and data](privacy-and-data.md) and [Backups](feature-guides/backups.md).
 
-<p align="center"><a href="diagrams/guide-flows/how-kmk-works/privacy-and-backups.svg"><img src="diagrams/guide-flows/how-kmk-works/privacy-and-backups.svg" width="264" alt="Diagram for Privacy and backups"></a></p>
+<p align="center"><a href="diagrams/guide-flows/how-kmk-works/privacy-and-backups.svg"><img src="diagrams/guide-flows/how-kmk-works/privacy-and-backups.svg" width="264" alt="Choose what to back up and keep the file private."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3/backup-options.png" width="280" alt="Privacy and backups — Check which details your file will contain"></p>
 <p align="center"><em>v0.9.3 · Check which details your file will contain.</em></p>

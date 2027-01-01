@@ -1,8 +1,14 @@
 package eu.kanade.domain.track.interactor
 
 import android.app.Application
+import android.widget.Toast
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.track.toLocalTrackingDate
+import eu.kanade.presentation.track.toTrackerDateMillis
+import eu.kanade.presentation.track.toTrackingPickerMillis
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.AutomaticTrackerBind
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
@@ -11,6 +17,8 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.TrackerRegistrationResult
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.util.system.toast
+import exh.util.TrackWriteField
+import exh.util.recordSuccessfulTrackWrite
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,7 +29,6 @@ import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
-import tachiyomi.domain.history.interactor.GetHistory
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.i18n.kmk.KMR
@@ -29,6 +36,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.IOException
 import kotlin.coroutines.EmptyCoroutineContext
+import tachiyomi.domain.track.model.Track as DomainTrack
 
 internal class TrackerBindNotStartedException(cause: Exception) : IOException(cause)
 
@@ -38,6 +46,7 @@ class AddTracks(
     private val getChaptersByMangaId: GetChaptersByMangaId,
     private val trackerManager: TrackerManager,
     private val syncLocalTrackingFromExternal: SyncLocalTrackingFromExternal? = null,
+    private val getKnownStartDate: GetKnownStartDate? = null,
 ) {
 
     // TODO: update all trackers based on common data
@@ -110,7 +119,7 @@ class AddTracks(
                     // TODO: merge into [SyncChapterProgressWithTrack]?
                     // Update chapter progress if newer chapters marked read locally
                     // MangaBaka only accepts a full replacement, including the reader's privacy choice.
-                    if (hasReadChapters && (recipientIds == null || tracker.id != TrackerManager.MANGABAKA)) {
+                    if (recipientIds == null || tracker.id != TrackerManager.MANGABAKA) {
                         val latestLocalReadChapterNumber = allChapters
                             .sortedBy { it.chapterNumber }
                             .takeWhile { it.read }
@@ -120,17 +129,11 @@ class AddTracks(
                         // KMK --> v0.8.24: the start date is worked out first so that, when progress also needs
                         // uploading, both go to the tracker in one request instead of two in a row (the track sheet
                         // waits for these before it closes).
-                        val startDate = if (track.startDate <= 0) {
-                            Injekt.get<GetHistory>().await(mangaId)
-                                .mapNotNull { it.readAt?.time?.takeIf { time -> time > 0L } }
-                                .minOrNull()
-                        } else {
-                            null
-                        }
+                        val startDate = knownStartDate(tracker, track, boundItem, mangaId, hasReadChapters)
                         val withStartDate = startDate?.let { track.copy(startDate = it) } ?: track
                         // KMK <--
 
-                        if (latestLocalReadChapterNumber > track.lastChapterRead) {
+                        if (hasReadChapters && latestLocalReadChapterNumber > track.lastChapterRead) {
                             /* KMK -->
                             // This code causes issue NOT settings remote-track's status
                             track = track.copy(
@@ -138,7 +141,13 @@ class AddTracks(
                             )
                             KMK <-- */
                             checkAccount()
-                            tracker.setRemoteLastChapterRead(withStartDate.toDbTrack(), latestLocalReadChapterNumber.toInt())
+                            tracker.setRemoteLastChapterRead(
+                                withStartDate.toDbTrack().also {
+                                    it.start_date_changed = startDate != null
+                                    it.finish_date_partial = boundItem.finish_date_partial
+                                },
+                                latestLocalReadChapterNumber.toInt(),
+                            )
                                 // KMK -->
                                 .toDomainTrack(idRequired = false)
                                 .let { track = it ?: withStartDate }
@@ -148,6 +157,7 @@ class AddTracks(
                             checkAccount()
                             tracker.setRemoteStartDate(track.toDbTrack(), startDate)
                         }
+                        if (startDate != null) startDateFilled(tracker, mangaId, startDate) // KMK
                     }
 
                     kotlin.coroutines.coroutineContext[BatchProgressScope]?.checkFollowUp()
@@ -178,6 +188,58 @@ class AddTracks(
             )
         }
     }
+
+    // KMK -->
+    /** The start date to give a new link whose own is empty, or null to leave it that way. */
+    private suspend fun knownStartDate(
+        tracker: Tracker,
+        track: DomainTrack,
+        bound: Track,
+        mangaId: Long,
+        hasReadChapters: Boolean,
+    ): Long? {
+        if (getKnownStartDate == null || track.startDate > 0L || bound.start_date_partial || bound.finish_date_partial) return null
+        if (!tracker.supportsReadingDates) return null
+        val started = hasReadChapters ||
+            track.status in setOf(tracker.getReadingStatus(), tracker.getRereadingStatus(), tracker.getCompletionStatus())
+        if (!started) return null
+        return try {
+            getKnownStartDate.await(mangaId, tracker.id, track.finishDate.takeIf { it > 0L }?.toLocalTrackingDate())
+                ?.toTrackingPickerMillis()?.toTrackerDateMillis()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Adding the tracker matters more than its date
+            logcat(LogPriority.WARN, e) { "Could not look up the oldest start date" }
+            null
+        }
+    }
+
+    /** Linking filled in a date the reader didn't choose, so say so and let them take it back. */
+    private suspend fun startDateFilled(tracker: Tracker, mangaId: Long, startDate: Long) {
+        recordSuccessfulTrackWrite(
+            evaluationModeEnabled = Injekt.get<SourcePreferences>().evaluationMode().get(),
+            mangaId = mangaId,
+            trackerId = tracker.id,
+            field = TrackWriteField.START_DATE,
+            previousStartDate = 0L,
+        )
+        // One message for each manga would be too many when several are added together
+        if (kotlin.coroutines.coroutineContext[BatchProgressScope] != null) return
+        val context = Injekt.get<Application>()
+        val format = UiPreferences.dateFormat(Injekt.get<UiPreferences>().dateFormat.get())
+        withUIContext {
+            context.toast(
+                context.stringResource(
+                    KMR.strings.tracking_start_date_filled,
+                    tracker.name,
+                    format.format(startDate.toLocalTrackingDate()),
+                ),
+                Toast.LENGTH_LONG,
+            )
+        }
+    }
+    // KMK <--
 
     suspend fun bindEnhancedTrackers(manga: Manga, source: Source) = withNonCancellableContext {
         withIOContext {

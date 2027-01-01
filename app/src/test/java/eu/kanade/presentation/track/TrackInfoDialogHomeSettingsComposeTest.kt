@@ -3,6 +3,7 @@ package eu.kanade.presentation.track
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.view.View
 import android.view.inspector.WindowInspector
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -122,13 +124,10 @@ class TrackInfoDialogHomeSettingsComposeTest {
                 )
             }
         }
-        composeTestRule.onNodeWithContentDescription("Online tracker").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Your progress").assertIsDisplayed()
         fun capture(position: String) = composeTestRule.runOnIdle {
             val window = WindowInspector.getGlobalWindowViews().last { it.isShown && it.width > 0 && it.height > 0 }
-            val bitmap = Bitmap.createBitmap(window.width, window.height, Bitmap.Config.ARGB_8888)
-            window.draw(Canvas(bitmap))
-            val directory = File("build/reports/roborazzi").apply { mkdirs() }
-            File(directory, "manga-tracking-$size-$position.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            saveWindows(listOf(window), "manga-tracking-$size-$position")
         }
         capture("top")
         repeat(3) { composeTestRule.onNode(hasScrollAction()).performTouchInput { swipeUp() } }
@@ -189,7 +188,9 @@ class TrackInfoDialogHomeSettingsComposeTest {
 
     private fun checkTrackingPull(onlineRows: Int, shouldClose: Boolean, enableSwipe: Boolean = true) {
         val entries = TrackerEntry.build(
-            List(onlineRows) { TrackItem(null, DummyTracker(it + 2L, "Online tracker $it")) },
+            List(onlineRows) {
+                TrackItem(track(it + 2L).takeIf { onlineRows > 1 }, DummyTracker(it + 2L, "Online tracker $it", supportsReadingDates = true))
+            },
             null,
         )
         var closed = 0
@@ -339,5 +340,123 @@ class TrackInfoDialogHomeSettingsComposeTest {
         assertClicks(versions = 2, statuses = 1)
         status.performSemanticsAction(SemanticsActions.OnClick) { assertTrue(it()) }
         assertClicks(versions = 2, statuses = 2)
+    }
+
+    /** Draws the [windows], a menu above its sheet for example, as they lie on the screen. */
+    private fun saveWindows(windows: List<View>, name: String) {
+        val bitmap = Bitmap.createBitmap(windows.first().width, windows.first().height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        for (window in windows) {
+            val place = IntArray(2).also(window::getLocationOnScreen)
+            canvas.save()
+            canvas.translate(place[0].toFloat(), place[1].toFloat())
+            window.draw(canvas)
+            canvas.restore()
+        }
+        val directory = File("build/reports/roborazzi").apply { mkdirs() }
+        File(directory, "$name.png").outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    private fun saveMenu(name: String) = composeTestRule.runOnIdle {
+        saveWindows(WindowInspector.getGlobalWindowViews().filter { it.isShown && it.width > 0 && it.height > 0 }.takeLast(2), name)
+    }
+
+    private fun track(tracker: Long) = Track(
+        id = tracker, mangaId = 1L, trackerId = tracker, remoteId = 1L, libraryId = null, title = "Match $tracker",
+        lastChapterRead = 40.0, totalChapters = 0, status = 1L, score = 0.0, remoteUrl = "",
+        startDate = 0L, finishDate = 0L, private = false,
+    )
+
+    private val local = LocalTrackedWork(
+        id = "work", title = "Work", normalizedTitle = "work", status = LocalTrackedWorkStatus.READING, lastChapterSource = null,
+        lastChapterNumber = 42.0, lastChapterUrl = null, lastChapterLabel = null, lastProgressAt = null, createdAt = 1L, updatedAt = 1L,
+    )
+
+    private fun top(text: String) = composeTestRule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+
+    private fun showSheet(linked: List<Long>, notLinked: List<Long>) {
+        val items = linked.map { TrackItem(track(it), DummyTracker(it, "Tracker $it")) } +
+            notLinked.map { TrackItem(null, DummyTracker(it, "Tracker $it")) }
+        composeTestRule.setContent {
+            AdaptiveSheet(onDismissRequest = {}) {
+                TrackInfoDialogHome(
+                    entries = TrackerEntry.build(items, local, first.value),
+                    dateFormat = DateTimeFormatter.ISO_LOCAL_DATE,
+                    onStatusClick = {}, onChapterClick = {}, onScoreClick = {}, onStartDateEdit = {}, onEndDateEdit = {},
+                    onNewSearch = { searched += it.tracker.id }, onOpenInBrowser = {}, onRemoved = {}, onCopyLink = {},
+                    onTogglePrivate = {}, onLocalClick = {},
+                    onLocalReconcileClick = { opened += "sync" }, onLocalSettingsClick = { opened += "settings" },
+                    onLocalRemoveClick = { opened += "remove" },
+                    onEarlierValuesClick = { opened += "earlier" },
+                    firstTrackerId = first.value,
+                    onShowFirstChange = { item, show -> first.value = if (show) item.tracker.id else 0L },
+                )
+            }
+        }
+    }
+
+    private val first = mutableStateOf(0L)
+    private val searched = mutableListOf<Long>()
+    private val opened = mutableListOf<String>()
+
+    @Test
+    fun yourProgressIsVisibleFirstAndTheSheetLeavesThePageVisible() {
+        showSheet(linked = listOf(2L, 3L), notLinked = (4L..10L).toList())
+        composeTestRule.onNodeWithText("Your progress").assertIsDisplayed()
+        // Only helps before tracking starts
+        composeTestRule.onNodeWithText("No account needed", substring = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("42").assertIsDisplayed()
+        assertTrue(top("Your progress") < top("Match 2"))
+        val list = composeTestRule.onNode(hasScrollAction()).fetchSemanticsNode()
+        assertTrue("${list.size.height}", list.size.height <= with(composeTestRule.density) { 487.dp.toPx() })
+        // The seven services not added yet share lines, and each is still one tap
+        composeTestRule.onNodeWithText("Tracker 10").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeTestRule.onNodeWithText("Tracker 4").performScrollTo()
+        assertEquals(top("Tracker 4"), top("Tracker 5"))
+        assertEquals(listOf(10L), searched)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w740dp-h360dp-land-xhdpi")
+    fun aLowScreenGivesTheSheetItsWholeHeight() {
+        showSheet(linked = listOf(2L, 3L), notLinked = listOf(4L))
+        val list = composeTestRule.onNode(hasScrollAction()).fetchSemanticsNode()
+        assertTrue("${list.size.height}", list.size.height > with(composeTestRule.density) { 290.dp.toPx() })
+    }
+
+    @Test
+    fun showFirstMovesATrackerUpAndCanBeTakenBack() {
+        showSheet(linked = listOf(2L, 3L), notLinked = emptyList())
+        assertTrue(top("Match 2") < top("Match 3"))
+        composeTestRule.onNodeWithContentDescription("More actions for Tracker 3").performScrollTo().performClick()
+        saveMenu("manga-tracking-menu-tracker")
+        composeTestRule.onNodeWithText("Show first").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(top("Your progress") < top("Match 3") && top("Match 3") < top("Match 2"))
+        composeTestRule.onNodeWithContentDescription("More actions for Tracker 3").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Don’t show first").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(top("Match 2") < top("Match 3"))
+        assertEquals(0L, first.value)
+    }
+
+    @Test
+    fun oneTrackerHasNothingToMoveAhead() {
+        showSheet(linked = listOf(2L), notLinked = listOf(3L))
+        composeTestRule.onNodeWithContentDescription("More actions for Tracker 2").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Open in browser").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Show first").assertDoesNotExist()
+    }
+
+    @Test
+    fun yourProgressMenuHoldsSyncSettingsAndRemove() {
+        showSheet(linked = listOf(2L), notLinked = emptyList())
+        for (label in listOf("Sync with your trackers", "Earlier values", "Local tracking settings", "Remove local tracking")) {
+            composeTestRule.onNodeWithText(label).assertDoesNotExist()
+            composeTestRule.onNodeWithContentDescription("More actions for Your progress").performClick()
+            saveMenu("manga-tracking-menu-progress")
+            composeTestRule.onNodeWithText(label).performClick()
+        }
+        assertEquals(listOf("sync", "earlier", "settings", "remove"), opened)
     }
 }

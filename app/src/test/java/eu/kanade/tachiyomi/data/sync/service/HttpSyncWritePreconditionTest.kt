@@ -9,7 +9,9 @@ import eu.kanade.tachiyomi.data.backup.models.BackupMangaTaste
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.sync.SyncNotifier
+import eu.kanade.tachiyomi.data.sync.optional.OptionalSync
 import exh.util.FakePreferenceStore
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -224,6 +226,129 @@ class HttpSyncWritePreconditionTest {
         val writes = requests.filter { it.method == "PUT" }
         assertEquals(List(2) { "uuid=server-revision" }, writes.map { it.header("If-Match") })
         assertTrue(writes.all { it.header("If-None-Match") == null })
+    }
+
+    @Test
+    fun `protected HTTP uploads preserve unapplied ordinary data on retry after opt out`() = runTest {
+        for (useWebDav in listOf(true, false)) {
+            val preferences = if (useWebDav) webDavPreferences() else syncYomiPreferences()
+            val remoteOnly = BackupPreference("remote-only", StringPreferenceValue("keep"))
+            var stored = Backup(backupManga = emptyList(), backupPreferences = listOf(remoteOnly))
+            var revision = "\"original\""
+            preferences.lastSyncEtag.set(revision)
+            var writes = 0
+            val handle: (Request) -> Response = { request ->
+                when (request.method) {
+                    "MKCOL" -> response(request, 201)
+                    "GET" -> if (request.header("If-None-Match") == revision) {
+                        response(request, 304, etag = revision)
+                    } else {
+                        response(request, 200, encode(stored), revision)
+                    }
+                    "PUT" -> {
+                        assertEquals(revision, request.header("If-Match"))
+                        assertEquals("", preferences.lastSyncEtag.get())
+                        stored = decode(Buffer().also { checkNotNull(request.body).writeTo(it) }.readByteArray())
+                        writes++
+                        revision = "\"upload-$writes\""
+                        response(request, 200, etag = revision)
+                    }
+                    else -> error("Unexpected method")
+                }
+            }
+            val service = if (useWebDav) webDav(preferences, handle) else syncYomi(preferences, handle)
+            val optional = mockk<OptionalSync>()
+            coEvery { optional.prepare(any(), any()) } coAnswers {
+                firstArg<Backup>().copy(savedForYou = "saved-page-payload")
+            }
+            every { optional.checkConsent() } returns Unit
+            service.optional = optional
+
+            assertNotNull(service.doSync(local, tasteProfile = false))
+            assertEquals("", preferences.lastSyncEtag.get())
+            // Simulate an interrupted local apply, then switch off optional sync before retrying.
+            service.optional = null
+            val retry = checkNotNull(service.doSync(local, tasteProfile = false))
+            assertTrue(retry.restoreOrdinary)
+            assertTrue(remoteOnly in retry.backup.backupPreferences)
+            assertTrue(remoteOnly in stored.backupPreferences)
+            assertEquals("saved-page-payload", stored.savedForYou)
+            assertEquals(2, writes)
+        }
+    }
+
+    @Test
+    fun `304 skips ordinary merge only when the backup has no optional fields`() = runTest {
+        val request = Request.Builder().url("https://sync.invalid/backup").build()
+        val revision = "\"unchanged\""
+        val ordinary = checkNotNull(local.backup)
+        for (hasOptionalSections in listOf(false, true)) {
+            val backup = if (hasOptionalSections) ordinary.copy(savedForYou = "saved-page-payload") else ordinary
+            val etags = mutableListOf<String?>()
+            val remote = checkNotNull(
+                readHttpSyncSnapshot(
+                    lastEtag = revision,
+                    fetch = { etag ->
+                        etags += etag
+                        if (etag == null) response(request, 200, encode(backup), revision) else response(request, 304)
+                    },
+                    decode = ::decode,
+                ),
+            )
+            assertEquals(listOf(revision, null), etags)
+            assertEquals(hasOptionalSections, remote.mergeOrdinary)
+        }
+    }
+
+    @Test
+    fun `SyncYomi blocks optional bootstrap and existing optional backups without strong validators`() = runTest {
+        val methods = mutableListOf<String>()
+        var remote: Backup? = null
+        var revision: String? = null
+        val service = syncYomi(syncYomiPreferences()) { request ->
+            methods += request.method
+            check(request.method == "GET") { "Unsafe PUT" }
+            val backup = remote
+            if (backup == null) response(request, 404) else response(request, 200, encode(backup), revision)
+        }
+        service.optional = mockk()
+        assertNull(service.doSync(local, tasteProfile = false))
+
+        remote = checkNotNull(local.backup)
+        revision = "uuid=opaque"
+        assertNull(service.doSync(local, tasteProfile = false))
+
+        service.optional = null
+        remote = checkNotNull(local.backup).copy(syncedTracking = "tracking-payload")
+        for (etag in listOf(null, "W/\"weak\"", "*", "uuid=opaque")) {
+            revision = etag
+            assertNull(service.doSync(local, tasteProfile = false))
+        }
+        assertEquals(List(6) { "GET" }, methods)
+    }
+
+    @Test
+    fun `HTTP rechecks optional consent after preparing and before PUT`() = runTest {
+        for (useWebDav in listOf(true, false)) {
+            val preferences = if (useWebDav) webDavPreferences() else syncYomiPreferences()
+            val methods = mutableListOf<String>()
+            val handle: (Request) -> Response = { request ->
+                methods += request.method
+                when (request.method) {
+                    "MKCOL" -> response(request, 201)
+                    "GET" -> response(request, 200, encode(checkNotNull(local.backup)), "\"original\"")
+                    else -> error("Revoked consent must block PUT")
+                }
+            }
+            val service = if (useWebDav) webDav(preferences, handle) else syncYomi(preferences, handle)
+            val optional = mockk<OptionalSync>()
+            coEvery { optional.prepare(any(), any()) } coAnswers { firstArg<Backup>() }
+            every { optional.checkConsent() } throws IllegalStateException("Consent changed")
+            service.optional = optional
+
+            assertNull(service.doSync(local, tasteProfile = false))
+            assertEquals(if (useWebDav) listOf("MKCOL", "GET") else listOf("GET"), methods)
+        }
     }
 
     private fun syncYomiPreferences() = SyncPreferences(FakePreferenceStore()).apply {

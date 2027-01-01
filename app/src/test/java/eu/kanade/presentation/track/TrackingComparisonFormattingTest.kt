@@ -16,8 +16,16 @@ class TrackingComparisonFormattingTest {
 
         assertEquals(LocalDate.of(2026, 12, 2), reading.toLocalTrackingDate(zone))
         assertEquals(LocalDate.of(2026, 12, 3), picked.toLocalTrackingDate(zone))
-        assertEquals(LocalDate.of(2026, 12, 3), reading.toExternalTrackerComparisonDate())
-        assertEquals(LocalDate.of(2026, 12, 3), picked.toExternalTrackerComparisonDate())
+    }
+
+    @Test
+    fun `a day sent to a tracker is the day shown here in every time zone`() {
+        val day = LocalDate.of(2026, 12, 3)
+        for (zone in listOf("Pacific/Pago_Pago", "America/Jamaica", "UTC", "Asia/Tokyo", "Pacific/Kiritimati").map(ZoneId::of)) {
+            val sent = day.toTrackingPickerMillis().toTrackerDateMillis(zone)
+            assertEquals(day, LocalDate.ofInstant(Instant.ofEpochMilli(sent), zone))
+            assertEquals(day, sent.toLocalTrackingDate(zone))
+        }
     }
 
     @Test

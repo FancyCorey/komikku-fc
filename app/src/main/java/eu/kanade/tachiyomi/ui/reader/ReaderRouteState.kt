@@ -29,6 +29,9 @@ internal class ReaderRouteState(
     /** The mode this manga's categories chose, for a manga without a reading mode of its own. */
     val categoryReadingMode: CategoryReadingMode? = null,
 ) {
+    // KMK: populated before commit and discarded with the route.
+    var comparison: ReaderMainPair? = null
+
     private val releaseLock = Any()
 
     @Volatile

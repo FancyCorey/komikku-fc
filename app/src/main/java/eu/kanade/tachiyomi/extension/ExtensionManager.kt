@@ -96,8 +96,6 @@ class ExtensionManager(
      */
     private val installer by lazy { ExtensionInstaller(context) }
 
-    private val iconMap = mutableMapOf<String, Drawable>()
-
     // KMK: one drawable per built-in icon, so Source.icon can reuse its rasterized bitmap.
     private val builtInIconMap = mutableMapOf<Int, Drawable>()
 
@@ -196,13 +194,8 @@ class ExtensionManager(
     }
 
     fun getAppIconForSource(sourceId: Long): Drawable? {
-        val pkgName = getExtensionPackage(sourceId)
-        if (pkgName != null) {
-            return iconMap[pkgName] ?: iconMap.getOrPut(pkgName) {
-                ExtensionLoader.getExtensionPackageInfoFromPkgName(context, pkgName)!!.applicationInfo!!
-                    .loadIcon(context.packageManager)
-            }
-        }
+        // KMK: loaded with the extension, so drawing an icon never waits for Android's package manager
+        installedExtensionForSource(sourceId)?.let { return it.icon }
 
         // SY -->
         return when (sourceId) {
@@ -570,7 +563,6 @@ class ExtensionManager(
         }
         // SY <--
 
-        iconMap.remove(extension.pkgName) // KMK: a reinstall or update may ship a new icon.
         notLoadedExtensionMapFlow.value -= extension.pkgName // KMK
         installedExtensionMapFlow.value += extension
     }
@@ -589,7 +581,6 @@ class ExtensionManager(
         }
         // SY <--
 
-        iconMap.remove(extension.pkgName) // KMK: a reinstall or update may ship a new icon.
         notLoadedExtensionMapFlow.value -= extension.pkgName // KMK
         installedExtensionMapFlow.value += extension
     }
@@ -601,7 +592,6 @@ class ExtensionManager(
      * @param pkgName The package name of the uninstalled application.
      */
     private fun unregisterExtension(pkgName: String) {
-        iconMap.remove(pkgName) // KMK: release the removed package's icon.
         installedExtensionMapFlow.value -= pkgName
         untrustedExtensionMapFlow.value -= pkgName
         notLoadedExtensionMapFlow.value -= pkgName // KMK

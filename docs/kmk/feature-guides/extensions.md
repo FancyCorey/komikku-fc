@@ -6,7 +6,7 @@ Extensions connect Komikku FC to manga sources. Install only extensions you trus
 
 Open **Browse > Extensions** to install, update, trust, remove, or export extensions. If the list is empty, tap **How to get manga** for help adding your first extension store. [Suggested sources for you](sources.md) suggests extensions you do not have yet.
 
-<p align="center"><a href="../diagrams/guide-flows/extensions/where-you-find-it.svg"><img src="../diagrams/guide-flows/extensions/where-you-find-it.svg" width="480" alt="Diagram for Where you find it"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/extensions/where-you-find-it.svg"><img src="../diagrams/guide-flows/extensions/where-you-find-it.svg" width="480" alt="Open Extensions in Browse to manage installation, updates and trust."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-extensions.png" width="260" alt="The Extensions tab in Browse shows pending extension updates"></p>
 <p align="center"><em>v0.9.3 development build · Browse > Extensions lists extensions and updates.</em></p>
@@ -36,7 +36,7 @@ Set the installer for source checks under **Settings > Recommendations > Find ne
 - **Export:** save a copy of installed extension files. Check what you are sharing and whether you may distribute it.
 - **Evaluate:** check recommendation fit separately. A successful installation does not prove the source is useful or safe.
 
-<p align="center"><a href="../diagrams/guide-flows/extensions/installation-and-trust.svg"><img src="../diagrams/guide-flows/extensions/installation-and-trust.svg" width="300" alt="Diagram for Installation and trust"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/extensions/installation-and-trust.svg"><img src="../diagrams/guide-flows/extensions/installation-and-trust.svg" width="300" alt="Review the extension when prompted, then check the installed list."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/installer.png" width="280" alt="Installation and trust — Select the installer for extension installs and updates"></p>
 <p align="center"><em>v0.9.3 development build · Select the installer for extension installs and updates.</em></p>
@@ -47,7 +47,7 @@ Read its trust or compatibility warning in **Browse > Extensions**. Resolve the 
 
 In v0.9.7, extensions that are installed but don’t work are at the top of the list, with the reason. A failed connection alone won’t mark an extension as **Orphaned**. You may still see that label if you have no extension stores enabled or none of them list the extension.
 
-<p align="center"><a href="../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg"><img src="../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg" width="480" alt="Diagram for If an extension cannot load"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg"><img src="../diagrams/guide-flows/extensions/if-an-extension-cannot-load.svg" width="480" alt="Check the extension’s origin and compatibility before trusting or updating it."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-extensions.png" width="280" alt="Extension rows in Browse with update and management controls."></p>
 <p align="center"><em>v0.9.3 development build · This is where you can open the affected extension. A warning appears only when there is a compatibility or trust problem.</em></p>
@@ -61,7 +61,7 @@ Do not assume the requested version was installed just because you pressed its b
 <p align="center"><img src="../visual-guide/v0.9.3-dev/browse-extensions.png" width="280" alt="Browse Extensions shows an update button and a More menu next to each extension"></p>
 <p align="center"><em>v0.9.3 development build · Update an extension from its row, or open its More menu to manage it.</em></p>
 
-To remove several extensions at once, press and hold one in **Browse > Extensions**, tap the others, then tap **Uninstall selected**. The buttons stay at the top while you scroll. Android asks about each extension that other apps can use too.
+To remove several extensions, open **Browse > Extensions**. Press and hold one extension, select the others and tap **Uninstall selected**. The buttons stay at the top while you scroll. Android asks about each extension that other apps can use too.
 
 ## Update extensions automatically
 
@@ -85,7 +85,7 @@ Export copies an already-installed extension file without modifying or re-signin
 
 Development builds can offer **Keep** or **Remove** after a successful export. They identify the export as successful and wait for your choice. Cleanup targets only the file created by this export. A failed removal leaves it in place. See [Sharing](sharing.md) for more about cleanup and cancellation.
 
-<p align="center"><a href="../diagrams/guide-flows/extensions/exported-file-cleanup.svg"><img src="../diagrams/guide-flows/extensions/exported-file-cleanup.svg" width="480" alt="Diagram for Exported-file cleanup"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/extensions/exported-file-cleanup.svg"><img src="../diagrams/guide-flows/extensions/exported-file-cleanup.svg" width="480" alt="If an export fails, check which file is incomplete before deciding whether to keep it."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Exported-file cleanup — Keep or remove just the unfinished file"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Keep or remove just the unfinished file.</em></p>
@@ -96,7 +96,7 @@ Development builds can offer **Keep** or **Remove** after a successful export. T
 
 Keep your extension list private unless you intend to share it: names and repositories can identify your reading setup.
 
-<p align="center"><a href="../diagrams/guide-flows/extensions/continue-to-source-evaluation.svg"><img src="../diagrams/guide-flows/extensions/continue-to-source-evaluation.svg" width="480" alt="Diagram for Continue to Source evaluation"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/extensions/continue-to-source-evaluation.svg"><img src="../diagrams/guide-flows/extensions/continue-to-source-evaluation.svg" width="336" alt="Review a suggested extension directly or compare sources first."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/find-new.png" width="280" alt="Continue to Source evaluation — Open Check new sources against your taste to compare extensions"></p>
 <p align="center"><em>v0.9.3 development build · Open Check new sources against your taste to compare extensions.</em></p>

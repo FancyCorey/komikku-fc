@@ -83,6 +83,9 @@ interface Tracker {
 
     suspend fun setRemoteStatus(track: Track, status: Long)
 
+    // KMK: reconciliation chooses status and chapter independently.
+    suspend fun setRemoteStatusOnly(track: Track, status: Long) = setRemoteStatus(track, status)
+
     suspend fun setRemoteLastChapterRead(track: Track, chapterNumber: Int): /* KMK --> */ Track /* KMK <-- */
 
     suspend fun setRemoteScore(track: Track, scoreString: String)

@@ -14,7 +14,7 @@ class ForYouArrangeSourcesTest {
     @Test
     fun `the For You menu offers Arrange sources and the settings model exists only while arranging`() {
         assertTrue(tab.contains("title = stringResource(KMR.strings.rec_arrange_sources)"))
-        assertTrue(tab.contains("onClick = { arrangingSources = true }"))
+        assertTrue(tab.contains("arrangingTrackerLists = false\n                    arrangingSources = true"))
         assertTrue(tab.contains("var arrangingSources by rememberSaveable { mutableStateOf(false) }"))
         assertEquals(1, Regex("RecommendationsSettingsScreenModel\\(\\)").findAll(tab).count())
         val arranging = tab.substringAfter("if (arrangingSources) {").substringBefore("} else Box(")

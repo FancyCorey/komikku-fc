@@ -1,7 +1,6 @@
-package exh.recs.anilist
+package exh.recs.trackerlists
 
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALChart
-import eu.kanade.tachiyomi.data.track.anilist.dto.AniListTitle
 import eu.kanade.tachiyomi.data.track.anilist.dto.toTitles
 import exh.recs.TestInjektSupport
 import io.kotest.assertions.throwables.shouldThrow
@@ -21,21 +20,21 @@ import java.io.IOException
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.TestTimeSource
 
-class GetAniListChartTest {
+class GetTrackerListTest {
     private val getFavorites = mockk<GetFavorites>()
     private val getTasteProfile = mockk<GetTasteProfile>()
     private val getTagAliases = mockk<GetTagAliases>()
     private val time = TestTimeSource()
-    private val asked = mutableListOf<String>()
+    private val asked = mutableListOf<Pair<TrackerListService, TrackerListSort>>()
     private var failing = false
     private var blocked = emptySet<String>()
-    private val charts = GetAniListChart(getFavorites, getTasteProfile, getTagAliases, time) { sort ->
-        asked += sort
+    private val charts = GetTrackerList(getFavorites, getTasteProfile, getTagAliases, time) { service, sort ->
+        asked += service to sort
         if (failing) throw IOException("fixture")
         listOf(
-            AniListTitle(1, listOf("New One"), null, listOf("Action")),
-            AniListTitle(2, listOf("English Name", "Romaji: Name!"), null, listOf("Comedy")),
-            AniListTitle(3, listOf("Third"), null, listOf("Drama", "Horror")),
+            TrackerListTitle(1, listOf("New One"), null, listOf("Action")),
+            TrackerListTitle(2, listOf("English Name", "Romaji: Name!"), null, listOf("Comedy")),
+            TrackerListTitle(3, listOf("Third"), null, listOf("Drama", "Horror")),
         )
     }
 
@@ -49,28 +48,33 @@ class GetAniListChartTest {
 
     @Test
     fun `a title in the library is found under any of its names`(): Unit = runBlocking {
-        charts.await(AniListChart.TRENDING).map { it.title to it.mangaId } shouldBe
+        charts.await(TrackerListService.ANILIST, TrackerListSort.TRENDING).map { it.title to it.mangaId } shouldBe
             listOf("New One" to null, "English Name" to 7L, "Third" to null)
     }
 
     @Test
     fun `titles with a blocked tag stay out`(): Unit = runBlocking {
         blocked = setOf("horror")
-        charts.await(AniListChart.TRENDING).map { it.id } shouldBe listOf(1L, 2L)
+        charts.await(TrackerListService.ANILIST, TrackerListSort.TRENDING).map { it.id } shouldBe listOf(1L, 2L)
     }
 
     @Test
     fun `each list is asked for again after six hours, or when it failed`(): Unit = runBlocking {
-        charts.await(AniListChart.TRENDING)
-        charts.await(AniListChart.TRENDING)
-        charts.await(AniListChart.TOP_RATED)
-        asked shouldBe listOf("TRENDING_DESC", "SCORE_DESC")
+        charts.await(TrackerListService.ANILIST, TrackerListSort.TRENDING)
+        charts.await(TrackerListService.ANILIST, TrackerListSort.TRENDING)
+        charts.await(TrackerListService.ANILIST, TrackerListSort.TOP_RATED)
+        charts.await(TrackerListService.KITSU, TrackerListSort.TRENDING)
+        asked shouldBe listOf(
+            TrackerListService.ANILIST to TrackerListSort.TRENDING,
+            TrackerListService.ANILIST to TrackerListSort.TOP_RATED,
+            TrackerListService.KITSU to TrackerListSort.TRENDING,
+        )
         time += 7.hours
         failing = true
-        shouldThrow<IOException> { charts.await(AniListChart.TRENDING) }
+        shouldThrow<IOException> { charts.await(TrackerListService.ANILIST, TrackerListSort.TRENDING) }
         failing = false
-        charts.await(AniListChart.TRENDING).size shouldBe 3
-        asked.size shouldBe 4
+        charts.await(TrackerListService.ANILIST, TrackerListSort.TRENDING).size shouldBe 3
+        asked.size shouldBe 5
     }
 
     @Test
@@ -83,8 +87,8 @@ class GetAniListChartTest {
             {"id":3,"title":null}
         ]}}}"""
         Json.decodeFromString<ALChart>(answer).toTitles() shouldBe listOf(
-            AniListTitle(1, listOf("E", "R", "N", "S"), "https://example.invalid/1.jpg", listOf("Action", "Magic")),
-            AniListTitle(2, listOf("Only"), null, emptyList()),
+            TrackerListTitle(1, listOf("E", "R", "N", "S"), "https://example.invalid/1.jpg", listOf("Action", "Magic")),
+            TrackerListTitle(2, listOf("Only"), null, emptyList()),
         )
     }
 }

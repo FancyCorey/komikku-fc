@@ -1,0 +1,153 @@
+-- KMK: tracking details that were replaced, so a mistake can be put back later. The triggers see every write, whichever part of
+-- the app made it. Empty values aren't kept, and neither are chapters that only went up.
+CREATE TABLE earlier_tracking_values(
+    _id INTEGER NOT NULL PRIMARY KEY,
+    work_id TEXT,
+    manga_id INTEGER,
+    sync_id INTEGER,
+    remote_id INTEGER,
+    field TEXT NOT NULL CHECK(field IN ('START_DATE', 'FINISH_DATE', 'SCORE', 'STATUS', 'CHAPTER')),
+    value TEXT NOT NULL,
+    changed_at INTEGER NOT NULL,
+    CHECK((work_id IS NULL) != (manga_id IS NULL)),
+    FOREIGN KEY(work_id) REFERENCES local_tracked_work(id) ON DELETE CASCADE,
+    FOREIGN KEY(manga_id) REFERENCES mangas(_id) ON DELETE CASCADE
+);
+
+CREATE INDEX earlier_tracking_values_work_index ON earlier_tracking_values(work_id, field);
+CREATE INDEX earlier_tracking_values_manga_index ON earlier_tracking_values(manga_id, sync_id, field);
+
+CREATE TRIGGER earlier_local_tracking_values
+AFTER UPDATE ON local_tracked_work
+BEGIN
+    INSERT INTO earlier_tracking_values(work_id, field, value, changed_at)
+    SELECT new.id, 'START_DATE', CAST(old.start_date AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    WHERE old.start_date IS NOT NULL AND old.start_date IS NOT new.start_date;
+    INSERT INTO earlier_tracking_values(work_id, field, value, changed_at)
+    SELECT new.id, 'FINISH_DATE', CAST(old.finish_date AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    WHERE old.finish_date IS NOT NULL AND old.finish_date IS NOT new.finish_date;
+    INSERT INTO earlier_tracking_values(work_id, field, value, changed_at)
+    SELECT new.id, 'SCORE', CAST(old.score AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    WHERE old.score IS NOT NULL AND old.score IS NOT new.score;
+    INSERT INTO earlier_tracking_values(work_id, field, value, changed_at)
+    SELECT new.id, 'STATUS', CAST(old.status AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    WHERE old.status != new.status;
+    INSERT INTO earlier_tracking_values(work_id, field, value, changed_at)
+    SELECT new.id, 'CHAPTER', CAST(old.last_chapter_number AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    WHERE old.last_chapter_number > coalesce(new.last_chapter_number, 0);
+END;
+
+CREATE TRIGGER earlier_tracker_values
+AFTER UPDATE ON manga_sync
+BEGIN
+    INSERT INTO earlier_tracking_values(manga_id, sync_id, remote_id, field, value, changed_at)
+    SELECT new.manga_id, old.sync_id, old.remote_id, 'START_DATE', CAST(old.start_date AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    WHERE old.remote_id = new.remote_id AND old.start_date > 0 AND old.start_date != new.start_date;
+    INSERT INTO earlier_tracking_values(manga_id, sync_id, remote_id, field, value, changed_at)
+    SELECT new.manga_id, old.sync_id, old.remote_id, 'FINISH_DATE', CAST(old.finish_date AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    WHERE old.remote_id = new.remote_id AND old.finish_date > 0 AND old.finish_date != new.finish_date;
+    INSERT INTO earlier_tracking_values(manga_id, sync_id, remote_id, field, value, changed_at)
+    SELECT new.manga_id, old.sync_id, old.remote_id, 'SCORE', CAST(old.score AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    WHERE old.remote_id = new.remote_id AND old.score > 0 AND old.score != new.score;
+    INSERT INTO earlier_tracking_values(manga_id, sync_id, remote_id, field, value, changed_at)
+    SELECT new.manga_id, old.sync_id, old.remote_id, 'STATUS', CAST(old.status AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    WHERE old.remote_id = new.remote_id AND old.status != new.status;
+    INSERT INTO earlier_tracking_values(manga_id, sync_id, remote_id, field, value, changed_at)
+    SELECT new.manga_id, old.sync_id, old.remote_id, 'CHAPTER', CAST(old.last_chapter_read AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    WHERE old.remote_id = new.remote_id AND old.last_chapter_read > new.last_chapter_read;
+END;
+
+-- Linking the same entry again replaces its row, which isn't an update
+CREATE TRIGGER earlier_replaced_tracker_values
+BEFORE INSERT ON manga_sync
+BEGIN
+    INSERT INTO earlier_tracking_values(manga_id, sync_id, remote_id, field, value, changed_at)
+    SELECT manga_sync.manga_id, manga_sync.sync_id, manga_sync.remote_id, 'START_DATE', CAST(manga_sync.start_date AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    FROM manga_sync
+    WHERE manga_sync.manga_id = new.manga_id AND manga_sync.sync_id = new.sync_id AND manga_sync.remote_id = new.remote_id
+        AND manga_sync.start_date > 0 AND manga_sync.start_date != new.start_date;
+    INSERT INTO earlier_tracking_values(manga_id, sync_id, remote_id, field, value, changed_at)
+    SELECT manga_sync.manga_id, manga_sync.sync_id, manga_sync.remote_id, 'FINISH_DATE', CAST(manga_sync.finish_date AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    FROM manga_sync
+    WHERE manga_sync.manga_id = new.manga_id AND manga_sync.sync_id = new.sync_id AND manga_sync.remote_id = new.remote_id
+        AND manga_sync.finish_date > 0 AND manga_sync.finish_date != new.finish_date;
+    INSERT INTO earlier_tracking_values(manga_id, sync_id, remote_id, field, value, changed_at)
+    SELECT manga_sync.manga_id, manga_sync.sync_id, manga_sync.remote_id, 'SCORE', CAST(manga_sync.score AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    FROM manga_sync
+    WHERE manga_sync.manga_id = new.manga_id AND manga_sync.sync_id = new.sync_id AND manga_sync.remote_id = new.remote_id
+        AND manga_sync.score > 0 AND manga_sync.score != new.score;
+    INSERT INTO earlier_tracking_values(manga_id, sync_id, remote_id, field, value, changed_at)
+    SELECT manga_sync.manga_id, manga_sync.sync_id, manga_sync.remote_id, 'STATUS', CAST(manga_sync.status AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    FROM manga_sync
+    WHERE manga_sync.manga_id = new.manga_id AND manga_sync.sync_id = new.sync_id AND manga_sync.remote_id = new.remote_id
+        AND manga_sync.status != new.status;
+    INSERT INTO earlier_tracking_values(manga_id, sync_id, remote_id, field, value, changed_at)
+    SELECT manga_sync.manga_id, manga_sync.sync_id, manga_sync.remote_id, 'CHAPTER', CAST(manga_sync.last_chapter_read AS TEXT), CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    FROM manga_sync
+    WHERE manga_sync.manga_id = new.manga_id AND manga_sync.sync_id = new.sync_id AND manga_sync.remote_id = new.remote_id
+        AND manga_sync.last_chapter_read > new.last_chapter_read;
+END;
+
+CREATE TRIGGER earlier_tracking_values_limit
+AFTER INSERT ON earlier_tracking_values
+BEGIN
+    DELETE FROM earlier_tracking_values
+    WHERE field = new.field AND work_id IS new.work_id AND manga_id IS new.manga_id AND sync_id IS new.sync_id
+    AND _id NOT IN (
+        SELECT _id FROM earlier_tracking_values
+        WHERE field = new.field AND work_id IS new.work_id AND manga_id IS new.manga_id AND sync_id IS new.sync_id
+        ORDER BY changed_at DESC, _id DESC
+        LIMIT 20
+    );
+END;
+
+getForManga:
+SELECT sync_id, remote_id, field, value, changed_at
+FROM earlier_tracking_values
+WHERE manga_id = :mangaId OR work_id = :workId
+ORDER BY changed_at DESC, _id DESC;
+
+getLocalForBackup:
+SELECT source.source, source.url, earlier.field, earlier.value, earlier.changed_at
+FROM earlier_tracking_values AS earlier
+JOIN local_tracked_work_source AS source
+ON source.work_id = earlier.work_id
+WHERE NOT EXISTS (
+    SELECT 1 FROM local_tracked_work_source AS other
+    WHERE other.work_id = source.work_id
+    AND (other.source < source.source OR (other.source = source.source AND other.url < source.url))
+)
+ORDER BY earlier.changed_at, earlier._id;
+
+getTrackersForBackup:
+SELECT mangas.source, mangas.url, earlier.sync_id, earlier.remote_id, earlier.field, earlier.value, earlier.changed_at
+FROM earlier_tracking_values AS earlier
+JOIN mangas
+ON mangas._id = earlier.manga_id
+ORDER BY earlier.changed_at, earlier._id;
+
+restoreLocal:
+INSERT INTO earlier_tracking_values(work_id, field, value, changed_at)
+SELECT source.work_id, :field, :value, :changedAt
+FROM local_tracked_work_source AS source
+WHERE source.source = :source AND source.url = :url
+AND NOT EXISTS (
+    SELECT 1 FROM earlier_tracking_values AS saved
+    WHERE saved.work_id = source.work_id AND saved.field = :field AND saved.value = :value AND saved.changed_at = :changedAt
+);
+
+restoreTracker:
+INSERT INTO earlier_tracking_values(manga_id, sync_id, remote_id, field, value, changed_at)
+SELECT mangas._id, :syncId, :remoteId, :field, :value, :changedAt
+FROM mangas
+WHERE mangas.source = :source AND mangas.url = :url
+AND NOT EXISTS (
+    SELECT 1 FROM earlier_tracking_values AS saved
+    WHERE saved.manga_id = mangas._id AND saved.sync_id = :syncId AND saved.field = :field AND saved.value = :value
+    AND saved.changed_at = :changedAt
+);
+
+moveToWork:
+UPDATE earlier_tracking_values
+SET work_id = :canonicalId
+WHERE work_id = :duplicateId;

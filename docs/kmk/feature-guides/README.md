@@ -1,6 +1,6 @@
 # Komikku FC feature guides
 
-Choose the tool you want to use. Each guide explains where to find it, what its settings change, and what to do when something goes wrong.
+Start with the task you want to do. See [what changed in v0.9.7](../releases/v0.9.7.md).
 
 New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how the features work together](overview.md).
 
@@ -11,7 +11,7 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Source evaluation](source-evaluation.md): check sources, understand results, continue interrupted work, and set up automatic checks.
 - [Finding and prioritizing sources](sources.md): choose suggested extensions to install and decide which sources For You searches first.
 
-<p align="center"><a href="../diagrams/recommendation-settings/navigation.svg"><img src="../diagrams/recommendation-settings/navigation.svg" width="259" alt="Open Recommendation settings, choose a feature, and open its page."></a></p>
+<p align="center"><a href="../diagrams/recommendation-settings/navigation.svg"><img src="../diagrams/recommendation-settings/navigation.svg" width="259" alt="Open Recommendations in Settings, then choose a feature."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="Discovery and recommendations — Choose a recommendation setting"></p>
 <p align="center"><em>v0.9.3 development build · Choose a recommendation setting.</em></p>
@@ -21,7 +21,7 @@ New to Komikku FC? Start with [Get manga](../user-guide.md#get-manga) or [how th
 - [Rating manga and managing linked versions](ratings.md): save or clear a rating, rate confirmed versions together, manage groups, and undo supported changes.
 - [Comparing versions](versions.md): find the same manga on another source, compare chapters and page quality, and choose which version to keep.
 
-<p align="center"><a href="../diagrams/guide-flows/feature-guides-index/manga-preferences-and-cross-source-tools.svg"><img src="../diagrams/guide-flows/feature-guides-index/manga-preferences-and-cross-source-tools.svg" width="480" alt="Diagram for Manga preferences and cross-source tools"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/feature-guides-index/manga-preferences-and-cross-source-tools.svg"><img src="../diagrams/guide-flows/feature-guides-index/manga-preferences-and-cross-source-tools.svg" width="480" alt="Open a manga to rate it, manage its group or compare versions."></a></p>
 
 ## Reader and local tools
 
@@ -47,7 +47,7 @@ Use ratings to shape recommendations. Use local tracking to record your reading 
 - [Links, Undo, and file safety](safety.md): open links carefully, undo supported actions, and remove identified incomplete files.
 - [How features work together](overview.md): how ratings, progress, backups, and network activity fit together.
 
-<p align="center"><a href="../diagrams/guide-flows/feature-guides-index/source-extension-and-safety-boundaries.svg"><img src="../diagrams/guide-flows/feature-guides-index/source-extension-and-safety-boundaries.svg" width="266" alt="Diagram for Source, extension, and safety boundaries"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/feature-guides-index/source-extension-and-safety-boundaries.svg"><img src="../diagrams/guide-flows/feature-guides-index/source-extension-and-safety-boundaries.svg" width="266" alt="Review the source error in Troubleshooting before retrying or changing an extension."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Troubleshooting settings with Source diagnostics and Reset and clear"></p>
 <p align="center"><em>v0.8.25 development build · Open Source diagnostics for a failed source, or use Reset and clear to review the available reset options.</em></p>

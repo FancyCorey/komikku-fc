@@ -84,6 +84,16 @@ class RecommendationErrorClassifierTest {
     }
 
     /** Same simple name as the private exception thrown by CloudflareInterceptor. */
+    @Test
+    fun `the reader names a site check, not a connection problem`() {
+        val error = IOException("Failed to bypass Cloudflare", CloudflareBypassException())
+        assertEquals(eu.kanade.presentation.util.ReaderErrorMessageKind.SITE_CHECK, eu.kanade.presentation.util.ReaderErrorMessagePolicy.classify(error))
+        assertEquals(
+            eu.kanade.presentation.util.ReaderErrorMessageKind.NETWORK,
+            eu.kanade.presentation.util.ReaderErrorMessagePolicy.classify(IOException("timeout")),
+        )
+    }
+
     private class CloudflareBypassException : Exception()
 }
 // KMK <--

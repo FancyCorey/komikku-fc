@@ -114,9 +114,17 @@ class DownloadManager(
         get() = downloader.leadingActiveDownload
 
     // For use by DownloadService only
-    internal suspend fun downloaderStart(isStopped: () -> Boolean, isNetworkUsable: () -> Boolean) =
-        downloader.startFromWorker(isStopped, isNetworkUsable)
+    internal suspend fun downloaderStart(
+        isStopped: () -> Boolean,
+        onStarted: (Job) -> Unit = {},
+        isNetworkUsable: () -> Boolean,
+    ) = downloader.startFromWorker(isStopped, onStarted, isNetworkUsable)
+
     fun downloaderStop(reason: String? = null) = downloader.stop(reason)
+
+    internal fun pauseDownloadSession(session: Job) = downloader.pauseSession(session)
+
+    internal fun stopDownloadSession(reason: String, session: Job?) = downloader.stopSession(reason, session)
 
     val isDownloaderRunning
         get() = DownloadJob.isRunningFlow(context)
@@ -316,13 +324,24 @@ class DownloadManager(
 
     suspend fun awaitQueueRestore() = downloader.queueRestoreJob.join()
 
-    internal fun startOutsideLibraryCleanup() = startChapterCleanup(readOnly = false)
+    /** With [confirmed], deletes nothing the reader wasn't told about. */
+    internal fun startOutsideLibraryCleanup(confirmed: OutsideLibraryDownloads? = null) =
+        startChapterCleanup(readOnly = false, only = confirmed?.found)
+
+    /** Finds what [startOutsideLibraryCleanup] would delete. False when a cleanup is already running. */
+    internal fun countDownloadsOutsideLibrary(onComplete: (Result<OutsideLibraryDownloads>) -> Unit): Boolean =
+        startCleanup(::findDownloadsOutsideLibrary, onComplete)
+
+    internal suspend fun findDownloadsOutsideLibrary(): OutsideLibraryDownloads =
+        clearKnownDownloads(readOnly = false, countOnly = true).let {
+            OutsideLibraryDownloads(it.downloads, it.titles, it.incomplete, it.found)
+        }
 
     internal fun startReadChapterCleanup() = startChapterCleanup(readOnly = true)
 
-    private fun startChapterCleanup(readOnly: Boolean) {
+    private fun startChapterCleanup(readOnly: Boolean, only: Set<String>? = null) {
         val app = context.applicationContext
-        val started = startCleanup({ if (readOnly) clearKnownDownloads(readOnly = true) else clearDownloadsOutsideLibrary() }) { result ->
+        val started = startCleanup({ if (readOnly) clearKnownDownloads(readOnly = true) else clearDownloadsOutsideLibrary(only) }) { result ->
             val message = result.fold(
                 onSuccess = { counts ->
                     app.getString(
@@ -342,15 +361,21 @@ class DownloadManager(
         ).show()
     }
 
-    internal suspend fun clearDownloadsOutsideLibrary(): CleanupCounts = clearKnownDownloads(readOnly = false)
+    internal suspend fun clearDownloadsOutsideLibrary(only: Set<String>? = null): CleanupCounts =
+        clearKnownDownloads(readOnly = false, only = only)
 
-    private suspend fun clearKnownDownloads(readOnly: Boolean, refreshedManga: Manga? = null): CleanupCounts {
+    private suspend fun clearKnownDownloads(
+        readOnly: Boolean,
+        refreshedManga: Manga? = null,
+        countOnly: Boolean = false,
+        only: Set<String>? = null,
+    ): CleanupCounts {
         checkNotNull(provider.awaitSourceFolderRegistration())
         val ownership = checkNotNull(provider.chapterStatusLookup())
         val getManga = Injekt.get<GetManga>()
         val getChapters = Injekt.get<GetChaptersByMangaId>()
         val queued = queueState.value.mapTo(hashSetOf()) { it.manga.id }
-        val counts = CleanupCounts()
+        val counts = CleanupCounts(countOnly, only)
         for (manga in if (refreshedManga == null) Injekt.get<GetAllManga>().await() else listOf(refreshedManga)) {
             if ((!readOnly && manga.favorite) || manga.id in queued) continue
             val before = counts.downloads
@@ -376,7 +401,7 @@ class DownloadManager(
                 val eligible = getChaptersToDelete(candidates, manga).mapTo(hashSetOf()) { it.id }
                 val names = unambiguousDownloadNames(chapters, eligible, provider)
                 if (names.isEmpty()) continue
-                downloader.cleanUnqueuedManga(manga.id) {
+                val clean: suspend () -> Unit = {
                     for (folder in folders) {
                         // Check membership after the final potentially slow provider lookup or directory scan.
                         counts.deleteKnownDownloads(folder, names.keys, outsideLibrary = {
@@ -408,6 +433,8 @@ class DownloadManager(
                         }
                     }
                 }
+                // Counting deletes nothing, so it doesn't need to hold back new downloads of the manga
+                if (countOnly) clean() else downloader.cleanUnqueuedManga(manga.id, clean)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -416,7 +443,7 @@ class DownloadManager(
                 if (counts.downloads > before) counts.titles++
             }
         }
-        if (counts.downloads > 0 || counts.incomplete) cache.invalidateCache()
+        if (!countOnly && (counts.downloads > 0 || counts.incomplete)) cache.invalidateCache()
         return counts
     }
 

@@ -60,13 +60,16 @@ import eu.kanade.presentation.manga.components.LocalTrackDetailsFocus
 import eu.kanade.presentation.manga.components.LocalTrackStatusDialog
 import eu.kanade.presentation.manga.components.LocalTrackingVersion
 import eu.kanade.presentation.manga.components.LocalTrackingVersionsDialog
-import eu.kanade.presentation.track.LocalTrackingReconciliationDialog
+import eu.kanade.presentation.track.EarlierTrackingValuesDialog
 import eu.kanade.presentation.track.TrackChapterSelector
 import eu.kanade.presentation.track.TrackDateSelector
 import eu.kanade.presentation.track.TrackInfoDialogHome
 import eu.kanade.presentation.track.TrackScoreSelector
 import eu.kanade.presentation.track.TrackStatusSelector
 import eu.kanade.presentation.track.TrackerSearch
+import eu.kanade.presentation.track.TrackingSyncDialog
+import eu.kanade.presentation.track.toLocalTrackingDate
+import eu.kanade.presentation.track.toTrackerDateMillis
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.data.track.BaseTracker
@@ -134,11 +137,13 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.DeleteTrack
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.model.Track
+import tachiyomi.domain.tracker.model.EarlierTrackingValue
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSource
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceConfirmation
 import tachiyomi.domain.tracker.model.LocalTrackedWorkSourceProgress
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
+import tachiyomi.domain.tracker.repository.EarlierTrackingValueRepository
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -209,6 +214,7 @@ data class TrackInfoDialogHomeScreen(
 
         val dateFormat = remember { UiPreferences.dateFormat(Injekt.get<UiPreferences>().dateFormat.get()) }
         val state by screenModel.state.collectAsState()
+        val firstTracker by screenModel.firstTracker.collectAsState()
 
         val localTitle = state.localTitle
         val localRowTitle = when {
@@ -260,7 +266,9 @@ data class TrackInfoDialogHomeScreen(
                     )
                 }
                 TrackInfoDialogHome(
-                    entries = TrackerEntry.build(state.trackItems, state.localWork),
+                    entries = TrackerEntry.build(state.trackItems, state.localWork, firstTracker),
+                    firstTrackerId = firstTracker,
+                    onShowFirstChange = screenModel::showFirst,
                     dateFormat = dateFormat,
                     onStatusClick = {
                         navigator.push(
@@ -333,6 +341,7 @@ data class TrackInfoDialogHomeScreen(
                     onLocalDetailsClick = screenModel::openLocalDetailsDialog,
                     onLocalChapterClick = screenModel::openLocalChapterDialog,
                     onLocalReconcileClick = screenModel::openLocalReconciliationDialog,
+                    onEarlierValuesClick = screenModel::openEarlierValues,
                     showLocalOtherVersions = sourceId != LocalSource.ID,
                     onLocalOtherVersionsClick = {
                         state.localWork?.status?.let { status ->
@@ -465,15 +474,28 @@ data class TrackInfoDialogHomeScreen(
             )
         }
         if (state.showLocalReconciliationDialog && state.localWork != null) {
-            LocalTrackingReconciliationDialog(
+            TrackingSyncDialog(
                 work = state.localWork!!,
                 entries = state.trackItems,
                 dateFormat = dateFormat,
-                pendingExternalWrites = state.pendingExternalWrites,
+                choices = state.syncChoices,
+                failed = state.syncFailed,
                 inProgress = state.isLocalTrackingActionInProgress,
-                onImport = screenModel::importExternalMetadata,
-                onExport = screenModel::exportLocalMetadata,
+                onChoose = screenModel::chooseSyncValue,
+                skipped = state.syncSkipped,
+                onSkip = screenModel::skipSyncField,
+                onUpdate = screenModel::syncWithTrackers,
                 onDismissRequest = screenModel::dismissLocalReconciliationDialog,
+            )
+        }
+        if (state.showEarlierValues) {
+            EarlierTrackingValuesDialog(
+                values = state.earlierValues?.let { EarlierTrackingValuePolicy.restorable(it, state.localWork, state.trackItems) },
+                entries = state.trackItems,
+                dateFormat = dateFormat,
+                inProgress = state.isLocalTrackingActionInProgress,
+                onRestore = screenModel::restoreEarlierValue,
+                onDismissRequest = screenModel::dismissEarlierValues,
             )
         }
     }
@@ -525,6 +547,7 @@ data class TrackInfoDialogHomeScreen(
         private val getMangaById: GetManga = Injekt.get(),
         private val refreshTracks: Lazy<RefreshTracks> = lazy { Injekt.get() },
         private val refreshOnOpen: Boolean = true,
+        private val earlierTrackingValues: Lazy<EarlierTrackingValueRepository> = lazy { Injekt.get() },
         // KMK <--
     ) : StateScreenModel<Model.State>(State()) {
         // KMK -->
@@ -602,6 +625,12 @@ data class TrackInfoDialogHomeScreen(
             return localTrackingTitle(work.title, manga.title, manga.source, manga.url, sources) {
                 sourceManager.getOrStub(manga.source).name
             }
+        }
+
+        internal val firstTracker = trackPreferences.firstShownTracker().stateIn(screenModelScope)
+
+        fun showFirst(item: TrackItem, first: Boolean) {
+            trackPreferences.firstShownTracker().set(if (first) item.tracker.id else 0L)
         }
 
         fun openLocalStatusDialog() {
@@ -999,7 +1028,7 @@ data class TrackInfoDialogHomeScreen(
                     lastChapterUrl = matchingChapter?.url,
                     lastChapterLabel = LocalTrackingManualProgressPolicy.chapterLabel(chapterNumber, matchingChapter?.name),
                     lastProgressAt = chapterNumber?.let { now },
-                    startDate = work.startDate ?: now.takeIf { nextStatus != LocalTrackedWorkStatus.PLANNED },
+                    startDate = LocalTrackingActionPolicy.startDateForStatus(nextStatus, now, work),
                     finishDate = work.finishDate.takeIf { nextStatus == LocalTrackedWorkStatus.COMPLETED }
                         ?: now.takeIf { nextStatus == LocalTrackedWorkStatus.COMPLETED },
                     updatedAt = now,
@@ -1015,7 +1044,27 @@ data class TrackInfoDialogHomeScreen(
 
         fun openLocalReconciliationDialog() {
             if (state.value.localWork != null && state.value.trackItems.any { it.track != null }) {
-                mutableState.update { it.copy(showLocalReconciliationDialog = true) }
+                mutableState.update {
+                    it.copy(
+                        showLocalReconciliationDialog = true,
+                        syncChoices = emptyMap(),
+                        syncSkipped = emptySet(),
+                        syncFailed = emptySet(),
+                        syncSignIns = it.signIns(),
+                    )
+                }
+                screenModelScope.launch {
+                    val work = state.value.localWork ?: return@launch
+                    val cleared = try {
+                        TrackingSyncPolicy.clearedHere(work, earlierTrackingValues.value.getForManga(mangaId, work.id))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        logcat(LogPriority.WARN) { "Could not check which details were cleared" }
+                        return@launch
+                    }
+                    mutableState.update { it.copy(syncSkipped = it.syncSkipped + cleared) }
+                }
             }
         }
 
@@ -1023,25 +1072,124 @@ data class TrackInfoDialogHomeScreen(
             mutableState.update { it.copy(showLocalReconciliationDialog = false) }
         }
 
-        fun importExternalMetadata(item: TrackItem) {
-            val external = item.track ?: return
-            val work = state.value.localWork ?: return
-            dismissLocalReconciliationDialog()
+        fun chooseSyncValue(field: TrackWriteField, value: TrackingSyncPolicy.Value?) {
+            mutableState.update { it.copy(syncChoices = if (value == null) it.syncChoices - field else it.syncChoices + (field to value)) }
+        }
+
+        fun skipSyncField(field: TrackWriteField, skip: Boolean) {
+            mutableState.update { it.copy(syncSkipped = if (skip) it.syncSkipped + field else it.syncSkipped - field) }
+        }
+
+        /** Writes what the sync dialog shows. What couldn't be written stays there, still chosen, to try again. */
+        fun syncWithTrackers() {
+            val shown = state.value
+            val work = shown.localWork ?: return
+            val differences = TrackingSyncPolicy.differences(work, shown.trackItems)
+            val plan = TrackingSyncPolicy.plan(work, shown.trackItems, differences, shown.syncChoices, shown.syncSkipped)
+            if (plan.isEmpty || plan.datesReversed) return
             runLocalTrackingAction {
-                localTrackerRepository.upsertWork(
-                    LocalTrackingReconciliationPolicy.mergeIntoLocal(
-                        work,
-                        LocalTrackingReconciliationPolicy.externalSnapshot(external, item.tracker),
-                    ),
-                )
+                // Changed since it was shown, so the dialog shows the new differences instead
+                if (localTrackerRepository.getWork(work.id) != work) return@runLocalTrackingAction
+                // Chosen while looking at another account
+                val signIns = shown.signIns()
+                if (signIns != shown.syncSignIns) {
+                    refreshTrackers()
+                    mutableState.update { it.copy(syncSignIns = signIns, syncChoices = emptyMap()) }
+                    return@runLocalTrackingAction
+                }
+                if (plan.changesLocal) localTrackerRepository.upsertWork(plan.local.copy(updatedAt = System.currentTimeMillis()))
+                val outbound = TrackingSyncPolicy.outbound(work, differences, shown.syncChoices)
+                val failed = plan.trackers.filter { (id, fields) ->
+                    val item = shown.trackItems.first { it.tracker.id == id }
+                    sendFields(item, outbound, item.track!!, fields, confirmed = true).isNotEmpty()
+                }.keys
+                if (failed.isNotEmpty()) refreshTrackers()
+                mutableState.update { it.copy(syncFailed = failed, showLocalReconciliationDialog = failed.isNotEmpty()) }
+                if (failed.isEmpty()) withUIContext { application.toast(KMR.strings.tracking_sync_done) }
             }
         }
 
-        fun exportLocalMetadata(item: TrackItem) {
-            val external = item.track ?: return
-            val work = state.value.localWork ?: return
+        fun openEarlierValues() {
+            mutableState.update { it.copy(showEarlierValues = true, earlierValues = null) }
+            screenModelScope.launch { loadEarlierValues() }
+        }
+
+        fun dismissEarlierValues() {
+            mutableState.update { it.copy(showEarlierValues = false) }
+        }
+
+        private suspend fun loadEarlierValues() {
+            val values = try {
+                earlierTrackingValues.value.getForManga(mangaId, state.value.localWork?.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                logcat(LogPriority.ERROR) { "Could not load the earlier tracking values" }
+                withUIContext { application.toast(MR.strings.unknown_error) }
+                dismissEarlierValues()
+                return
+            }
+            mutableState.update { it.copy(earlierValues = values) }
+        }
+
+        /** Puts a replaced value back. The value it replaces joins the list, so this can be undone the same way. */
+        fun restoreEarlierValue(earlier: EarlierTrackingValue) {
             runLocalTrackingAction {
-                sendFields(item, work, external)
+                val restored = if (earlier.trackerId == null) restoreLocalValue(earlier) else restoreTrackerValue(earlier)
+                if (restored) {
+                    refreshLocalTrackedWork()
+                    withUIContext { application.toast(KMR.strings.earlier_values_restored) }
+                }
+                loadEarlierValues()
+            }
+        }
+
+        private suspend fun restoreLocalValue(earlier: EarlierTrackingValue): Boolean {
+            val work = state.value.localWork?.let { localTrackerRepository.getWork(it.id) } ?: return false
+            val updated = EarlierTrackingValuePolicy.restored(work, earlier)?.copy(updatedAt = System.currentTimeMillis()) ?: return false
+            val start = updated.startDate
+            val finish = updated.finishDate
+            if (start != null && finish != null && start > finish) {
+                withUIContext { application.toast(KMR.strings.local_tracking_date_order_error) }
+                return false
+            }
+            localTrackerRepository.upsertWork(updated)
+            sendLocalEdit(work, updated)
+            return true
+        }
+
+        private suspend fun restoreTrackerValue(earlier: EarlierTrackingValue): Boolean {
+            val item = state.value.trackItems.firstOrNull { it.tracker.id == earlier.trackerId } ?: return false
+            val track = item.track?.takeIf { it.remoteId == earlier.remoteId } ?: return false
+            val tracker = item.tracker
+            val signIn = tracker.signInRevision
+            val field = EarlierTrackingValuePolicy.writeField(earlier.field)
+            return withTrackedWrite(
+                tracker = tracker,
+                track = track,
+                field = field,
+                sourcePreferences = sourcePreferences,
+                previousStatus = track.status.takeIf { field == TrackWriteField.STATUS },
+                previousScore = if (field == TrackWriteField.SCORE) tracker.displayScore(track) else null,
+                previousChapterProgress = track.lastChapterRead.toInt().takeIf { field == TrackWriteField.CHAPTER_PROGRESS },
+                previousStartDate = track.startDate.takeIf { field == TrackWriteField.START_DATE },
+                previousFinishDate = track.finishDate.takeIf { field == TrackWriteField.FINISH_DATE },
+            ) {
+                val target = refreshForWrite(tracker, track, signIn)
+                val current = checkNotNull(target.toDomainTrack(idRequired = false))
+                // Different service statuses can map to the same local status.
+                if (field == TrackWriteField.STATUS) check(track.status == current.status)
+                check(TrackingSyncPolicy.trackerValue(field, item) == TrackingSyncPolicy.trackerValue(field, item.copy(track = current)))
+                if (field == TrackWriteField.START_DATE) check(!target.start_date_partial)
+                if (field == TrackWriteField.FINISH_DATE) check(!target.finish_date_partial)
+                when (earlier.field) {
+                    EarlierTrackingValue.Field.STATUS -> tracker.setRemoteStatusOnly(target, earlier.value.toDouble().toLong())
+                    EarlierTrackingValue.Field.CHAPTER -> tracker.setRemoteLastChapterRead(target, earlier.value.toDouble().toInt())
+                    EarlierTrackingValue.Field.SCORE ->
+                        tracker.setRemoteScore(target, checkNotNull(EarlierTrackingValuePolicy.scoreOption(item, earlier.value.toDouble())))
+                    EarlierTrackingValue.Field.START_DATE -> tracker.setRemoteStartDate(target, earlier.value.toLong())
+                    EarlierTrackingValue.Field.FINISH_DATE -> tracker.setRemoteFinishDate(target, earlier.value.toLong())
+                }
             }
         }
 
@@ -1063,44 +1211,51 @@ data class TrackInfoDialogHomeScreen(
             item: TrackItem,
             work: LocalTrackedWork,
             external: Track,
-            changes: Set<TrackWriteField>? = null,
-        ) {
+            changes: Set<TrackWriteField>,
+            confirmed: Boolean = false,
+        ): Set<TrackWriteField> {
             val tracker = item.tracker
             val signIn = tracker.signInRevision
 
-            // Services may submit the whole object. Never carry a failed setter into a later write.
             suspend fun remoteForWrite(): eu.kanade.tachiyomi.data.database.models.Track {
-                if (changes != null) check(trackPreferences.sendLocalEditsToTrackers().get())
-                val refreshed = checkNotNull(tracker.refreshExisting(external.toDbTrack()))
-                val returned = checkNotNull(refreshed.toDomainTrack(idRequired = false))
-                check(returned.remoteId == external.remoteId && returned.trackerId == tracker.id && returned.mangaId == mangaId)
-                val savedId = external.libraryId?.takeIf { it > 0L }
-                if (changes != null && tracker.refreshConfirmsLibraryId) check(savedId != null)
-                if (savedId != null && (tracker.refreshConfirmsLibraryId || (returned.libraryId ?: 0L) > 0L)) {
-                    check(returned.libraryId == savedId)
-                }
-                check(getTracks.await(mangaId).any { it.matchesTrackerLink(external) })
-                if (changes != null) check(trackPreferences.sendLocalEditsToTrackers().get())
-                check(tracker.isLoggedIn && tracker.signInRevision == signIn)
+                if (!confirmed) check(trackPreferences.sendLocalEditsToTrackers().get())
+                val refreshed = refreshForWrite(tracker, external, signIn, needsLibraryId = !confirmed)
+                if (!confirmed) check(trackPreferences.sendLocalEditsToTrackers().get())
                 return refreshed
             }
 
+            // The reader agreed to replace what was shown, not something newer
+            if (confirmed) {
+                val unchanged = try {
+                    val current = checkNotNull(remoteForWrite().toDomainTrack(idRequired = false))
+                    changes.all {
+                        if (it == TrackWriteField.STATUS) {
+                            external.status == current.status
+                        } else {
+                            TrackingSyncPolicy.trackerValue(it, item) == TrackingSyncPolicy.trackerValue(it, item.copy(track = current))
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                if (!unchanged) return changes
+            }
+
             val outboundChapter = LocalTrackingReconciliationPolicy.exportChapter(work.lastChapterNumber)
-            val outboundScore = LocalTrackingReconciliationPolicy.exportScore(tracker, work.score, external.score)
+            val outboundScore = LocalTrackingReconciliationPolicy.exportScore(tracker, work.score)
             val applicableFields = buildSet {
                 LocalTrackingReconciliationPolicy.externalStatus(tracker, work.status)?.let { add(TrackWriteField.STATUS) }
                 outboundChapter?.let { add(TrackWriteField.CHAPTER_PROGRESS) }
                 outboundScore?.let { add(TrackWriteField.SCORE) }
                 if (tracker.supportsReadingDates) {
-                    (work.startDate ?: 0L).takeIf { work.startDate != null || external.startDate > 0L }?.let { add(TrackWriteField.START_DATE) }
-                    (work.finishDate ?: 0L).takeIf { work.finishDate != null || external.finishDate > 0L }?.let { add(TrackWriteField.FINISH_DATE) }
+                    // Dates left blank here never clear the tracker's dates.
+                    work.startDate?.let { add(TrackWriteField.START_DATE) }
+                    work.finishDate?.let { add(TrackWriteField.FINISH_DATE) }
                 }
             }
-            val pendingFields = state.value.pendingExternalWrites[tracker.id]
-            val fieldsToAttempt = changes?.intersect(applicableFields) ?: LocalTrackingReconciliationPolicy.fieldsToAttempt(
-                applicableFields = applicableFields,
-                pendingFields = pendingFields,
-            )
+            val fieldsToAttempt = changes.intersect(applicableFields)
             var attemptedFields = 0
             val failedFields = mutableSetOf<TrackWriteField>()
             LocalTrackingReconciliationPolicy.externalStatus(tracker, work.status)
@@ -1111,13 +1266,11 @@ data class TrackInfoDialogHomeScreen(
                             tracker = tracker,
                             track = external,
                             field = TrackWriteField.STATUS,
+                            sourcePreferences = sourcePreferences,
                             previousStatus = external.status,
                         ) {
                             val target = remoteForWrite()
-                            if (changes != null && status == tracker.getCompletionStatus()) {
-                                check(target.total_chapters == 0L || target.last_chapter_read <= target.total_chapters)
-                            }
-                            tracker.setRemoteStatus(target, status)
+                            tracker.setRemoteStatusOnly(target, status)
                         }
                     ) {
                         failedFields += TrackWriteField.STATUS
@@ -1133,12 +1286,13 @@ data class TrackInfoDialogHomeScreen(
                     failedFields += TrackWriteField.CHAPTER_PROGRESS
                     return@let
                 }
-                if (changes == null || target.last_chapter_read < chapterNumber) {
+                if (confirmed || target.last_chapter_read < chapterNumber) {
                     attemptedFields++
                     val sent = withTrackedWrite(
                         tracker = tracker,
                         track = external,
                         field = TrackWriteField.CHAPTER_PROGRESS,
+                        sourcePreferences = sourcePreferences,
                         previousChapterProgress = target.last_chapter_read.toInt(),
                     ) {
                         tracker.setRemoteLastChapterRead(target, chapterNumber)
@@ -1154,6 +1308,7 @@ data class TrackInfoDialogHomeScreen(
                             tracker = tracker,
                             track = external,
                             field = TrackWriteField.SCORE,
+                            sourcePreferences = sourcePreferences,
                         ) {
                             tracker.setRemoteScore(remoteForWrite(), score)
                         }
@@ -1162,67 +1317,69 @@ data class TrackInfoDialogHomeScreen(
                     }
                 }
             if (tracker.supportsReadingDates) {
-                (work.startDate ?: 0L).takeIf {
-                    (work.startDate != null || external.startDate > 0L) && TrackWriteField.START_DATE in fieldsToAttempt
-                }?.let { startDate ->
+                work.startDate?.takeIf { TrackWriteField.START_DATE in fieldsToAttempt }?.let { startDate ->
                     attemptedFields++
                     if (!withTrackedWrite(
                             tracker = tracker,
                             track = external,
                             field = TrackWriteField.START_DATE,
+                            sourcePreferences = sourcePreferences,
                             previousStartDate = external.startDate,
                         ) {
-                            tracker.setRemoteStartDate(remoteForWrite(), startDate)
+                            val target = remoteForWrite()
+                            check(!target.start_date_partial)
+                            tracker.setRemoteStartDate(target, startDate.toTrackerDateMillis())
                         }
                     ) {
                         failedFields += TrackWriteField.START_DATE
                     }
                 }
-                (work.finishDate ?: 0L).takeIf {
-                    (work.finishDate != null || external.finishDate > 0L) && TrackWriteField.FINISH_DATE in fieldsToAttempt
-                }?.let { finishDate ->
+                work.finishDate?.takeIf { TrackWriteField.FINISH_DATE in fieldsToAttempt }?.let { finishDate ->
                     attemptedFields++
                     if (!withTrackedWrite(
                             tracker = tracker,
                             track = external,
                             field = TrackWriteField.FINISH_DATE,
+                            sourcePreferences = sourcePreferences,
                             previousFinishDate = external.finishDate,
                         ) {
-                            tracker.setRemoteFinishDate(remoteForWrite(), finishDate)
+                            val target = remoteForWrite()
+                            check(!target.finish_date_partial)
+                            tracker.setRemoteFinishDate(target, finishDate.toTrackerDateMillis())
                         }
                     ) {
                         failedFields += TrackWriteField.FINISH_DATE
                     }
                 }
             }
-            val outstanding = pendingFields.orEmpty() - fieldsToAttempt + failedFields
-            if (failedFields.isNotEmpty()) {
-                mutableState.update {
-                    it.copy(pendingExternalWrites = it.pendingExternalWrites + (tracker.id to outstanding))
-                }
+            if (!confirmed && failedFields.isNotEmpty()) {
                 withUIContext {
                     application.toast(
-                        application.stringResource(
-                            KMR.strings.local_tracking_export_partial,
-                            LocalTrackingReconciliationPolicy.completedFieldCount(attemptedFields, failedFields),
-                            failedFields.size,
-                        ),
+                        application.stringResource(KMR.strings.tracking_sync_partial, attemptedFields - failedFields.size, failedFields.size),
                     )
                 }
-            } else {
-                mutableState.update {
-                    if (outstanding.isEmpty()) {
-                        it.copy(pendingExternalWrites = it.pendingExternalWrites - tracker.id)
-                    } else {
-                        it.copy(pendingExternalWrites = it.pendingExternalWrites + (tracker.id to outstanding))
-                    }
-                }
-                if (changes == null && attemptedFields > 0) {
-                    withUIContext {
-                        application.toast(application.stringResource(KMR.strings.local_tracking_sent, tracker.name))
-                    }
-                }
             }
+            return failedFields
+        }
+
+        // Services may submit the whole object. Never carry a failed setter into a later write.
+        private suspend fun refreshForWrite(
+            tracker: Tracker,
+            external: Track,
+            signIn: Long,
+            needsLibraryId: Boolean = false,
+        ): eu.kanade.tachiyomi.data.database.models.Track {
+            val refreshed = checkNotNull(tracker.refreshExisting(external.toDbTrack()))
+            val returned = checkNotNull(refreshed.toDomainTrack(idRequired = false))
+            check(returned.remoteId == external.remoteId && returned.trackerId == tracker.id && returned.mangaId == mangaId)
+            val savedId = external.libraryId?.takeIf { it > 0L }
+            if (needsLibraryId && tracker.refreshConfirmsLibraryId) check(savedId != null)
+            if (savedId != null && (tracker.refreshConfirmsLibraryId || (returned.libraryId ?: 0L) > 0L)) {
+                check(returned.libraryId == savedId)
+            }
+            check(getTracks.await(mangaId).any { it.matchesTrackerLink(external) })
+            check(tracker.isLoggedIn && tracker.signInRevision == signIn)
+            return refreshed
         }
 
         fun saveLocalDetails(score: Double?, startDate: Long?, finishDate: Long?) {
@@ -1512,9 +1669,17 @@ data class TrackInfoDialogHomeScreen(
             val localVersions: List<LocalTrackingVersion>? = null,
             val showLocalReconciliationDialog: Boolean = false,
             val isLocalTrackingActionInProgress: Boolean = false,
-            val pendingExternalWrites: Map<Long, Set<TrackWriteField>> = emptyMap(),
+            val syncChoices: Map<TrackWriteField, TrackingSyncPolicy.Value> = emptyMap(),
+            val syncSkipped: Set<TrackWriteField> = emptySet(),
+            val syncFailed: Set<Long> = emptySet(),
+            val syncSignIns: Map<Long, Long> = emptyMap(),
+            val showEarlierValues: Boolean = false,
+            val earlierValues: List<EarlierTrackingValue>? = null,
             // KMK <--
-        )
+        ) {
+            // KMK: changes when an account does
+            fun signIns(): Map<Long, Long> = trackItems.associate { it.tracker.id to it.tracker.signInRevision }
+        }
     }
 }
 
@@ -1789,17 +1954,17 @@ private data class TrackDateSelectorScreen(
             val targetDate = Instant.ofEpochMilli(utcTimeMillis).toLocalDate(ZoneOffset.UTC)
 
             // Disallow future dates
-            if (targetDate > LocalDate.now(ZoneOffset.UTC)) return false
+            if (targetDate > LocalDate.now()) return false
 
             return when {
                 // Disallow setting start date after finish date
                 start && track.finishDate > 0 -> {
-                    val finishDate = Instant.ofEpochMilli(track.finishDate).toLocalDate(ZoneOffset.UTC)
+                    val finishDate = track.finishDate.toLocalTrackingDate()
                     targetDate <= finishDate
                 }
                 // Disallow setting finish date before start date
                 !start && track.startDate > 0 -> {
-                    val startDate = Instant.ofEpochMilli(track.startDate).toLocalDate(ZoneOffset.UTC)
+                    val startDate = track.startDate.toLocalTrackingDate()
                     startDate <= targetDate
                 }
                 else -> {
@@ -1810,17 +1975,17 @@ private data class TrackDateSelectorScreen(
 
         override fun isSelectableYear(year: Int): Boolean {
             // Disallow future years
-            if (year > LocalDate.now(ZoneOffset.UTC).year) return false
+            if (year > LocalDate.now().year) return false
 
             return when {
                 // Disallow setting start year after finish year
                 start && track.finishDate > 0 -> {
-                    val finishDate = Instant.ofEpochMilli(track.finishDate).toLocalDate(ZoneOffset.UTC)
+                    val finishDate = track.finishDate.toLocalTrackingDate()
                     year <= finishDate.year
                 }
                 // Disallow setting finish year before start year
                 !start && track.startDate > 0 -> {
-                    val startDate = Instant.ofEpochMilli(track.startDate).toLocalDate(ZoneOffset.UTC)
+                    val startDate = track.startDate.toLocalTrackingDate()
                     startDate.year <= year
                 }
                 else -> {

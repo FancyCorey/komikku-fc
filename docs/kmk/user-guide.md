@@ -20,7 +20,7 @@ At the end of setup, tap **Finish and show me how** to open **How to get manga**
 
 You supply your own extension store or read files from **Local**. See [Managing extensions](feature-guides/extensions.md) for installation and trust.
 
-<p align="center"><a href="diagrams/guide-flows/user-guide/get-manga.svg"><img src="diagrams/guide-flows/user-guide/get-manga.svg" width="275" alt="Diagram for Get manga"></a></p>
+<p align="center"><a href="diagrams/guide-flows/user-guide/get-manga.svg"><img src="diagrams/guide-flows/user-guide/get-manga.svg" width="275" alt="Install a trusted extension, find a title in Browse and add it to your library."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/setup-entry.png" width="280" alt="Get manga — Open the setup guide for adding a source"></p>
 <p align="center"><em>v0.9.3 development build · Open the setup guide for adding a source.</em></p>
@@ -55,7 +55,7 @@ Use **Focus** at the top of For You to narrow the page to a few tags for now: ta
 3. Tap **Rate** and choose Love, Like, Dislike, or Not interested. Tap **Track locally** to track the selection. With one card selected, you can also open the manga or compare versions.
 4. Read the completion message before leaving selection mode. Supported local changes also appear in Action History.
 
-<p align="center"><a href="diagrams/guide-flows/user-guide/top-picks-and-bulk-actions.svg"><img src="diagrams/guide-flows/user-guide/top-picks-and-bulk-actions.svg" width="278" alt="Diagram for Top Picks and bulk actions"></a></p>
+<p align="center"><a href="diagrams/guide-flows/user-guide/top-picks-and-bulk-actions.svg"><img src="diagrams/guide-flows/user-guide/top-picks-and-bulk-actions.svg" width="278" alt="Select manga in Top Picks to rate or track locally, then check the result."></a></p>
 
 <p align="center"><img src="visual-guide/top-picks-preference-actions.png" width="280" alt="Top Picks and bulk actions — Choose an action for the selected recommendations"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Choose an action for the selected recommendations.</em></p>
@@ -69,7 +69,7 @@ Use **Focus** at the top of For You to narrow the page to a few tags for now: ta
 
 Opening a bundle never adds manga automatically. Invalid structure and unresolved sources remain visible instead of being guessed.
 
-<p align="center"><a href="diagrams/guide-flows/user-guide/recommendation-bundles.svg"><img src="diagrams/guide-flows/user-guide/recommendation-bundles.svg" width="257" alt="Diagram for Recommendation bundles"></a></p>
+<p align="center"><a href="diagrams/guide-flows/user-guide/recommendation-bundles.svg"><img src="diagrams/guide-flows/user-guide/recommendation-bundles.svg" width="257" alt="Open a recommendation bundle and confirm the matching entries before adding them."></a></p>
 
 ### Group recommendations
 
@@ -78,7 +78,7 @@ Opening a bundle never adds manga automatically. Invalid structure and unresolve
 3. Review the progressive source rows. A row can time out or fail without removing results from another source.
 4. Open a source row to continue beyond its configured initial preview.
 
-<p align="center"><a href="diagrams/guide-flows/user-guide/group-recommendations.svg"><img src="diagrams/guide-flows/user-guide/group-recommendations.svg" width="274" alt="Diagram for Group recommendations"></a></p>
+<p align="center"><a href="diagrams/guide-flows/user-guide/group-recommendations.svg"><img src="diagrams/guide-flows/user-guide/group-recommendations.svg" width="274" alt="Start with a confirmed group and open a source row to see more results."></a></p>
 
 ## Recommendation settings
 
@@ -89,7 +89,7 @@ Opening a bundle never adds manga automatically. Invalid structure and unresolve
 
 On a wider screen, the list of entries stays beside the page you opened.
 
-<p align="center"><a href="diagrams/recommendation-settings/navigation.svg"><img src="diagrams/recommendation-settings/navigation.svg" width="259" alt="Open For You settings, choose a feature, and open its settings page."></a></p>
+<p align="center"><a href="diagrams/recommendation-settings/navigation.svg"><img src="diagrams/recommendation-settings/navigation.svg" width="259" alt="Open Recommendations in Settings, then choose a feature."></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.24/recommendation-settings.png" width="260" alt="Recommendation Settings first page with one entry per feature"></p>
 
@@ -172,16 +172,16 @@ Source evaluation samples how well a source fits your preferences and separately
 
 See [Sources to try and source priority](feature-guides/sources.md) for suggestion, filtering, and installation handoff states.
 
-<p align="center"><a href="diagrams/guide-flows/user-guide/sources-to-try.svg"><img src="diagrams/guide-flows/user-guide/sources-to-try.svg" width="275" alt="Diagram for Sources to try"></a></p>
+<p align="center"><a href="diagrams/guide-flows/user-guide/sources-to-try.svg"><img src="diagrams/guide-flows/user-guide/sources-to-try.svg" width="262" alt="Review a suggested source, install its extension and check the result"></a></p>
 
 <p align="center"><img src="visual-guide/sources-to-try-evaluation-mode.png" width="260" alt="Sources to try with ranked suggestions and hidden source names"></p>
 
 *From the v0.8.20-fix5 guide · Earlier layout for sorting source suggestions.*
 
-1. Open **Settings > Recommendations > Find new sources** and select **Suggested for you**.
-2. Review compatible non-installed source suggestions based on your taste and source evaluations.
-3. Choose a suggestion to install its extension using your selected installation method. Follow any prompts and check whether installation succeeded.
-4. Return to evaluation or For You after installation if the new source needs assessment.
+1. Open **Settings > Recommendations > Find new sources** and select **Suggested sources for you**.
+2. Review the suggested sources. Each one comes from an extension you haven’t installed.
+3. Select a suggestion and follow the installation prompts.
+4. Open **Browse > Extensions** to check the installation. Then return to **For You**.
 
 If the installed-source list or a network response is unavailable, the app shows an unavailable or failed state. The screen does not invent results when real source information is missing.
 
@@ -220,7 +220,7 @@ Open the reader's alternate-source chooser and select another source offering th
 
 While that reading pair is active, **Choose another source** lets you choose a chapter from the other source in either direction. Returning to the source you started from does not end the pair. If the pair is unavailable after the session ends, open the alternate-source chooser again. Switching does not add manga to your library or bypass reading-time restrictions. See [Switch between sources](feature-guides/reading.md#switch-between-sources) for the complete steps.
 
-<p align="center"><a href="diagrams/guide-flows/user-guide/switch-between-sources.svg"><img src="diagrams/guide-flows/user-guide/switch-between-sources.svg" width="267" alt="Diagram for Switch between sources"></a></p>
+<p align="center"><a href="diagrams/guide-flows/user-guide/switch-between-sources.svg"><img src="diagrams/guide-flows/user-guide/switch-between-sources.svg" width="267" alt="Review the suggested chapter on the other source and switch again from the reader."></a></p>
 
 <p align="center"><img src="visual-guide/reading-schedule.png" width="260" alt="Reading schedule with recurring time windows"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Choose recurring reading windows.</em></p>
@@ -236,7 +236,7 @@ While that reading pair is active, **Choose another source** lets you choose a c
 
 The action is unavailable when no valid read position exists.
 
-<p align="center"><a href="diagrams/guide-flows/user-guide/jump-to-last-read.svg"><img src="diagrams/guide-flows/user-guide/jump-to-last-read.svg" width="252" alt="Diagram for Jump to last read"></a></p>
+<p align="center"><a href="diagrams/guide-flows/user-guide/jump-to-last-read.svg"><img src="diagrams/guide-flows/user-guide/jump-to-last-read.svg" width="252" alt="Jump to last read scrolls the chapter list to the saved position."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/jump-to-last-read.png" width="300" alt="Jump to last read — Tap the clock with the arrow beside Filter"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Tap the clock with the arrow beside Filter.</em></p>
@@ -251,7 +251,7 @@ In v0.8.25 the reader's schedule dialog also has an **Enable reading schedule** 
 
 The schedule is off by default. If you open the reader during a restricted time, reading is blocked immediately. If the restriction begins while you are reading, the visible grace message explains whether you may finish the current chapter. Switching chapters cannot bypass the restriction.
 
-<p align="center"><a href="diagrams/guide-flows/user-guide/reading-schedule.svg"><img src="diagrams/guide-flows/user-guide/reading-schedule.svg" width="395" alt="Diagram for Reading schedule"></a></p>
+<p align="center"><a href="diagrams/guide-flows/user-guide/reading-schedule.svg"><img src="diagrams/guide-flows/user-guide/reading-schedule.svg" width="395" alt="Reading schedule checks whether a new chapter may open at the current time."></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.25/reader-schedule-enable-switch.png" width="280" alt="Reading schedule — Add a time window for reading"></p>
 <p align="center"><em>v0.8.25 development build · Add a time window for reading.</em></p>
@@ -276,7 +276,7 @@ Tap the download card when it appears to see the [download queue](feature-guides
 
 In v0.8.25, **More > About** has two sections. **Komikku FC** has **What's new in Komikku FC** (a few highlights first, then the full notes for each version), What's coming, the Komikku FC privacy notes, licenses and this repository. **Original Komikku** has **What's new in Komikku**, the original project's release notes, fetched from GitHub, Help translate, Komikku's privacy policy (written for the original app), Sponsor, the website, Discord and GitHub. The Sponsor item reads **Sponsor the original developer**.
 
-<p align="center"><a href="diagrams/guide-flows/user-guide/about-and-the-original-komikku.svg"><img src="diagrams/guide-flows/user-guide/about-and-the-original-komikku.svg" width="460" alt="Diagram for About and the original Komikku"></a></p>
+<p align="center"><a href="diagrams/guide-flows/user-guide/about-and-the-original-komikku.svg"><img src="diagrams/guide-flows/user-guide/about-and-the-original-komikku.svg" width="460" alt="About separates Komikku FC changes from the original Komikku release notes."></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.25/about-komikku-fc.png" width="260" alt="About page, Komikku FC section"></p>
 <p align="center"><em>v0.8.25 · The Komikku FC section of About.</em></p>
@@ -296,7 +296,7 @@ See [Name hiding and exports](feature-guides/sharing.md) for presentation privac
 
 Name hiding (**Settings > Advanced > Developer tools > Hide source names and related labels**) replaces supported source names and other labels with neutral text. It does not change saved data, actions, source requests, or network behavior. Download queue headings use neutral source labels too. Chapter titles and artwork remain visible. Review the whole screenshot before sharing it.
 
-<p align="center"><a href="diagrams/guide-flows/user-guide/name-hiding-and-action-history.svg"><img src="diagrams/guide-flows/user-guide/name-hiding-and-action-history.svg" width="480" alt="Diagram for Name hiding and Action History"></a></p>
+<p align="center"><a href="diagrams/guide-flows/user-guide/name-hiding-and-action-history.svg"><img src="diagrams/guide-flows/user-guide/name-hiding-and-action-history.svg" width="480" alt="Use Undo from Action history if the change supports it."></a></p>
 
 <p align="center"><img src="visual-guide/browse-evaluation-mode.png" width="260" alt="Browse with source names replaced by name hiding"></p>
 
@@ -339,6 +339,8 @@ Recognition runs on the device. The extracted text stays on the device, is exclu
 
 ## Backup and restore
 
+To keep two devices up to date, see [Choose what to sync](feature-guides/backups.md#choose-what-to-sync). Version 0.9.7 adds optional sync for local tracking and pages you save from For You. Update both devices before using these options.
+
 See [Backup and restore](feature-guides/backups.md) for choosing what to save, protecting your file, and checking partial restore results.
 
 Backups can include ratings, recommendation choices, linked and preferred versions, source-quality information, and Local Tracking. Source evaluation results and run history are not included.
@@ -377,7 +379,7 @@ Choose the ordinary installer under **Settings > Advanced > Extensions > Extensi
 - A source-specific error should be retried or reassessed independently; it should not require clearing app data.
 - Backup and restore protect supported local app data, but they are not a substitute for reversing tracker writes, extension installation, or other external effects.
 
-<p align="center"><a href="diagrams/guide-flows/user-guide/privacy-and-troubleshooting.svg"><img src="diagrams/guide-flows/user-guide/privacy-and-troubleshooting.svg" width="274" alt="Diagram for Privacy and troubleshooting"></a></p>
+<p align="center"><a href="diagrams/guide-flows/user-guide/privacy-and-troubleshooting.svg"><img src="diagrams/guide-flows/user-guide/privacy-and-troubleshooting.svg" width="274" alt="Review the whole screenshot even with name hiding enabled."></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Privacy and troubleshooting — Check which names are hidden before sharing"></p>
 <p align="center"><em>v0.8.24 · Check which names are hidden before sharing.</em></p>

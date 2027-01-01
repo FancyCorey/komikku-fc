@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.download
 
 import com.hippo.unifile.UniFile
+import eu.kanade.tachiyomi.util.lang.Hash
 import eu.kanade.tachiyomi.util.storage.DiskUtil.NOMEDIA_FILE
 import kotlinx.coroutines.CancellationException
 import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
@@ -52,7 +53,13 @@ private fun localFileKey(file: File, attrs: BasicFileAttributes): Any? {
     return stat.st_dev to stat.st_ino
 }
 
+/** What a cleanup would delete. Only the files in [found] may then be deleted. */
+internal data class OutsideLibraryDownloads(val downloads: Int, val titles: Int, val incomplete: Boolean, val found: Set<String>)
+
+/** With [countOnly] the same checks run, but nothing is deleted. With [only], every other file is kept. */
 internal class CleanupCounts(
+    private val countOnly: Boolean = false,
+    private val only: Set<String>? = null,
     private val identity: (File, BasicFileAttributes) -> Any? = ::localFileKey,
 ) {
     private fun File.stamp(directory: Boolean = false): FileStamp? {
@@ -84,6 +91,20 @@ internal class CleanupCounts(
         return FileStamp(id, FileTime.fromMillis(modified), size)
     }
 
+    // Bind confirmation to the counted file versions, including every page in a directory.
+    private fun UniFile.confirmed(stamp: FileStamp, pages: Map<File, FileStamp> = emptyMap()): Boolean {
+        if (!countOnly && only == null) return true
+        val token = Hash.sha256(
+            buildString {
+                append(uri).append('\u0000').append(stamp)
+                for ((file, version) in pages.toSortedMap()) {
+                    append('\u0000').append(file.name).append('\u0000').append(version)
+                }
+            },
+        )
+        return if (countOnly) found.add(token) else token in only.orEmpty()
+    }
+
     private suspend fun UniFile.deleteVerifiedDownload(
         parent: UniFile,
         name: String,
@@ -98,7 +119,8 @@ internal class CleanupCounts(
                 val before = archive.stamp() ?: return null
                 if (!eligible() || archive.stamp() != before) return null
                 if (!outsideLibrary() || archive.stamp() != before) return null
-                return archive.delete()
+                if (!confirmed(before)) return null
+                return countOnly || archive.delete()
             }
             // A provider may cache attributes on the originally listed object. Resolve the current document.
             val before = documentStamp() ?: return null
@@ -106,7 +128,8 @@ internal class CleanupCounts(
             val current = parent.findFile(name) ?: return null
             if (!current.isFile || current.name != name || current.documentStamp() != before) return null
             if (!outsideLibrary()) return null
-            return current.delete()
+            if (!confirmed(before)) return null
+            return countOnly || current.delete()
         }
         if (!isDirectory) return null
         // Document providers have no empty-directory-only delete. Keep the entire chapter in that case.
@@ -115,6 +138,8 @@ internal class CleanupCounts(
         val before = directory.chapterFiles() ?: return null
         if (!eligible() || directory.chapterFiles() != before) return null
         if (!outsideLibrary()) return null
+        if (!confirmed(before.directory, before.children)) return null
+        if (countOnly) return true
         // File.delete refuses nonempty directories, including when a new child arrives during removal.
         for ((child, stamp) in before.children) {
             if (child.stamp() != stamp || !child.delete()) return false
@@ -126,6 +151,7 @@ internal class CleanupCounts(
     var titles = 0
     var downloads = 0
     var incomplete = false
+    val found = mutableSetOf<String>()
 
     suspend fun deleteKnownDownloads(
         folder: UniFile,
@@ -142,7 +168,11 @@ internal class CleanupCounts(
                 val deleted = file.deleteVerifiedDownload(folder, name, outsideLibrary) {
                     stillEligible(name, file)
                 } ?: continue
-                if (deleted) removed.add(name) else incomplete = true
+                when {
+                    !deleted -> incomplete = true
+                    countOnly -> downloads++
+                    else -> removed.add(name)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

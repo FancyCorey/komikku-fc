@@ -1413,6 +1413,18 @@ class LocalTrackerRepositoryTest {
     }
 
     @Test
+    fun `resuming a work with unknown start does not invent a new start date`() = runTest {
+        val repository = repository()
+        repository.upsertWork(work().copy(lastChapterNumber = 20.0, startDate = null))
+        repository.recordPendingProgress("work-1", 1, 21.0, "Chapter 21", 4_000)
+        assertNull(repository.getWork("work-1")!!.startDate)
+        repository.recordProgress("work-1", 1, 22.0, "/22", "Chapter 22", 5_000)
+        val resumed = repository.getWork("work-1")!!
+        assertEquals(22.0, resumed.lastChapterNumber)
+        assertNull(resumed.startDate)
+    }
+
+    @Test
     fun `pending progress advances monotonically until a source chapter is resolved`() = runTest {
         val repository = repository()
         repository.upsertWork(work().copy(status = LocalTrackedWorkStatus.PLANNED))

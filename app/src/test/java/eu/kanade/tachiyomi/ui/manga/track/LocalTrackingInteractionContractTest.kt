@@ -99,48 +99,4 @@ class LocalTrackingInteractionContractTest {
         assertTrue(dateBranch >= 0 && picker > dateBranch && editorWindow > picker)
         assertTrue(editor.substring(0, editorWindow).trimEnd().endsWith("} else {"))
     }
-
-    @Test
-    fun partialExternalReconciliationKeepsTheDialogOpenForRetry() {
-        val export = screenModel.substringAfter("fun exportLocalMetadata(")
-            .substringBefore("fun saveLocalDetails(")
-        assertTrue(
-            !export.substringBefore("runLocalTrackingAction").contains("dismissLocalReconciliationDialog()"),
-            "reconciliation must remain open while remote writes are attempted",
-        )
-        assertTrue("if (failedFields.isNotEmpty())" in export)
-        assertTrue("pendingExternalWrites" in export)
-        assertTrue("dismissLocalReconciliationDialog()" !in export)
-        assertTrue("it.pendingExternalWrites - tracker.id" in export)
-        assertTrue("onDismissRequest = screenModel::dismissLocalReconciliationDialog" in screenModel)
-    }
-
-    @Test
-    fun reconciliationPreviewUsesTheInputsPassedToTheTracker() {
-        val comparison = File("src/main/java/eu/kanade/presentation/track/LocalTrackingReconciliationDialog.kt").readText()
-        val tracker = File("src/main/java/eu/kanade/tachiyomi/data/track/BaseTracker.kt").readText()
-        val export = screenModel.substringAfter("fun exportLocalMetadata(").substringBefore("fun saveLocalDetails(")
-        assertTrue("LocalTrackingReconciliationPolicy.exportChapter(work.lastChapterNumber)" in comparison)
-        assertTrue("LocalTrackingReconciliationPolicy.exportChapter(work.lastChapterNumber)" in export)
-        assertTrue("LocalTrackingReconciliationPolicy.exportScore(tracker, localScore, track.score)" in comparison)
-        assertTrue("LocalTrackingReconciliationPolicy.exportScore(tracker, work.score, external.score)" in export)
-        assertTrue("tracker.refreshExisting(external.toDbTrack())" in export)
-        assertTrue("check(returned.libraryId == savedId)" in export)
-        assertTrue("val target = remoteForWrite()" in export)
-        val progress = export.substringAfter("outboundChapter?.takeIf").substringBefore("outboundScore")
-        val advance = progress.indexOf("changes == null || target.last_chapter_read < chapterNumber")
-        assertTrue(advance >= 0 && progress.indexOf("withTrackedWrite(") > advance)
-        assertTrue("tracker.setRemoteLastChapterRead(target, chapterNumber)" in export)
-        assertTrue("track.last_chapter_read = chapterNumber.toDouble()" in tracker)
-        assertTrue("tracker.setRemoteScore(remoteForWrite(), score)" in export)
-        assertTrue("track.score = indexToScore(getScoreList().indexOf(scoreString))" in tracker)
-    }
-
-    @Test
-    fun partialExternalReconciliationUsesTheSharedRetryPolicyOwner() {
-        val export = screenModel.substringAfter("fun exportLocalMetadata(")
-            .substringBefore("fun saveLocalDetails(")
-        assertTrue("LocalTrackingReconciliationPolicy.fieldsToAttempt" in export)
-        assertTrue("LocalTrackingReconciliationPolicy.completedFieldCount" in export)
-    }
 }

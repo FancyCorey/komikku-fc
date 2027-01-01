@@ -198,6 +198,13 @@
     <states>selected encoded restored partial failed</states>
     <privacy screenshot="approved">Backups can include selected library, reading, tracking, and account settings. Check the backup options and keep the file private.</privacy>
   </feature>
+  <feature id="optional-sync" route="settings/data/sync">
+    <purpose>In the v0.9.7 preview, choose Tracked manga and Saved For You pages independently. Review tracking changes before the first merge. Save visible recommendations from the For You menu.</purpose>
+    <documentation>docs/kmk/feature-guides/backups.md</documentation>
+    <owner>app/src/main/java/eu/kanade/tachiyomi/data/sync/optional/OptionalSync.kt</owner>
+    <states>disabled pending-review deferred merged conflict unavailable</states>
+    <privacy>Both options start off. Saved pages include manga addresses and source labels. Use sample data for screenshots.</privacy>
+  </feature>
   <feature id="extension-operations" route="browse/extensions">
     <purpose>Report recoverable extension failures and perform installation, removal, and export using supported methods. Fatal crashes are not guaranteed to be contained.</purpose>
     <documentation>docs/kmk/feature-guides/extensions.md</documentation>

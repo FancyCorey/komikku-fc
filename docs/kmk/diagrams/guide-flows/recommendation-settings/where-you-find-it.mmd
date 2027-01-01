@@ -1,10 +1,5 @@
-flowchart TD
-    N1["Main Settings"]
-    N2["For You settings"]
-    N3["Browse For You"]
-    N4["Gear"]
-    N5["Choose a feature page"]
-    N1 --> N2
-    N3 --> N4
-    N4 --> N2
-    N2 --> N5
+flowchart TB
+    A["Settings"] --> B["Recommendations"]
+    C["Browse → For You"] --> D["Tap the gear"]
+    D --> B
+    B --> E["Choose a feature"]

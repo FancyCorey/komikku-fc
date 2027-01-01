@@ -12,6 +12,7 @@ import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteDatabaseType
 import com.eygraber.sqldelight.androidx.driver.AndroidxSqliteDriver
 import com.eygraber.sqldelight.androidx.driver.DefaultAndroidxSqliteConnectionFactory
 import com.eygraber.sqldelight.androidx.driver.FileProvider
+import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.track.store.DelayedTrackingStore
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
@@ -190,7 +191,7 @@ class AppModule(val app: Application) : InjektModule {
         addSingletonFactory { DownloadCache(app) }
 
         addSingletonFactory { TrackerManager() }
-        addSingletonFactory { DelayedTrackingStore(app) }
+        addSingletonFactory { DelayedTrackingStore(app, get<TrackPreferences>()::queueOwner) }
 
         addSingletonFactory { ImageSaver(app) }
 

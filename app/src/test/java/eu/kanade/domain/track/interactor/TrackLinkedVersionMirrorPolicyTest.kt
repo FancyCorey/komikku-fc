@@ -40,6 +40,16 @@ class TrackLinkedVersionMirrorPolicyTest {
     }
 
     @Test
+    fun `reading never blanks a linked version's dates, while clearing one on purpose does`() {
+        val sibling = track(id = 2, mangaId = 2).copy(startDate = 10L, finishDate = 20L)
+        val read = TrackLinkedVersionMirrorPolicy.mirror(sibling, track(1, 1, chapter = 9.0))!!
+        assertEquals(10L to 20L, read.startDate to read.finishDate)
+
+        val cleared = TrackLinkedVersionMirrorPolicy.mirror(sibling, track(1, 1, chapter = 9.0), allowLower = true)!!
+        assertEquals(0L to 0L, cleared.startDate to cleared.finishDate)
+    }
+
+    @Test
     fun `the progress guard still wins over privacy on the reading path`() {
         val ahead = track(id = 2, mangaId = 2, chapter = 10.0)
         assertNull(TrackLinkedVersionMirrorPolicy.mirror(ahead, track(1, 1, chapter = 9.0).copy(private = true)))

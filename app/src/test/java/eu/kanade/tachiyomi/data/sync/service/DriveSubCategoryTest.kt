@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
+import eu.kanade.tachiyomi.data.backup.models.BackupTracking
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.alignCategories
 import eu.kanade.tachiyomi.data.sync.driveChanges
@@ -37,6 +38,21 @@ class DriveSubCategoryTest {
     }
 
     private fun merge(base: Backup?, local: Backup, remote: Backup) = DriveMerge.merge(base, local, remote, Backup(emptyList()), settings)
+
+    @Test
+    fun `blank tracker dates on one device never erase dates from the other`() {
+        fun device(read: Float, start: Long, finish: Long) = library("Manga", manga = mapOf(1 to listOf("Manga"))).also { backup ->
+            backup.backupManga.first().tracking = listOf(
+                BackupTracking(syncId = 2, libraryId = 3L, mediaId = 42L, lastChapterRead = read, startedReadingDate = start, finishedReadingDate = finish),
+            )
+        }
+        val ahead = device(read = 9f, start = 0L, finish = 0L)
+        val dated = device(read = 4f, start = 10L, finish = 20L)
+        for ((local, remote) in listOf(ahead to dated, dated to ahead)) {
+            val merged = merge(null, local, remote).backupManga.first().tracking.single()
+            listOf(merged.lastChapterRead, merged.startedReadingDate, merged.finishedReadingDate) shouldBe listOf(9f, 10L, 20L)
+        }
+    }
 
     private fun Backup.path(category: BackupCategory) = listOfNotNull(category.parent?.ifEmpty { null }, category.name).joinToString("/")
     private fun Backup.tree() = backupCategories.mapTo(sortedSetOf()) { path(it) }.toList()

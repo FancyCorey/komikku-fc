@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +35,10 @@ import exh.recs.settings.RecommendationsSettingsScreenModel
 import exh.recs.settings.SourceAutoArrangeHeader
 import exh.recs.settings.SourcePriorityItem
 import exh.recs.sourceprefs.RecommendationSourcePreferenceStore
+import exh.recs.trackerlists.TrackerListsArrange
+import exh.recs.trackerlists.TrackerListsScreenModel
+import exh.recs.trackerlists.TrackerListsSourceRow
+import exh.recs.trackerlists.TrackerListsSpot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
@@ -51,6 +57,8 @@ private val arrangementSaver = listSaver<ForYouArrangementSnapshot?, ArrayList<L
     restore = { ForYouArrangementSnapshot(it[0], it[1].toSet()) },
 )
 
+private const val TRACKER_LISTS_ROW = "tracker_lists"
+
 /**
  * Arrange the For You sources on the page itself. The same rows and the same model as Recommendation Settings > For You
  * feed (order, enable switch, like and dislike), so the stored order, its undo entry and the boosted top three behave
@@ -59,6 +67,9 @@ private val arrangementSaver = listSaver<ForYouArrangementSnapshot?, ArrayList<L
 @Composable
 internal fun ForYouArrangeSources(
     screenModel: RecommendationsSettingsScreenModel,
+    trackerLists: TrackerListsScreenModel,
+    showTrackerLists: Boolean,
+    onShowTrackerLists: (Boolean) -> Unit,
     displayedSourceIds: List<Long>,
     onDone: (arrangementChanged: Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -106,13 +117,47 @@ internal fun ForYouArrangeSources(
         screenModel.setSourceOrder(sourcesState.map { it.id }, /* KMK --> */ movedSourceId = item.id /* KMK <-- */)
     }
 
-    val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        val fromId = from.key as? Long ?: return@rememberReorderableLazyListState
-        val toId = to.key as? Long ?: return@rememberReorderableLazyListState
-        val fromIndex = sourcesState.indexOfFirst { it.id == fromId }
-        val toIndex = sourcesState.indexOfFirst { it.id == toId }
-        if (fromIndex == -1 || toIndex == -1) return@rememberReorderableLazyListState
-        moveSource(fromIndex, toIndex.coerceIn(0, sourcesState.lastIndex))
+    // The tracker lists are one more row here. Null when they are hidden or every tracker is off.
+    val trackerListsState by trackerLists.state.collectAsState()
+    val displayed = remember(displayedSourceIds) { displayedSourceIds.toSet() }
+    var trackerIndex by remember { mutableIntStateOf(trackerListsState.spot.indexAmong(displayOrder.map { it.id }, displayed)) }
+    val rows: List<Any> = if (trackerListsState.visible) {
+        sourcesState.toMutableList<Any>().apply { add(trackerIndex.coerceIn(0, size), TRACKER_LISTS_ROW) }
+    } else {
+        sourcesState.toList()
+    }
+    fun rowKey(row: Any): Any = (row as? eu.kanade.tachiyomi.source.Source)?.id ?: row
+
+    fun moveRow(fromKey: Any, toKey: Any) {
+        if (!canEdit) return
+        val shown: List<Any> = if (trackerListsState.visible) {
+            sourcesState.toMutableList<Any>().apply { add(trackerIndex.coerceIn(0, size), TRACKER_LISTS_ROW) }
+        } else {
+            sourcesState.toList()
+        }
+        val keys = shown.map(::rowKey).toMutableList()
+        val from = keys.indexOf(fromKey)
+        val to = keys.indexOf(toKey)
+        if (from == -1 || to == -1 || from == to) return
+        keys.add(to, keys.removeAt(from))
+        val sourceIds = keys.filterIsInstance<Long>()
+        // A source that only passes the tracker lists keeps its own place.
+        if (fromKey is Long) moveSource(sourcesState.indexOfFirst { it.id == fromKey }, sourceIds.indexOf(fromKey))
+        if (trackerListsState.visible) {
+            trackerIndex = keys.indexOf(TRACKER_LISTS_ROW)
+            val spot = TrackerListsSpot.at(trackerIndex, sourceIds, displayed)
+            if (spot != TrackerListsSpot.at(trackerListsState.spot.indexAmong(sourceIds, displayed), sourceIds, displayed)) trackerLists.place(spot)
+        }
+    }
+
+    val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to -> moveRow(from.key, to.key) }
+
+    LaunchedEffect(trackerListsState.spot, displayed, displayOrder, reorderableState.isAnyItemDragging) {
+        if (reorderableState.isAnyItemDragging) return@LaunchedEffect
+        val ids = displayOrder.map { it.id }
+        val saved = trackerListsState.spot.indexAmong(ids, displayed)
+        // Sources missing from the page don't count, so keep the row where it was dropped if that is the same spot.
+        if (TrackerListsSpot.at(trackerIndex, ids, displayed) != TrackerListsSpot.at(saved, ids, displayed)) trackerIndex = saved
     }
 
     LaunchedEffect(displayOrder, reorderableState.isAnyItemDragging) {
@@ -147,6 +192,15 @@ internal fun ForYouArrangeSources(
     BackHandler(onBack = finish)
 
     Column(modifier = modifier.fillMaxSize()) {
+        PrimaryTabRow(selectedTabIndex = if (showTrackerLists) 1 else 0) {
+            listOf(MR.strings.label_sources, KMR.strings.for_you_tracker_lists_tab).forEachIndexed { index, label ->
+                Tab(
+                    selected = showTrackerLists == (index == 1),
+                    onClick = { onShowTrackerLists(index == 1) },
+                    text = { Text(stringResource(label)) },
+                )
+            }
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
@@ -155,13 +209,21 @@ internal fun ForYouArrangeSources(
                 .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
         ) {
             Text(
-                text = stringResource(KMR.strings.rec_arrange_sources_hint),
+                text = stringResource(if (showTrackerLists) KMR.strings.for_you_tracker_lists_hint else KMR.strings.rec_arrange_sources_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = finish, enabled = !finishing && !isSaving) {
                 Text(text = stringResource(KMR.strings.rec_arrange_sources_done))
             }
+        }
+        if (showTrackerLists && !exitReadFailed) {
+            TrackerListsArrange(
+                screenModel = trackerLists,
+                middle = (if (displayedSourceIds.isEmpty()) sourcesState.size else displayedSourceIds.size).let { (it + 1) / 2 },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
         }
         if (readFailed || exitReadFailed || state.sourceSelectionReadFailed) {
             Row(
@@ -199,7 +261,17 @@ internal fun ForYouArrangeSources(
         )
         // KMK <--
         LazyColumn(state = lazyListState, modifier = Modifier.weight(1f)) {
-            items(items = sourcesState, key = { it.id }) { source ->
+            items(items = rows, key = ::rowKey) { row ->
+                val rowIndex = rows.indexOf(row)
+                val moveUp = rows.getOrNull(rowIndex - 1)?.let { above -> { moveRow(rowKey(row), rowKey(above)) } }
+                val moveDown = rows.getOrNull(rowIndex + 1)?.let { below -> { moveRow(rowKey(row), rowKey(below)) } }
+                val source = row as? eu.kanade.tachiyomi.source.Source
+                if (source == null) {
+                    ReorderableItem(reorderableState, rowKey(row)) {
+                        TrackerListsSourceRow(trackerListsState.shown, onMoveUp = moveUp, onMoveDown = moveDown)
+                    }
+                    return@items
+                }
                 val index = sourcesState.indexOfFirst { it.id == source.id }
                 val installedKey = RecommendationSourcePreferenceStore.installedKey(source.id)
                 val reaction = exh.recs.sourceprefs.SourceReactions.reactionOf(
@@ -234,16 +306,8 @@ internal fun ForYouArrangeSources(
                             }
                         },
                         // KMK <--
-                        onMoveUp = if (index > 0) {
-                            { moveSource(index, index - 1) }
-                        } else {
-                            null
-                        },
-                        onMoveDown = if (index < sourcesState.lastIndex) {
-                            { moveSource(index, index + 1) }
-                        } else {
-                            null
-                        },
+                        onMoveUp = moveUp,
+                        onMoveDown = moveDown,
                     )
                 }
             }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -73,6 +74,11 @@ class LocalTrackingDecimalDialogsDeviceTest {
             assertEquals(listOf(5.5), saved)
             saved.clear()
         }
+        val chapter = compose.onNode(hasSetTextAction())
+        chapter.performClick()
+        compose.waitForIdle()
+        chapter.assertIsDisplayed()
+        compose.onNodeWithText(saveLabel).assertIsDisplayed()
         exerciseDecimalInput(
             saveLabel = saveLabel,
             saved = saved,

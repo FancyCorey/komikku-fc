@@ -71,6 +71,17 @@ class TrackerEntryCoexistenceTest {
     }
 
     @Test
+    fun `the tracker shown first moves up and the rest keep their order`() {
+        val items = listOf(trackItem(1L, "AniList"), trackItem(2L, "MyAnimeList"), trackItem(3L, "Kitsu"))
+        fun order(first: Long) = TrackerEntry.build(items, null, first).drop(1).map { (it as TrackerEntry.External).item.tracker.id }
+
+        assertEquals(listOf(3L, 1L, 2L), order(3L))
+        assertEquals(listOf(1L, 2L, 3L), order(0L))
+        // Signed out
+        assertEquals(listOf(1L, 2L, 3L), order(9L))
+    }
+
+    @Test
     fun `an empty tracker list still produces the Local entry, unaffected`() {
         val work = localWork()
 
@@ -88,7 +99,7 @@ class TrackerEntryCoexistenceTest {
         val entries = TrackerEntry.build(items, null)
 
         assertEquals(3, entries.size)
-        val local = entries.last() as TrackerEntry.Local
+        val local = entries.first() as TrackerEntry.Local
         assertEquals(null, local.work)
         val externals = entries.filterIsInstance<TrackerEntry.External>()
         assertEquals(items, externals.map { it.item })

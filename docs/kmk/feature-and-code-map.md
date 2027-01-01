@@ -10,7 +10,7 @@ Open **How to get manga** from setup or the empty Library. The Library checklist
 
 **States to preserve:** no store, no extension, empty library, completed step, dismissed checklist.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/getting-started.svg"><img src="diagrams/guide-flows/feature-and-code-map/getting-started.svg" width="266" alt="Diagram for Getting started"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/getting-started.svg"><img src="diagrams/guide-flows/feature-and-code-map/getting-started.svg" width="266" alt="Follow the Library checklist to install a trusted extension and add your first manga."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.0/library-get-started.png" width="280" alt="Getting started — Start with the Library checklist"></p>
 <p align="center"><em>v0.9.0 development build · Start with the Library checklist.</em></p>
@@ -36,7 +36,7 @@ Review combined top matches; export or import a validated recommendation set.
 
 **States to preserve:** loaded, partial, export chooser, import review, invalid, library-add result.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/top-picks-and-recommendation-bundles.svg"><img src="diagrams/guide-flows/feature-and-code-map/top-picks-and-recommendation-bundles.svg" width="480" alt="Diagram for Top Picks and recommendation bundles"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/top-picks-and-recommendation-bundles.svg"><img src="diagrams/guide-flows/feature-and-code-map/top-picks-and-recommendation-bundles.svg" width="480" alt="Export a recommendation bundle from Top Picks. The recipient reviews matches before adding titles."></a></p>
 
 <p align="center"><img src="visual-guide/top-picks-preference-actions.png" width="280" alt="Top Picks and recommendation bundles — Select a manga to see preference actions"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Select a manga to see preference actions.</em></p>
@@ -49,7 +49,7 @@ Find related manga for a rated or linked group with progressive source rows.
 
 **States to preserve:** loading, partial, loaded, row timeout, row error, cancelled.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/group-recommendations.svg"><img src="diagrams/guide-flows/feature-and-code-map/group-recommendations.svg" width="269" alt="Diagram for Group recommendations"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/group-recommendations.svg"><img src="diagrams/guide-flows/feature-and-code-map/group-recommendations.svg" width="269" alt="Results appear by source. A failed source does not remove results from the others."></a></p>
 
 <p align="center"><img src="visual-guide/group-recommendations.png" width="280" alt="Group recommendations — Review suggestions for a group"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Review suggestions for a group.</em></p>
@@ -127,7 +127,7 @@ Suggest non-installed sources from taste and evaluation signals.
 
 **States to preserve:** loading, suggestions, empty, install screen, unavailable.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/sources-to-try.svg"><img src="diagrams/guide-flows/feature-and-code-map/sources-to-try.svg" width="257" alt="Diagram for Sources To Try"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/sources-to-try.svg"><img src="diagrams/guide-flows/feature-and-code-map/sources-to-try.svg" width="257" alt="Review extensions suggested for your taste before choosing one to install."></a></p>
 
 <p align="center"><img src="visual-guide/sources-to-try-evaluation-mode.png" width="280" alt="Sources To Try — Review suggestions before installing"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Review suggestions before installing.</em></p>
@@ -179,7 +179,7 @@ Switch both ways within an active source pair, review matching chapters and tran
 
 **States to preserve:** choosing source, choosing chapter, suggested match, corrected match, switched, cancelled, unavailable.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/alternate-source-reading.svg"><img src="diagrams/guide-flows/feature-and-code-map/alternate-source-reading.svg" width="267" alt="Diagram for Alternate-source reading"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/alternate-source-reading.svg"><img src="diagrams/guide-flows/feature-and-code-map/alternate-source-reading.svg" width="267" alt="Choose another source, check the chapter and return to the original source from the reader."></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.23/source-switching-chooser.png" width="280" alt="Alternate-source reading — Select the source you want to try"></p>
 <p align="center"><em>v0.8.23 · Select the source you want to try.</em></p>
@@ -205,7 +205,7 @@ Choose chapters from one scanlator, keep one copy per chapter number, and look u
 
 **States to preserve:** no eligible chapters, queued, partially queued with retry, folder unavailable, older shared folder.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/downloads.svg"><img src="diagrams/guide-flows/feature-and-code-map/downloads.svg" width="269" alt="Diagram for Downloads"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/downloads.svg"><img src="diagrams/guide-flows/feature-and-code-map/downloads.svg" width="269" alt="Select chapters, queue the eligible ones and find completed files in the download folder."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/choose-scanlator.png" width="280" alt="Downloads — Select a translation team for downloads"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Select a translation team for downloads.</em></p>
@@ -218,7 +218,7 @@ Build and search a local text index for downloaded chapter pages.
 
 **States to preserve:** no index, indexing, searchable, partial, cancelled, failed.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/ocr-search.svg"><img src="diagrams/guide-flows/feature-and-code-map/ocr-search.svg" width="262" alt="Diagram for OCR search"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/ocr-search.svg"><img src="diagrams/guide-flows/feature-and-code-map/ocr-search.svg" width="262" alt="Index downloaded chapters, search the recognized words and open the matching page."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/ocr-home.png" width="280" alt="OCR search — Make downloaded pages searchable"></p>
 <p align="center"><em>v0.9.3 development build · Make downloaded pages searchable.</em></p>
@@ -231,7 +231,7 @@ Hide supported source and repository labels; exports and other screens can still
 
 **States to preserve:** disabled, enabled, reversible action available, outside action cannot be undone.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/name-hiding.svg"><img src="diagrams/guide-flows/feature-and-code-map/name-hiding.svg" width="480" alt="Diagram for Name hiding"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/name-hiding.svg"><img src="diagrams/guide-flows/feature-and-code-map/name-hiding.svg" width="480" alt="Name hiding changes supported labels. Review the entire screenshot before sharing."></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.24/hide-names-setting.png" width="280" alt="Name hiding — Turn on name hiding"></p>
 <p align="center"><em>v0.8.24 · Turn on name hiding.</em></p>
@@ -244,12 +244,16 @@ Export through Android's document picker; diagnostic reports limit identifying d
 
 **States to preserve:** ready, chooser, success, cancelled, failed, created-file cleanup.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/export-and-diagnostics.svg"><img src="diagrams/guide-flows/feature-and-code-map/export-and-diagnostics.svg" width="480" alt="Diagram for Export and diagnostics"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/export-and-diagnostics.svg"><img src="diagrams/guide-flows/feature-and-code-map/export-and-diagnostics.svg" width="480" alt="Check the export result and look for an incomplete file before sharing."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/incomplete-export.png" width="280" alt="Export and diagnostics — Keep or remove the incomplete export"></p>
 <p align="center"><em>v0.9.3 development build · sample data · Keep or remove the incomplete export.</em></p>
 
 ## [Backup and portability](feature-guides/backups.md)
+
+[Optional sync](feature-guides/backups.md#choose-what-to-sync) lets readers share local tracking or saved For You pages. Test each choice separately, then together. Check that a second device can review conflicts, keep its own feed and receive a saved-page removal after reconnecting.
+
+**Sync code:** [Tracking review and merge](../../app/src/main/java/eu/kanade/tachiyomi/data/sync/optional/OptionalSync.kt) · [Saved pages](../../app/src/main/java/eu/kanade/tachiyomi/data/sync/optional/SavedPages.kt) · [For You menu](../../app/src/main/java/exh/recs/BrowsePersonalRecommendationsTab.kt)
 
 Save supported ratings, settings, linked and preferred versions, source quality and Local Tracking through separate backup choices; evaluation results and run history are excluded.
 
@@ -283,7 +287,7 @@ Check outside input, report failures without leaking raw details, preserve cance
 
 **States to preserve:** accepted, rejected, isolated failure, cancelled, confirmed change.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/security-and-integration.svg"><img src="diagrams/guide-flows/feature-and-code-map/security-and-integration.svg" width="480" alt="Diagram for Security and integration"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/security-and-integration.svg"><img src="diagrams/guide-flows/feature-and-code-map/security-and-integration.svg" width="480" alt="Supported links open their action. Unrecognized input shows an error."></a></p>
 
 <p align="center"><img src="visual-guide/action-history-undo.png" width="280" alt="Security and integration — Review a reversible change"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Review a reversible change.</em></p>
@@ -296,7 +300,7 @@ Present current and historical Komikku FC changes in grouped, readable release f
 
 **States to preserve:** current family, collapsed older family, expanded history, acknowledged.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/komikku-fc-change-history.svg"><img src="diagrams/guide-flows/feature-and-code-map/komikku-fc-change-history.svg" width="278" alt="Diagram for Komikku FC change history"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/komikku-fc-change-history.svg"><img src="diagrams/guide-flows/feature-and-code-map/komikku-fc-change-history.svg" width="278" alt="Open What’s New in About to read highlights or expand an earlier release."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.1/whats-new.png" width="280" alt="Komikku FC change history — Check the feature highlights for a release"></p>
 <p align="center"><em>v0.9.1 · Check the feature highlights for a release.</em></p>
@@ -305,7 +309,7 @@ Present current and historical Komikku FC changes in grouped, readable release f
 
 The **For You** settings list opens **Your taste**, **For You feed**, **Focus modes**, **Find new sources**, **Automatic checks**, **Speed and data**, **Groups and ratings**, and **Troubleshooting**. To check new extensions, open **Find new sources**. **Automatic checks** schedules checks for installed sources. Recommendation and repeat-display choices are saved as settings and checked before use.
 
-<p align="center"><a href="diagrams/recommendation-settings/navigation.svg"><img src="diagrams/recommendation-settings/navigation.svg" width="259" alt="Find recommendation settings by the task you want to change."></a></p>
+<p align="center"><a href="diagrams/recommendation-settings/navigation.svg"><img src="diagrams/recommendation-settings/navigation.svg" width="259" alt="Open Recommendations in Settings, then choose a feature."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3-dev/rec-index.png" width="280" alt="Settings — Find the settings for a feature"></p>
 <p align="center"><em>v0.9.3 development build · Find the settings for a feature.</em></p>
@@ -323,7 +327,7 @@ Recoverable source failures can leave other rows available; not every fatal cras
 
 Bulk preference changes made from For You can be reversed through Action History. The confirmation message does not yet include its own **Undo** button, so the reversal is available but less obvious than it should be.
 
-<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/known-limitation.svg"><img src="diagrams/guide-flows/feature-and-code-map/known-limitation.svg" width="278" alt="Diagram for Known limitation"></a></p>
+<p align="center"><a href="diagrams/guide-flows/feature-and-code-map/known-limitation.svg"><img src="diagrams/guide-flows/feature-and-code-map/known-limitation.svg" width="278" alt="Open Action history after a bulk change and look for Undo beside the change."></a></p>
 
 <p align="center"><img src="visual-guide/action-history-undo.png" width="280" alt="Known limitation — Look for Undo beside a recorded change"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Look for Undo beside a recorded change.</em></p>

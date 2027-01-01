@@ -17,7 +17,6 @@ import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALRelations
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALSearchResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALUserListMangaQueryResult
-import eu.kanade.tachiyomi.data.track.anilist.dto.AniListTitle
 import eu.kanade.tachiyomi.data.track.anilist.dto.toStoryRelations
 import eu.kanade.tachiyomi.data.track.anilist.dto.toTitles
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
@@ -29,6 +28,7 @@ import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.util.lang.htmlDecode
+import exh.recs.trackerlists.TrackerListTitle
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -169,8 +169,9 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                     put("progress", track.last_chapter_read.toInt())
                     put("status", track.toApiStatus())
                     put("score", track.score.toInt())
-                    put("startedAt", createDate(track.started_reading_date))
-                    put("completedAt", createDate(track.finished_reading_date))
+                    // KMK: a date left out stays as it is on AniList, including one without a day or month
+                    if (track.start_date_changed) put("startedAt", createDate(track.started_reading_date))
+                    if (track.finish_date_changed) put("completedAt", createDate(track.finished_reading_date))
                     if (!automatic) put("private", track.private)
                 }
             }
@@ -479,7 +480,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
 
     // KMK -->
     /** The first titles of a public list. It works without an account, so none is sent. */
-    suspend fun getChart(sort: String): List<AniListTitle> {
+    suspend fun getChart(sort: String): List<TrackerListTitle> {
         return withIOContext {
             val query = $$"""
             |query ($sort: [MediaSort]) {

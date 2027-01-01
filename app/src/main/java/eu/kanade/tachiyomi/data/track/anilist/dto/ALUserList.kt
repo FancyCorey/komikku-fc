@@ -38,6 +38,8 @@ data class ALUserListItem(
             chaptersRead = progress,
             startDateFuzzy = startedAt.toEpochMilli(),
             completedDateFuzzy = completedAt.toEpochMilli(),
+            startDatePartial = startedAt.isPartial,
+            completedDatePartial = completedAt.isPartial,
             manga = media.toALManga(),
             private = private,
         )

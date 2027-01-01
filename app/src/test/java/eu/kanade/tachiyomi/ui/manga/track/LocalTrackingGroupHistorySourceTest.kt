@@ -134,18 +134,18 @@ class LocalTrackingGroupHistorySourceTest {
             ).associateBy { it.pair }
             coEvery { getDecisions.await(any()) } answers { decisions[firstArg()] }
 
-            coEvery { history.await(origin.id) } returns listOf(read(originChapter.id, at = 300))
+            coEvery { history.await(origin.id) } returns listOf(read(originChapter.id, at = DAY + 300))
             coEvery { history.await(confirmed.id) } returns listOf(
-                read(earlierConfirmedChapter.id, at = 100),
-                read(confirmedChapter.id, at = 500),
-                read(chapterId = 999, at = 900),
+                read(earlierConfirmedChapter.id, at = DAY + 100),
+                read(confirmedChapter.id, at = DAY + 500),
+                read(chapterId = 999, at = DAY + 900),
             )
             coEvery { chapters.await(origin.id) } returns listOf(originChapter)
             coEvery { chapters.await(confirmed.id) } returns listOf(confirmedChapter, earlierConfirmedChapter)
             for (excluded in listOf(legacyOnly, rejected)) {
                 val newer = chapter(excluded, id = 100 + excluded.id, number = 90.0)
                 coEvery { chapters.await(excluded.id) } returns listOf(newer)
-                coEvery { history.await(excluded.id) } returns listOf(read(newer.id, at = 2_000))
+                coEvery { history.await(excluded.id) } returns listOf(read(newer.id, at = DAY + 2_000))
             }
 
             coEvery { repository.getWorkIdBySourceUrl(any(), any()) } answers {
@@ -161,8 +161,8 @@ class LocalTrackingGroupHistorySourceTest {
             assertEquals(confirmedChapter.url, work.lastChapterUrl)
             assertEquals(confirmedChapter.name, work.lastChapterLabel)
             assertEquals(confirmedChapter.chapterNumber, work.lastChapterNumber)
-            assertEquals(500L, work.lastProgressAt)
-            assertEquals(100L, work.startDate)
+            assertEquals(DAY + 500L, work.lastProgressAt)
+            assertEquals(DAY + 100L, work.startDate)
             assertEquals(
                 mapOf((origin.source to origin.url) to work.id, (confirmed.source to confirmed.url) to work.id),
                 savedSources,
@@ -181,6 +181,9 @@ class LocalTrackingGroupHistorySourceTest {
     }
 
     companion object {
+        // Days before 1990 are ignored as broken
+        const val DAY = 1_600_000_000_000L
+
         private fun manga(id: Long) = Manga.create().copy(id = id, source = id + 100, url = "/version-$id")
 
         private fun chapter(manga: Manga, id: Long, number: Double) = Chapter.create().copy(

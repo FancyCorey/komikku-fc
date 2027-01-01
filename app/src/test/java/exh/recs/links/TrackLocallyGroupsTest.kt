@@ -817,7 +817,7 @@ class TrackLocallyGroupsTest {
                 sourceId = manga.source,
                 getTracks = getTracks,
                 trackerManager = mockk(),
-                trackPreferences = mockk(),
+                trackPreferences = eu.kanade.domain.track.service.TrackPreferences(FakePreferenceStore()),
                 sourceManager = mockk(),
                 localTrackerRepository = join.tracker,
                 getHistory = mockk(),

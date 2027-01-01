@@ -12,6 +12,8 @@ import exh.log.xLogE
 import exh.log.xLogI
 import exh.log.xLogW
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import okhttp3.Call
@@ -58,8 +60,6 @@ class WebDavSyncService(
             .writeTimeout(30, TimeUnit.SECONDS)
             .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
             .build()
-
-        val strongEtag = Regex("\"[!#-~\u0080-\u00ff]*\"")
     }
 
     private fun validateSettings(): Boolean {
@@ -112,7 +112,7 @@ class WebDavSyncService(
             val etag = if (remote == null) {
                 null
             } else {
-                remote.revision?.takeIf { strongEtag.matches(it) }
+                remote.revision?.takeIf { strongHttpSyncEtag.matches(it) }
                     ?: throw WebDavException("WebDAV did not provide a strong ETag for the existing backup.")
             }
             return transfer(syncData, tasteProfile, remote) { upload, _ ->
@@ -133,7 +133,7 @@ class WebDavSyncService(
 
     private suspend fun pullSyncData(): SyncRemoteSnapshot? =
         readHttpSyncSnapshot(
-            lastEtag = syncPreferences.lastSyncEtag.get(),
+            lastEtag = if (optional != null) "" else syncPreferences.lastSyncEtag.get(),
             fetch = { etag ->
                 val headers = Headers.Builder().add("Authorization", credentials)
                 etag?.let { headers.add("If-None-Match", it) }
@@ -144,6 +144,7 @@ class WebDavSyncService(
 
     private suspend fun pushSyncData(syncData: SyncData, etag: String?) {
         val backup = checkNotNull(syncData.backup)
+        val requiresRestoreReplay = optional != null || backup.hasOptionalSyncSections()
         val bytes = protoBuf.encodeToByteArray(Backup.serializer(), backup)
         if (bytes.isEmpty()) throw IllegalStateException(context.stringResource(MR.strings.empty_backup_error))
         val body = bytes.toRequestBody("application/octet-stream".toMediaType())
@@ -153,10 +154,15 @@ class WebDavSyncService(
         } else {
             headers.add("If-Match", etag)
         }
-        client.newCall(PUT(buildWebDavFileUrl(), headers.build(), body)).await().use { response ->
+        val request = PUT(buildWebDavFileUrl(), headers.build(), body)
+        // The caller can still fail before applying the ordinary data after this PUT.
+        if (requiresRestoreReplay) check(syncPreferences.lastSyncEtag.commit(""))
+        currentCoroutineContext().ensureActive()
+        optional?.checkConsent()
+        client.newCall(request).await().use { response ->
             when {
                 response.isSuccessful -> {
-                    syncPreferences.lastSyncEtag.set(response.header("ETag").orEmpty())
+                    if (!requiresRestoreReplay) syncPreferences.lastSyncEtag.set(response.header("ETag").orEmpty())
                     xLogI("WebDAV sync completed")
                 }
                 response.code == HttpStatus.SC_PRECONDITION_FAILED -> {

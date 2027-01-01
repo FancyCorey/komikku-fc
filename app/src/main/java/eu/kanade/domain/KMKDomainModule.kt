@@ -6,12 +6,17 @@ import eu.kanade.domain.track.interactor.GetSequelsAndPrequels
 import eu.kanade.domain.track.interactor.ReadAgain
 import eu.kanade.tachiyomi.data.track.TrackStatus
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.network.NetworkHelper
 import exh.ocr.OcrIndexRepository
-import exh.recs.anilist.GetAniListChart
 import exh.recs.discovery.GetNonInstalledSourceSuggestions
 import exh.recs.evaluation.GetSourceEvaluationCandidates
 import exh.recs.matching.ConfirmedGroupLocalTrackingPropagator
 import exh.recs.matching.CrossSourceIdentityAuthorizationResolver
+import exh.recs.trackerlists.GetTrackerList
+import exh.recs.trackerlists.TrackerListApi
+import exh.recs.trackerlists.TrackerListService
+import exh.recs.trackerlists.TrackerListSort
+import exh.recs.trackerlists.TrackerListsPreferences
 import tachiyomi.data.chapter.ChapterLinePreferenceRepositoryImpl
 import tachiyomi.data.libraryUpdateError.LibraryUpdateErrorRepositoryImpl
 import tachiyomi.data.libraryUpdateError.LibraryUpdateErrorWithRelationsRepositoryImpl
@@ -26,6 +31,7 @@ import tachiyomi.data.taste.SourceEvaluationSafetyRepositoryImpl
 import tachiyomi.data.taste.SourceRecommendationFitRepositoryImpl
 import tachiyomi.data.taste.TasteRepositoryImpl
 import tachiyomi.data.taste.UnsafeExtensionPackageRepositoryImpl
+import tachiyomi.data.tracker.EarlierTrackingValueRepositoryImpl
 import tachiyomi.data.tracker.LocalTrackerRepositoryImpl
 import tachiyomi.domain.chapter.repository.ChapterLinePreferenceRepository
 import tachiyomi.domain.libraryUpdateError.interactor.DeleteLibraryUpdateErrors
@@ -113,6 +119,7 @@ import tachiyomi.domain.taste.repository.SourceEvaluationSafetyRepository
 import tachiyomi.domain.taste.repository.SourceRecommendationFitRepository
 import tachiyomi.domain.taste.repository.TasteRepository
 import tachiyomi.domain.taste.repository.UnsafeExtensionPackageRepository
+import tachiyomi.domain.tracker.repository.EarlierTrackingValueRepository
 import tachiyomi.domain.tracker.repository.LocalTrackerRepository
 import uy.kohesive.injekt.api.InjektModule
 import uy.kohesive.injekt.api.InjektRegistrar
@@ -138,7 +145,24 @@ class KMKDomainModule : InjektModule {
             val aniList = get<TrackerManager>().aniList
             GetSequelsAndPrequels(get(), get(), aniList.id, { aniList.isLoggedIn }, load = aniList::getStoryRelations)
         }
-        addSingletonFactory { GetAniListChart(get(), get(), get(), load = get<TrackerManager>().aniList::getChart) }
+        addSingletonFactory { TrackerListsPreferences(get()) }
+        addSingletonFactory {
+            val aniList = get<TrackerManager>().aniList
+            val others = TrackerListApi(get<NetworkHelper>().client, get())
+            GetTrackerList(get(), get(), get()) { service, sort ->
+                if (service == TrackerListService.ANILIST) {
+                    aniList.getChart(
+                        when (sort) {
+                            TrackerListSort.TRENDING -> "TRENDING_DESC"
+                            TrackerListSort.POPULAR -> "POPULARITY_DESC"
+                            TrackerListSort.TOP_RATED -> "SCORE_DESC"
+                        },
+                    )
+                } else {
+                    others.load(service, sort)
+                }
+            }
+        }
         addSingletonFactory<LibraryUpdateErrorWithRelationsRepository> {
             LibraryUpdateErrorWithRelationsRepositoryImpl(get())
         }
@@ -157,6 +181,7 @@ class KMKDomainModule : InjektModule {
         // KMK --> Personal recommendations taste profile
         addSingletonFactory<TasteRepository> { TasteRepositoryImpl(get()) }
         addSingletonFactory<LocalTrackerRepository> { LocalTrackerRepositoryImpl(get()) }
+        addSingletonFactory<EarlierTrackingValueRepository> { EarlierTrackingValueRepositoryImpl(get()) }
         addSingletonFactory<ChapterLinePreferenceRepository> { ChapterLinePreferenceRepositoryImpl(get()) }
         addFactory { GetMangaTaste(get()) }
         addFactory { SetMangaTaste(get()) }

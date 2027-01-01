@@ -151,6 +151,24 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
         return api.addLibManga(track)
     }
 
+    // KMK --> Saved links don't record partial dates, so ask AniList before filling a blank. If unsure, leave it blank.
+    override suspend fun hasPartialDate(track: Track, start: Boolean): Boolean {
+        if (super.hasPartialDate(track, start)) return true
+        val current = try {
+            api.findLibManga(track, getUsername().toInt()) ?: return false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return true
+        }
+        return if (start) {
+            current.start_date_partial || current.started_reading_date != 0L
+        } else {
+            current.finish_date_partial || current.finished_reading_date != 0L
+        }
+    }
+    // KMK <--
+
     override suspend fun update(track: Track, didReadChapter: Boolean): Track {
         // If user was using API v1 fetch library_id
         if (track.library_id == null || track.library_id!! == 0L) {
@@ -163,11 +181,11 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
             if (didReadChapter) {
                 if (track.last_chapter_read.toLong() == track.total_chapters && track.total_chapters > 0) {
                     track.status = COMPLETED
-                    track.finished_reading_date = System.currentTimeMillis()
+                    fillBlankFinishDate(track)
                 } else if (track.status != REREADING) {
                     track.status = READING
                     if (track.last_chapter_read == 1.0) {
-                        track.started_reading_date = System.currentTimeMillis()
+                        fillBlankStartDate(track)
                     }
                 }
             }
@@ -263,7 +281,7 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
     }
 
     // KMK -->
-    suspend fun getChart(sort: String): List<eu.kanade.tachiyomi.data.track.anilist.dto.AniListTitle> = api.getChart(sort)
+    suspend fun getChart(sort: String): List<exh.recs.trackerlists.TrackerListTitle> = api.getChart(sort)
 
     suspend fun getStoryRelations(remoteId: Long): List<StoryRelation> = api.getStoryRelations(remoteId)
     // KMK <--

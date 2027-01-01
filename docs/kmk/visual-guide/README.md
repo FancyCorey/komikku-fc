@@ -16,7 +16,7 @@
 
 ## Komikku FC v0.9.7
 
-[Preview the changes](../releases/v0.9.7.md)
+[Read the v0.9.7 release notes](../releases/v0.9.7.md).
 
 <p align="center"><img src="v0.9.7/parent-category.png" width="300" alt="Edit Adventure with Move other categories in here"></p>
 <p align="center"><em>Choose which categories belong under Adventure.</em></p>
@@ -27,6 +27,13 @@
 <p align="center"><em>Check which titles you already have before importing.</em></p>
 
 [Import a MangaBaka library](../feature-guides/backups.md#import-a-mangabaka-library)
+
+<p align="center"><img src="v0.9.7/sync-tracked.png" width="280" alt="Choose what to sync with Tracked manga off and Tracking on"></p>
+<p align="center"><em>v0.9.7 Dev · Tracked manga shares local progress. Tracking is a separate choice for external trackers.</em></p>
+
+[Choose what to sync](../feature-guides/backups.md#choose-what-to-sync)
+
+[Put a tracker first](../feature-guides/local-tracking.md) · [Check the download count before deleting](../feature-guides/downloads.md#free-up-space) · [Choose what to sync](../feature-guides/backups.md#choose-what-to-sync)
 
 ## Komikku FC v0.9.6-fix1
 
@@ -212,7 +219,7 @@ Open **Settings > Data and storage > Create backup** and choose what to include.
 
 Open **Settings > Downloads**, choose an amount under **Auto download while reading**, and turn on **Preload while reading online**. [Download ahead](../feature-guides/downloads.md#download-ahead)
 
-<p align="center"><a href="../diagrams/guide-flows/visual-guide-index/preload-chapters-while-reading.svg"><img src="../diagrams/guide-flows/visual-guide-index/preload-chapters-while-reading.svg" width="278" alt="Diagram for Preload chapters while reading"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/visual-guide-index/preload-chapters-while-reading.svg"><img src="../diagrams/guide-flows/visual-guide-index/preload-chapters-while-reading.svg" width="278" alt="Online reading can preload upcoming chapters for temporary use."></a></p>
 
 <p align="center"><img src="v0.9.1/preload-while-reading.png" width="420" alt="Downloads settings with Preload while reading online turned on"></p>
 <p align="center"><em>v0.9.1 · Preload while reading online is enabled under Download ahead.</em></p>
@@ -232,7 +239,7 @@ These screens show 0.9.0 development builds. On a wide screen, some pages open b
 
 At the end of setup, tap **Finish and show me how** to open **How to get manga**. To read from an extension, add an extension store you trust, install an extension in **Browse > Extensions**, then open it in **Browse > Sources**.
 
-<p align="center"><a href="../diagrams/guide-flows/visual-guide-index/getting-started.svg"><img src="../diagrams/guide-flows/visual-guide-index/getting-started.svg" width="275" alt="Diagram for Getting started"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/visual-guide-index/getting-started.svg"><img src="../diagrams/guide-flows/visual-guide-index/getting-started.svg" width="275" alt="Start with a trusted extension store and install a source to browse."></a></p>
 
 <p align="center"><img src="v0.9.0/how-to-get-manga.png" width="420" alt="How to get manga shows Open extension stores and explains how to install an extension."></p>
 <p align="center"><em>v0.9.0 development build · Start with Open extension stores.</em></p>

@@ -39,13 +39,15 @@ class ReaderTimerDialogPolicyDeviceTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun currentWhatsNewDocumentsTheReaderTimerStartChoices() {
-        val currentSection = KmkRecsReleaseNotes.MARKDOWN
-            .substringAfter("## KMK-Recs v0.8.23")
-            .substringBefore("## KMK-Recs v0.8.22")
+    fun whatsNewDocumentsTheReaderTimerStartChoicesInTheConsolidatedRelease() {
+        val timer = KmkRecsReleaseNotes.MARKDOWN
+            .substringAfter("## KMK-Recs v0.8.23.1\n", "")
+            .substringBefore("\n## ")
+            .lineSequence()
+            .single { it.contains("reading timer:", ignoreCase = true) }
 
-        assertTrue(currentSection.contains("**Reader timer:**"))
-        assertTrue(currentSection.contains("current warning and chapter-end choices"))
+        assertTrue(timer.contains("selected warning and chapter-end choices"))
+        assertTrue(timer.contains("starting the timer"))
     }
 
     @Test

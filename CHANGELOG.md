@@ -1,6 +1,6 @@
-# Changelog
+# Upstream Mihon changelog
 
-All notable changes to this project will be documented in this file.
+This file preserves the upstream Mihon history. See the [Komikku FC release notes](docs/kmk/release-notes.md) for changes in this fork.
 
 The format is a modified version of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `Added` - for new features.

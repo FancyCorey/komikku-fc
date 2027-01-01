@@ -69,11 +69,19 @@ internal object ForYouCardVisibility {
         feedViewportStart: Int,
         feedViewportEnd: Int,
         rows: Map<Any, Row>,
-    ): List<PersonalRecommendation> {
+    ): List<PersonalRecommendation> = visibleEntries(feedItems, feedViewportStart, feedViewportEnd, rows).map { it.second }
+
+    fun visibleEntries(
+        feedItems: List<Span>,
+        feedViewportStart: Int,
+        feedViewportEnd: Int,
+        rows: Map<Any, Row>,
+    ): List<Pair<Any, PersonalRecommendation>> {
         val seen = HashSet<Pair<Long, String>>()
         return buildList {
             for (item in feedItems) {
-                val row = rows[item.key] ?: continue
+                val key = item.key ?: continue
+                val row = rows[key] ?: continue
                 // The card band is the bottom of the item; the header above it is not a card.
                 val bandSize = if (row.height in 1..item.size) row.height else item.size
                 val bandOffset = item.offset + item.size - bandSize
@@ -81,7 +89,7 @@ internal object ForYouCardVisibility {
                 for (card in row.cards) {
                     if (visibleFraction(card.offset, card.size, row.viewportStart, row.viewportEnd) < MIN_VISIBLE_FRACTION) continue
                     val shown = row.shown.getOrNull(card.index) ?: continue
-                    if (seen.add(shown.manga.source to shown.manga.url)) add(shown)
+                    if (seen.add(shown.manga.source to shown.manga.url)) add(key to shown)
                 }
             }
         }
@@ -103,6 +111,34 @@ internal class ForYouVisibleRows {
      * moves it, and while the pager keeps it composed off screen.
      */
     var feedInWindow by mutableStateOf<IntRange?>(null)
+
+    fun visibleEntries(feed: LazyListState): List<Pair<Any, PersonalRecommendation>>? {
+        val inWindow = feedInWindow ?: return null
+        if (feed.isScrollInProgress || rows.values.any { it.state.isScrollInProgress }) return null
+        val feedInfo = feed.layoutInfo
+        val laidOut = rows.mapValues { (_, entry) ->
+            val info = entry.state.layoutInfo
+            ForYouCardVisibility.Row(
+                viewportStart = info.viewportStartOffset,
+                viewportEnd = info.viewportEndOffset,
+                height = info.viewportSize.height,
+                cards = ForYouCardVisibility.spans(info),
+                shown = entry.shown,
+            )
+        }
+        // Item offsets start after the top content padding, where viewportStartOffset is negative.
+        val start = feedInfo.viewportStartOffset
+        return ForYouCardVisibility.visibleEntries(
+            ForYouCardVisibility.spans(feedInfo),
+            maxOf(start, start + inWindow.first),
+            minOf(feedInfo.viewportEndOffset, start + inWindow.last),
+            laidOut,
+        )
+    }
+}
+
+internal class SavedPageCapture {
+    var read: (() -> List<Pair<Any, PersonalRecommendation>>)? = null
 }
 
 /** Keep [ForYouVisibleRows.feedInWindow] current for the feed this modifier is on. */
@@ -154,31 +190,7 @@ internal fun ReportSettledVisibleCards(
         if (!active) return@LaunchedEffect
         val scope = this
 
-        // The settled cards shown now, or null while anything scrolls or the feed is not across the window.
-        fun settledCards(): List<PersonalRecommendation>? {
-            // Return before reading layout so a scroll does not re-run this for every frame.
-            val inWindow = rows.feedInWindow ?: return null
-            if (feed.isScrollInProgress || rows.rows.values.any { it.state.isScrollInProgress }) return null
-            val feedInfo = feed.layoutInfo
-            val laidOut = rows.rows.mapValues { (_, entry) ->
-                val info = entry.state.layoutInfo
-                ForYouCardVisibility.Row(
-                    viewportStart = info.viewportStartOffset,
-                    viewportEnd = info.viewportEndOffset,
-                    height = info.viewportSize.height,
-                    cards = ForYouCardVisibility.spans(info),
-                    shown = entry.shown,
-                )
-            }
-            // Item offsets start after the top content padding, where viewportStartOffset is negative.
-            val start = feedInfo.viewportStartOffset
-            return ForYouCardVisibility.visibleCards(
-                ForYouCardVisibility.spans(feedInfo),
-                maxOf(start, start + inWindow.first),
-                minOf(feedInfo.viewportEndOffset, start + inWindow.last),
-                laidOut,
-            )
-        }
+        fun settledCards() = rows.visibleEntries(feed)?.map { it.second }
 
         fun resumed() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         val visibleNow = snapshotFlow { settledCards() }

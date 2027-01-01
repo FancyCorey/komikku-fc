@@ -1,9 +1,7 @@
 package eu.kanade.presentation.track
 
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -86,12 +84,13 @@ class TrackInfoDialogHomeSemanticsTest {
 
         setContent(entries)
 
-        // Both External rows (unconfigured -> "Add tracking" per TrackInfoItemEmpty) and the Local
+        // Both External services (not added yet -> a button with the name) and the Local
         // row ("Track locally", work == null) must coexist in the same rendered semantics tree --
         // not merely in the entries list, which the production-bound coexistence test already
         // covers at the data level.
         composeTestRule.onNodeWithText("Track locally").assertExists()
-        composeTestRule.onAllNodesWithText("Add tracking").assertCountEquals(2)
+        composeTestRule.onNodeWithText("AniList").assertHasClickAction()
+        composeTestRule.onNodeWithText("MyAnimeList").assertHasClickAction()
     }
 
     @Test
@@ -103,11 +102,10 @@ class TrackInfoDialogHomeSemanticsTest {
 
         setContent(entries)
 
-        // "Local tracking: %1$s" with the Reading status label -- proves the Local row's own
-        // accessible text (what a screen reader would announce) reflects real tracked state, not a
-        // generic label, while an External row is simultaneously present.
-        composeTestRule.onNodeWithText("Local tracking: Reading").assertExists()
-        composeTestRule.onNodeWithText("Add tracking").assertExists()
+        // The local heading and the editable status are separate accessible controls.
+        composeTestRule.onNodeWithText("Your progress").assertHasClickAction()
+        composeTestRule.onNodeWithText("Reading").assertHasClickAction()
+        composeTestRule.onNodeWithText("AniList").assertExists()
     }
 
     @Test
@@ -138,7 +136,7 @@ class TrackInfoDialogHomeSemanticsTest {
             onLocalOtherVersionsClick = { clicks++ },
         )
 
-        composeTestRule.onNodeWithText("Track it on other sources").assertHasClickAction().performClick()
+        composeTestRule.onNodeWithText("Track on other sources").assertHasClickAction().performClick()
 
         assert(clicks == 1) { "expected the other-versions action to invoke its callback once" }
     }
@@ -153,7 +151,7 @@ class TrackInfoDialogHomeSemanticsTest {
 
         setContent(entries, onLocalClick = { localClicks++ })
 
-        composeTestRule.onNodeWithText("Add tracking").performClick()
+        composeTestRule.onNodeWithText("AniList").performClick()
 
         assert(localClicks == 0) { "clicking the External row must never trigger the Local row's own callback" }
     }

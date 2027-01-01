@@ -127,6 +127,9 @@ class CrossExtensionMatchScreenModel(
         ConfirmedGroupTasteRatingManager(),
     private val getHistory: GetHistory = Injekt.get(),
     private val getChapter: GetChapter = Injekt.get(),
+    private val hasReadChapters: suspend (Long) -> Boolean = { id ->
+        Injekt.get<tachiyomi.domain.chapter.interactor.GetChaptersByMangaId>().await(id).any { it.read }
+    },
     private val shareMatcherGroup: suspend (
         String,
         List<Pair<Long, String>>,
@@ -770,8 +773,8 @@ class CrossExtensionMatchScreenModel(
                     localTrackerRepository.upsertWork(
                         work.copy(
                             status = m.status,
-                            startDate = work.startDate ?: now.takeIf { m.status != LocalTrackedWorkStatus.PLANNED },
-                            finishDate = LocalTrackingActionPolicy.finishDateForStatus(m.status, now),
+                            startDate = LocalTrackingActionPolicy.startDateForStatus(m.status, now, work),
+                            finishDate = LocalTrackingActionPolicy.finishDateForStatus(m.status, now, work),
                             updatedAt = now,
                         ),
                     )
@@ -810,9 +813,10 @@ class CrossExtensionMatchScreenModel(
                         lastProgressAt = latestRead?.first?.progressAt,
                         createdAt = now,
                         updatedAt = now,
+                        // Chapters marked as read without a day were read before now
                         startDate = historyProgress?.firstReadAt
-                            ?: now.takeIf { m.status != LocalTrackedWorkStatus.PLANNED },
-                        finishDate = LocalTrackingActionPolicy.finishDateForStatus(m.status, now),
+                            ?: now.takeIf { m.status != LocalTrackedWorkStatus.PLANNED && !hasReadChapters(manga.id) },
+                        finishDate = LocalTrackingActionPolicy.finishDateWhenAdded(m.status, now, historyProgress?.firstReadAt),
                     )
                 } else {
                     null

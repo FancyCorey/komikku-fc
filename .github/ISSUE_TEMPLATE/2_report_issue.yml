@@ -54,8 +54,8 @@ body:
     id: komikku-version
     attributes:
       label: Komikku FC version
-      description: Find the complete version in **More → About**. Preview and commit identifiers are useful when shown there.
-      placeholder: 'Example: "1.14.1"'
+      description: Copy the version from **More → About**. Include the build number if shown and tell us if this is a Dev build.
+      placeholder: 'Example: "Komikku FC v0.9.6-fix1"'
     validations:
       required: true
 

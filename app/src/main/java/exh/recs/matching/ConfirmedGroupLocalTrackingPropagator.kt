@@ -157,6 +157,7 @@ class ConfirmedGroupLocalTrackingPropagator(
                 lastChapterUrl = latestRead?.chapter?.url,
                 lastChapterLabel = latestReadLabel,
                 lastProgressAt = latestRead?.progress?.progressAt,
+                startDate = historyByMangaId.values.mapNotNull { LocalTrackingHistoryProgressPolicy.resolve(it)?.firstReadAt }.minOrNull(),
                 createdAt = now,
                 updatedAt = now,
             ),

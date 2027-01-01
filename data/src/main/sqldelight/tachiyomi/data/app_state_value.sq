@@ -6,7 +6,14 @@ CREATE TABLE app_state_value (
 );
 
 getAll:
-SELECT key, value FROM app_state_value;
+SELECT key, value FROM app_state_value WHERE key NOT GLOB 'kmk-sync:*';
+
+-- Account-scoped sync state is read on demand, never loaded into the preference map.
+syncChunks:
+SELECT value FROM app_state_value WHERE key GLOB :pattern ORDER BY key;
+
+deleteSyncChunks:
+DELETE FROM app_state_value WHERE key GLOB :pattern;
 
 upsert:
 INSERT OR REPLACE INTO app_state_value(key, value) VALUES (:key, :value);

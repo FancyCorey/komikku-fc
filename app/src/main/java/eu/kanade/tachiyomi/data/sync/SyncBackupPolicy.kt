@@ -21,6 +21,8 @@ internal object SyncBackupPolicy {
     // These values also exist in the ordinary app-preference payload.
     private val deviceOnlyPreferences = setOf(
         SyncPreferences.TASTE_PROFILE_SYNC_KEY,
+        SyncPreferences.TRACKED_MANGA_SYNC_KEY,
+        SyncPreferences.SAVED_PAGES_SYNC_KEY,
         "saved_focus_modes",
         "seen_recommendation_manga_keys",
         "active_for_you_focus",
@@ -56,8 +58,11 @@ internal object SyncBackupPolicy {
             backupSeenMangaKeys = emptyList(),
             backupLocalTrackedWorks = emptyList(),
             backupLocalTrackingExclusions = emptyList(),
+            backupEarlierTrackingValues = emptyList(),
             backupGroupCategories = emptyList(),
             backupSavedFocusModes = emptyList(),
+            syncedTracking = null,
+            savedForYou = null,
         )
 
     fun forRestore(backup: Backup, tasteProfile: Boolean, restoreOrdinary: Boolean = true): Backup {
@@ -92,8 +97,11 @@ internal object SyncBackupPolicy {
             backupSeenMangaKeys = remote?.backupSeenMangaKeys.orEmpty(),
             backupLocalTrackedWorks = remote?.backupLocalTrackedWorks.orEmpty(),
             backupLocalTrackingExclusions = remote?.backupLocalTrackingExclusions.orEmpty(),
+            backupEarlierTrackingValues = remote?.backupEarlierTrackingValues.orEmpty(),
             backupGroupCategories = remote?.backupGroupCategories.orEmpty(),
             backupSavedFocusModes = remote?.backupSavedFocusModes.orEmpty(),
+            syncedTracking = remote?.syncedTracking,
+            savedForYou = remote?.savedForYou,
         )
     }
 
@@ -218,12 +226,18 @@ internal object SyncBackupPolicy {
             }
         }
 
+        val optionalFields = mutableSetOf<Long>()
         while (offset < bytes.size) {
             val tag = readVarint(bytes.size)
             require((tag ushr 3) <= Int.MAX_VALUE && (tag and 7L) == 2L && (tag ushr 3).toInt() in supportedFields) {
                 "Unsupported remote sync section"
             }
             val end = readEnd(bytes.size)
+            val field = tag ushr 3
+            if (field == 638L || field == 639L) {
+                val limit = if (field == 638L) 12_000_000 else 4_000_000
+                require(optionalFields.add(field) && end - offset in 1..limit) { "Invalid optional sync section" }
+            }
             if ((tag ushr 3) == 1L) scan(mangaMessage, end) else offset = end
         }
         return protoBuf.decodeFromByteArray(Backup.serializer(), bytes)

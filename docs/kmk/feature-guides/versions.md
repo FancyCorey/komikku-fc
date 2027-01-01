@@ -6,9 +6,11 @@ Find the same manga on other sources, confirm the correct matches, and compare t
 
 On a manga page, tap **More** below the title, then **Find best version**. If the manga is already in a group, its saved versions open right away. Otherwise, check which results are the same manga and tap **Group and compare**. Use **Add a source** to look for more versions later.
 
+Already reading? Use [Find another source](reading.md#switch-to-another-source) in the reader. The reader also searches for titles used by other versions in the group.
+
 Choosing **Group and compare** saves the group even if you leave without copying or migrating. Check the titles and covers before you confirm.
 
-<p align="center"><a href="../diagrams/guide-flows/versions/where-you-find-it.svg"><img src="../diagrams/guide-flows/versions/where-you-find-it.svg" width="431" alt="Diagram for Where you find it"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/versions/where-you-find-it.svg"><img src="../diagrams/guide-flows/versions/where-you-find-it.svg" width="431" alt="Open saved versions or confirm matches with Group and compare, then compare chapters."></a></p>
 
 <a name="from-the-reader"></a>
 
@@ -29,7 +31,7 @@ Use **Change chapter** to return to your selection. If the nearest match has a d
 
 [See the tablet layout](../visual-guide/v0.9.3/best-version-comparison-tablet.png).
 
-<p align="center"><a href="../diagrams/guide-flows/versions/compare-from-search-or-the-reader.svg"><img src="../diagrams/guide-flows/versions/compare-from-search-or-the-reader.svg" width="293" alt="Diagram for Compare from search or the reader"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/versions/compare-from-search-or-the-reader.svg"><img src="../diagrams/guide-flows/versions/compare-from-search-or-the-reader.svg" width="293" alt="Compare from search or the reader and verify the suggested chapter before opening it."></a></p>
 
 ## Preview pages
 
@@ -45,7 +47,9 @@ On phones, tap a source name to switch versions. Wide tablets can show two versi
 
 Use the arrows beside the page number to move one page at a time. Tap the page number to jump to a scene. You can also scroll in webtoon mode or swipe across in paged mode. Zoom to check the lettering and use **Fit page** to restore the view. If one page fails, retry that page. Use **Full preview** to open the regular reader with your reader settings. Previewing leaves your reading progress and history as they were.
 
-Tap **Read** to start reading the selected version. When a library transfer is available, tap **Copy or migrate** beside the version you want and check the destination before you confirm.
+Tap **Read** to open the chapter you chose. When reading another version, tap the [pin](reading.md) to use it as your main version or the heart to add it to your library. **Full preview** only shows the pages.
+
+When a library transfer is available, tap **Copy or migrate** beside the version you want and check the destination before you confirm.
 
 <p align="center"><img src="../visual-guide/v0.9.3/best-version-controls-tablet-ltr.png" width="600" alt="Back to versions, Versions and Next version controls above a chapter comparison."></p>
 <p align="center"><em>v0.9.3 · Comparison controls on a tablet.</em></p>
@@ -70,7 +74,7 @@ Both actions refresh the destination’s chapter list and add it to your library
 <p align="center"><img src="../visual-guide/v0.9.3-dev/copy-or-migrate.png" width="280" alt="Before you confirm — Review which data will move before confirming"></p>
 <p align="center"><em>v0.9.3 development build · Sample destination. Choose Copy or Migrate and check the options before confirming.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/versions/before-you-confirm.svg"><img src="../diagrams/guide-flows/versions/before-you-confirm.svg" width="480" alt="Diagram for Before you confirm"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/versions/before-you-confirm.svg"><img src="../diagrams/guide-flows/versions/before-you-confirm.svg" width="480" alt="Keep the current version, copy to keep both or migrate to replace the original."></a></p>
 
 ### After you confirm
 
@@ -82,7 +86,7 @@ If a transfer fails, the link and earlier changes can stay in place. Check both 
 
 When **Rate a group together** is on, an unrated destination can receive the group’s rating, even outside local tracking. An existing rating stays in place. [Ratings](ratings.md#rate-a-whole-group-at-once)
 
-<p align="center"><a href="../diagrams/guide-flows/versions/after-you-confirm.svg"><img src="../diagrams/guide-flows/versions/after-you-confirm.svg" width="315" alt="Diagram for After you confirm"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/versions/after-you-confirm.svg"><img src="../diagrams/guide-flows/versions/after-you-confirm.svg" width="315" alt="After confirming a transfer, check both editions if a step failed or was interrupted."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-fix2/migration-interrupted.png" width="320" alt="Interrupted migration says the link was saved and asks you to check both versions"></p>
 <p align="center"><em>v0.9.3-fix2 candidate · Compose example. If interrupted, check both editions before trying again.</em></p>
@@ -96,4 +100,4 @@ Komikku FC handles finding, linking, and comparing versions. If you choose anoth
 <p align="center"><img src="../visual-guide/v0.9.1/create-backup.png" width="280" alt="Data, privacy, and recovery — Back up your library and tracking details before making changes"></p>
 <p align="center"><em>v0.9.1 · Back up your library and tracking details before making changes.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/versions/data-privacy-and-recovery.svg"><img src="../diagrams/guide-flows/versions/data-privacy-and-recovery.svg" width="270" alt="Diagram for Data, privacy, and recovery"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/versions/data-privacy-and-recovery.svg"><img src="../diagrams/guide-flows/versions/data-privacy-and-recovery.svg" width="270" alt="Back up the library and relevant group or tracker data before a transfer."></a></p>

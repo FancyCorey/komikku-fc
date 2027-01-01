@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import eu.kanade.domain.track.store.DelayedTrackingStore
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -51,6 +52,27 @@ class DelayedTrackingStoreTest {
 
         assertTrue(store.getItems().isEmpty())
         verify { editor.remove("1") }
+    }
+
+    @Test
+    fun queuedProgressStaysWithTheOriginalSignIn() {
+        val (preferences, editor) = storeWithQueuedProgress(0F)
+        val context = mockk<Context>()
+        every { context.getSharedPreferences("tracking_queue", Context.MODE_PRIVATE) } returns preferences
+        var account = "session-a"
+        val written = slot<String>()
+        every { preferences.getFloat(any(), 0F) } returns 0F
+        every { editor.putFloat(capture(written), 9F) } returns editor
+        DelayedTrackingStore(context) { account }.add(track, 9.0)
+        every { preferences.all } returns mapOf(written.captured to 9F, "1:old" to 12F)
+        every { preferences.contains(any()) } answers { firstArg<String>() == written.captured }
+        val reopened = DelayedTrackingStore(context) { account }
+        val pending = reopened.getItems().single()
+        assertTrue(pending.matches(track))
+        account = "session-b"
+        assertTrue(!pending.matches(track))
+        assertTrue(!reopened.getItems().single().matches(track))
+        assertNull(reopened.getTarget(track))
     }
 
     private fun storeWithQueuedProgress(progress: Float): Fixture {

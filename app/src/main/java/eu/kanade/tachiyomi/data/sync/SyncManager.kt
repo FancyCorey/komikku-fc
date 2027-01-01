@@ -8,16 +8,17 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.backup.create.BackupCreator
 import eu.kanade.tachiyomi.data.backup.create.BackupOptions
+import eu.kanade.tachiyomi.data.backup.create.creators.withPrivatePreferences
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
-import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.key
 import eu.kanade.tachiyomi.data.backup.models.matchBackupCategories
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
+import eu.kanade.tachiyomi.data.sync.optional.OptionalSync
 import eu.kanade.tachiyomi.data.sync.service.DriveFailure
 import eu.kanade.tachiyomi.data.sync.service.DriveIssue
 import eu.kanade.tachiyomi.data.sync.service.DriveJournal
@@ -42,7 +43,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import logcat.logcat
-import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Chapters
 import tachiyomi.data.DatabaseHandler
@@ -121,6 +121,12 @@ class SyncManager(
         }
 
         val syncOptions = syncPreferences.getSyncSettings()
+        check(service == SyncService.fromInt(syncPreferences.syncService.get()))
+        val extras = if (syncOptions.trackedManga || syncOptions.savedPages) {
+            OptionalSync(handler, syncPreferences, syncOptions)
+        } else {
+            null
+        }
         val databaseManga = getAllMangaThatNeedsSync()
 
         val backupOptions = BackupOptions(
@@ -212,11 +218,20 @@ class SyncManager(
             }
         }
 
+        syncService?.optional = extras
         val result = if (syncService is GoogleDriveSyncService) {
             syncService.syncCaptured(syncData, syncOptions)
         } else {
             syncService?.doSync(syncData, syncOptions.tasteProfile)
         } ?: return
+        check(!BackupRestoreJob.hasPendingRestore(context))
+        extras?.finish()
+        val review = when {
+            extras?.reviewRequired == true -> context.getString(R.string.kmk_tracking_review)
+            extras?.trackingDeferred == true -> context.getString(R.string.kmk_tracking_deferred)
+            extras?.savedFull == true -> context.getString(R.string.kmk_saved_full)
+            else -> null
+        }
         if (syncService is GoogleDriveSyncService) {
             val token = checkNotNull(syncService.pendingToken)
             try {
@@ -241,13 +256,13 @@ class SyncManager(
                 check(syncPreferences.getSyncSettings() == syncOptions)
                 check(DriveJournal(context.noBackupFilesDir).complete(token))
                 syncPreferences.lastSyncTimestamp.set(Date().time)
-                notifier.showSyncSuccess(context.getString(R.string.kmk_drive_complete))
+                notifier.showSyncSuccess(review ?: context.getString(R.string.kmk_drive_complete))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: DriveFailure) {
                 throw e
-            } catch (_: Exception) {
-                throw DriveFailure(DriveIssue.APPLY)
+            } catch (e: Exception) {
+                throw notApplied("stopped by ${e::class.simpleName}")
             }
             return
         }
@@ -278,7 +293,7 @@ class SyncManager(
 
         if (!options.canRestore()) {
             syncPreferences.lastSyncTimestamp.set(Date().time)
-            notifier.showSyncSuccess("Sync completed successfully")
+            notifier.showSyncSuccess(review ?: "Sync completed successfully")
             return
         }
 
@@ -288,9 +303,9 @@ class SyncManager(
             } else {
                 emptyList()
             },
-            backupPreferences = remote.backupPreferences.withoutPrivate(syncOptions),
+            backupPreferences = remote.backupPreferences.withPrivatePreferences(syncOptions.privateSettings, appPreferences = true),
             backupSourcePreferences = remote.backupSourcePreferences.map {
-                it.copy(prefs = it.prefs.withoutPrivate(syncOptions))
+                it.copy(prefs = it.prefs.withPrivatePreferences(syncOptions.privateSettings))
             },
         )
         currentCoroutineContext().ensureActive()
@@ -309,17 +324,17 @@ class SyncManager(
         val changes = driveChanges(local, incoming, settings)
         val remote = incoming.copy(
             backupManga = changes.first.map { it.snapshotRow().apply { dropPartsNotSynced(settings) } },
-            backupPreferences = incoming.backupPreferences.withoutPrivate(settings)
+            backupPreferences = incoming.backupPreferences.withPrivatePreferences(settings.privateSettings, appPreferences = true)
                 .filterNot { it.key.startsWith("sync_") || it.key.startsWith("connection_") },
             backupSourcePreferences = incoming.backupSourcePreferences.map {
-                it.copy(prefs = it.prefs.withoutPrivate(settings))
+                it.copy(prefs = it.prefs.withPrivatePreferences(settings.privateSettings))
             },
         )
         val targets = remote.backupCategories.takeIf { settings.categories }.orEmpty()
         val preferences = DrivePreferences.translate(local.backupPreferences, local.backupCategories, targets)
             .associateBy { it.key }
         val changedSettings = DrivePreferences.translate(remote.backupPreferences, targets, targets)
-            .filterNot { DrivePreferences.applied(preferences[it.key], it) }
+            .filter { DrivePreferences.restorable(preferences[it.key], it) && !DrivePreferences.applied(preferences[it.key], it) }
         val installed = if (settings.sourceSettings && remote.backupSourcePreferences.isNotEmpty()) {
             Injekt.get<SourceManager>().getAll().filterIsInstance<ConfigurableSource>().mapTo(hashSetOf()) { it.preferenceKey() }
         } else {
@@ -385,35 +400,38 @@ class SyncManager(
                 onProgress = Injekt.get<eu.kanade.tachiyomi.data.SyncStatus>()::updateProgress,
             )
         }
-        if (options.tasteProfile && DriveTasteMerge.liveRowsDiffer(remote, tasteRows())) throw DriveFailure(DriveIssue.APPLY)
+        if (options.tasteProfile && DriveTasteMerge.liveRowsDiffer(remote, tasteRows())) throw notApplied("ratings or groups")
         if (options.appSettings) {
             val applied = DrivePreferences.translate(
                 backupCreator.backupAppPreferences(capture),
                 backupCreator.backupCategories(capture),
                 targets,
             ).associateBy { it.key }
-            if (changedSettings.any { !DrivePreferences.applied(applied[it.key], it) }) throw DriveFailure(DriveIssue.APPLY)
+            val missing = changedSettings.filterNot { DrivePreferences.applied(applied[it.key], it) }
+            if (missing.isNotEmpty()) throw notApplied("app settings ${missing.map { it.key }}")
         }
         if (options.sourceSettings) {
             val applied = backupCreator.backupSourcePreferences(capture).associateBy { it.sourceKey }
             for (source in changedSources) {
                 val saved = applied[source.sourceKey]?.prefs.orEmpty().associateBy { it.key }
-                if (source.prefs.any { saved[it.key] != it }) throw DriveFailure(DriveIssue.APPLY)
+                if (source.prefs.any { saved[it.key] != it }) throw notApplied("source settings")
             }
         }
         if (options.categories) {
             val names = backupCreator.backupCategories(capture).mapTo(hashSetOf()) { it.key }
-            if (remote.backupCategories.any { it.key !in names }) throw DriveFailure(DriveIssue.APPLY)
+            if (remote.backupCategories.any { it.key !in names }) throw notApplied("categories")
         }
         if (changes.second.isNotEmpty()) updateNonFavorites(changes.second, local.backupManga.associateBy { it.source to it.url })
         if (affected.isNotEmpty()) {
             val expected = remote.copy(backupManga = changes.first + changes.second)
-            if (!sameDriveState(captureAffected(), expected, settings)) throw DriveFailure(DriveIssue.APPLY)
+            driveStateDifference(captureAffected(), expected, settings)?.let { throw notApplied("library: $it") }
         }
     }
 
-    private fun List<BackupPreference>.withoutPrivate(syncOptions: SyncSettings): List<BackupPreference> {
-        return if (syncOptions.privateSettings) this else filterNot { Preference.isPrivate(it.key) }
+    // Says which part didn't match. Never log titles, addresses or values.
+    private fun notApplied(part: String): DriveFailure {
+        logcat(LogPriority.ERROR) { "Drive changes not applied: $part" }
+        return DriveFailure(DriveIssue.APPLY)
     }
 
     /**
@@ -644,21 +662,25 @@ private fun driveChaptersChanged(saved: List<BackupChapter>, incoming: List<Back
     }
 }
 
-internal fun sameDriveState(actual: Backup, expected: Backup, settings: SyncSettings): Boolean {
+internal fun sameDriveState(actual: Backup, expected: Backup, settings: SyncSettings): Boolean =
+    driveStateDifference(actual, expected, settings) == null
+
+/** The first part of the library that differs, or null when everything matches. */
+internal fun driveStateDifference(actual: Backup, expected: Backup, settings: SyncSettings): String? {
     val rows = actual.backupManga.associateBy { it.source to it.url }
-    if (rows.size != expected.backupManga.size) return false
+    if (rows.size != expected.backupManga.size) return "number of manga"
     val here = actual.backupCategories.associate { it.order to it.key }
     val there = expected.backupCategories.associate { it.order to it.key }
     for (row in expected.backupManga) {
-        val saved = rows[row.source to row.url] ?: return false
-        if (saved.favorite != row.favorite) return false
+        val saved = rows[row.source to row.url] ?: return "missing manga"
+        if (saved.favorite != row.favorite) return "in library"
         if (!row.favorite) continue
-        if (!saved.sameDisplayFlags(row)) return false
-        if (saved.notes != row.notes || !saved.memo.contentEquals(row.memo)) return false
+        if (!saved.sameDisplayFlags(row)) return "display options"
+        if (saved.notes != row.notes || !saved.memo.contentEquals(row.memo)) return "notes"
         if (settings.categories &&
             saved.categories.mapNotNull { here[it] }.toSet() != row.categories.mapNotNull { there[it] }.toSet()
         ) {
-            return false
+            return "categories"
         }
         if (settings.chapters) {
             if (row.savesChapterMarks &&
@@ -667,31 +689,31 @@ internal fun sameDriveState(actual: Backup, expected: Backup, settings: SyncSett
                         saved.bookmarkedPages.toSet() != row.bookmarkedPages.toSet()
                     )
             ) {
-                return false
+                return "hidden chapters or bookmarked pages"
             }
             val chapters = saved.chapters.associateBy { it.url }
             for (item in row.chapters) {
-                val chapter = chapters[item.url] ?: return false
+                val chapter = chapters[item.url] ?: return "missing chapter"
                 if (chapter.bookmark != item.bookmark || chapter.read != item.read ||
                     chapter.lastPageRead != item.lastPageRead || !chapter.memo.contentEquals(item.memo)
                 ) {
-                    return false
+                    return "chapter progress"
                 }
             }
         }
-        if (settings.tracking && !tracksApplied(saved, row)) return false
+        if (settings.tracking && !tracksApplied(saved, row)) return "tracking"
         if (settings.history) {
             val history = saved.history.associateBy { it.url }
             val available = if (row.history.isEmpty()) emptySet() else saved.chapters.mapTo(hashSetOf()) { it.url }
             for (entry in row.history) {
                 // History can sync independently. A missing chapter has no local foreign key yet.
                 if (entry.url !in available && entry.url !in history) continue
-                val record = history[entry.url] ?: return false
-                if (record.lastRead < entry.lastRead || record.readDuration < entry.readDuration) return false
+                val record = history[entry.url] ?: return "missing history"
+                if (record.lastRead < entry.lastRead || record.readDuration < entry.readDuration) return "history"
             }
         }
     }
-    return true
+    return null
 }
 
 private fun tracksApplied(saved: BackupManga, incoming: BackupManga): Boolean {

@@ -22,6 +22,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceGroupPrimary
 import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceIdentityDecision
 import eu.kanade.tachiyomi.data.backup.models.BackupCrossSourceMangaLink
 import eu.kanade.tachiyomi.data.backup.models.BackupDisabledRecommendationSource
+import eu.kanade.tachiyomi.data.backup.models.BackupEarlierTrackingValue
 import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
 import eu.kanade.tachiyomi.data.backup.models.BackupFeed
 import eu.kanade.tachiyomi.data.backup.models.BackupLocalTrackedWork
@@ -50,6 +51,7 @@ import tachiyomi.domain.manga.interactor.GetFavorites
 import tachiyomi.domain.manga.interactor.GetMergedManga
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.repository.MangaRepository
+import tachiyomi.domain.tracker.repository.EarlierTrackingValueRepository
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -175,6 +177,7 @@ class BackupCreator(
                 backupLocalTrackedWorks = groupTracking.works,
                 backupLocalTrackingExclusions = groupTracking.exclusions,
                 backupSavedFocusModes = backupSavedFocusModes(options),
+                backupEarlierTrackingValues = backupEarlierTrackingValues(options),
                 // KMK <--
             )
 
@@ -351,6 +354,15 @@ class BackupCreator(
         if (!options.localTracker) return emptyList()
         return localTrackerBackupCreator()
     }
+
+    // KMK -->
+    private suspend fun backupEarlierTrackingValues(options: BackupOptions): List<BackupEarlierTrackingValue> {
+        val trackers = options.libraryEntries && options.tracking
+        if (!trackers && !options.localTracker) return emptyList()
+        return Injekt.get<EarlierTrackingValueRepository>().getForBackup(local = options.localTracker, trackers = trackers)
+            .map(BackupEarlierTrackingValue::from)
+    }
+    // KMK <--
 
     // KMK --> v0.7.28: seen manga keys
     suspend fun backupSeenMangaKeys(options: BackupOptions): List<BackupSeenMangaKey> {

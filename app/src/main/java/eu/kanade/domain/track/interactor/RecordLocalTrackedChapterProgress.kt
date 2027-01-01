@@ -84,13 +84,14 @@ class RecordLocalTrackedChapterProgress(
                         completedAtFinalChapter -> LocalTrackedWorkStatus.COMPLETED
                         else -> LocalTrackedProgressInheritancePolicy.statusAfterProgress(work.status)
                     }
-                    if (status != work.status || work.startDate == null ||
+                    val startDate = LocalTrackedProgressInheritancePolicy.startDateAfterProgress(work, progressAt)
+                    if (status != work.status || work.startDate != startDate ||
                         (status != LocalTrackedWorkStatus.COMPLETED && work.finishDate != null)
                     ) {
                         localTrackerRepository.upsertWork(
                             work.copy(
                                 status = status,
-                                startDate = work.startDate ?: progressAt,
+                                startDate = startDate,
                                 finishDate = work.finishDate.takeIf { status == LocalTrackedWorkStatus.COMPLETED }
                                     ?: progressAt.takeIf { status == LocalTrackedWorkStatus.COMPLETED },
                                 updatedAt = maxOf(work.updatedAt, progressAt),
@@ -595,13 +596,14 @@ class RecordLocalTrackedChapterProgress(
             // the aggregate conflict decision, but advance the source-specific row independently.
             // KMK v0.8.25: replaying saved progress is not new reading, so it never undoes On hold or Dropped
             val status = keepsChosenStatus(targetWork.status) ?: LocalTrackedProgressInheritancePolicy.statusAfterProgress(targetWork.status)
-            if (status != targetWork.status || targetWork.startDate == null ||
+            val startDate = LocalTrackedProgressInheritancePolicy.startDateAfterProgress(targetWork, progressAt)
+            if (status != targetWork.status || targetWork.startDate != startDate ||
                 (status != LocalTrackedWorkStatus.COMPLETED && targetWork.finishDate != null)
             ) {
                 localTrackerRepository.upsertInheritedWork(
                     targetWork.copy(
                         status = status,
-                        startDate = targetWork.startDate ?: progressAt,
+                        startDate = startDate,
                         finishDate = targetWork.finishDate.takeIf { status == LocalTrackedWorkStatus.COMPLETED },
                         updatedAt = maxOf(targetWork.updatedAt, progressAt),
                     ),

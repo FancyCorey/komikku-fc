@@ -28,6 +28,7 @@ import tachiyomi.i18n.MR
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.write
 
@@ -39,8 +40,7 @@ class CloudflareInterceptor(
 
     private val executor = ContextCompat.getMainExecutor(context)
 
-    // Requests to a host share its lock while a challenge is solved under it alone, so concurrent requests wait for
-    // one WebView instead of each opening their own
+    // Only one WebView may handle a challenge for a host at a time.
     // KMK: only hosts that returned a challenge get one, so every other host the shared client reaches keeps nothing
     private val hostLocks = ConcurrentHashMap<String, ReentrantReadWriteLock>()
 
@@ -69,26 +69,27 @@ class CloudflareInterceptor(
 
         // KMK -->
         val host = request.url.host
-        // A host without a lock has never returned a challenge, so there is no solve to wait for
-        val readLock = hostLocks[host]?.readLock()
+        // Wait for an active solve and snapshot its state. A source can wait for another
+        // thread's request to this host inside proceed, so never hold the lock across I/O.
+        // A first challenge can register the host during a cookie lookup. In that case
+        // wait for its writer and take a fresh snapshot. Ordinary hosts keep no state.
+        val knownLock = hostLocks[host]
+        val initial = if (knownLock == null) clearance(request.url) else null
+        val readLock = (knownLock ?: hostLocks[host])?.readLock()
         readLock?.lock()
-        val (response, clearance, attempt) = try {
-            // Taken before the request: without a lock, another request may solve the host's first challenge while
-            // this one is sent, and this one's challenge must then count as answered by that solve
-            val clearance = clearance(request.url)
-            val attempt = solveAttempts[host]
-            val response = chain.proceed(request)
-            if (!shouldIntercept(response)) return response
-            Triple(response, clearance, attempt)
+        val clearance: String?
+        val attempt: Int?
+        try {
+            clearance = if (readLock == null) initial else clearance(request.url)
+            attempt = if (readLock == null) null else solveAttempts[host]
         } finally {
             readLock?.unlock()
         }
-        // The first challenge creates the lock, and the map keeps it so later requests wait for this host's solves
+        val response = chain.proceed(request)
+        if (!shouldIntercept(response)) return response
         val lock = hostLocks.computeIfAbsent(host) { ReentrantReadWriteLock() }
         // KMK <--
 
-        // write releases the read hold of a request made from within another to the same host, like an extension
-        // refreshing a token, which would otherwise wait on itself
         lock.write {
             // Another request may have solved the challenge while this one waited
             if (isCleared(request.url, clearance)) {
@@ -99,7 +100,10 @@ class CloudflareInterceptor(
                 // the same challenge would only fail again after keeping every request to the host waiting
                 if (solveAttempts[host] != attempt) {
                     response.close()
-                    throw IOException(context.stringResource(MR.strings.information_cloudflare_bypass_failure))
+                    throw IOException(
+                        context.stringResource(MR.strings.information_cloudflare_bypass_failure),
+                        CloudflareBypassException(),
+                    )
                 }
                 // KMK <--
                 if (!prepareWebView()) return response
@@ -295,7 +299,8 @@ class CloudflareInterceptor(
             // A clearance from a failed challenge would only be rejected again
             cookieManager.remove(originalRequest.url, COOKIE_NAMES, 0)
             // Prompt user to update WebView if it seems too outdated
-            if (isWebViewOutdated) {
+            // KMK: once, as background updates can meet this check on many sites in a row
+            if (isWebViewOutdated && outdatedMessageShown.compareAndSet(false, true)) {
                 context.toast(MR.strings.information_webview_outdated, Toast.LENGTH_LONG)
             }
 
@@ -310,6 +315,7 @@ private fun HttpUrl.origin(): String {
 }
 
 private val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
+private val outdatedMessageShown = AtomicBoolean() // KMK
 private val COOKIE_NAMES = listOf("cf_clearance")
 
 private class CloudflareBypassException : Exception()

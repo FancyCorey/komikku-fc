@@ -182,5 +182,67 @@ class BoundedReaderPageQueueTest {
         }
     }
 
+    @Test
+    fun `rapid swipes retries and backgrounding keep only live requests in priority order`() {
+        repeat(40) { seed ->
+            val random = kotlin.random.Random(seed)
+            val queue = BoundedReaderPageQueue(capacity = 5)
+            val pages = List(12, ::page)
+            val pending = mutableListOf<ReaderPageQueueRequest>()
+            val active = mutableListOf<ReaderPageQueueRequest>()
+            var paused = false
+            repeat(125) { step ->
+                val where = "seed=$seed step=$step"
+                when (random.nextInt(9)) {
+                    0 -> {
+                        paused = true
+                        queue.pause()
+                    }
+                    1 -> {
+                        paused = false
+                        queue.resume()
+                    }
+                    2 -> if (!paused && pending.isNotEmpty()) {
+                        val next = pending.maxByOrNull { it.priority.value }!!
+                        assertSame(next, queue.take(), where)
+                        pending.remove(next)
+                        active.add(next)
+                    }
+                    3 -> if (active.isNotEmpty()) queue.complete(active.removeAt(random.nextInt(active.size)))
+                    4 -> if (pending.isNotEmpty()) {
+                        val stale = pending.removeAt(random.nextInt(pending.size))
+                        assertTrue(queue.remove(stale), where)
+                        assertTrue(!queue.remove(stale), where)
+                    }
+                    else -> {
+                        val page = pages.random(random)
+                        val priority = ReaderPageRequestPriority.entries.random(random)
+                        val previous = pending.find { it.page === page }
+                        val result = queue.offer(page, priority)
+                        when {
+                            active.any { it.page === page } || (previous != null && previous.priority.value >= priority.value) ->
+                                assertEquals(ReaderPageQueueAdmission.AlreadyScheduled, result, where)
+                            previous == null && pending.size == 5 && pending.all { it.priority.value >= priority.value } ->
+                                assertEquals(ReaderPageQueueAdmission.Full, result, where)
+                            else -> {
+                                val added = result as ReaderPageQueueAdmission.Enqueued
+                                if (previous != null) pending.remove(previous)
+                                val displaced = if (pending.size == 5) pending.asReversed().minByOrNull { it.priority.value } else null
+                                assertSame(displaced?.page, added.evictedPage, where)
+                                if (displaced != null) pending.remove(displaced)
+                                pending.add(added.request)
+                            }
+                        }
+                    }
+                }
+                assertEquals(pending.size, queue.queuedCount(), where)
+            }
+            queue.close()
+            queue.resume()
+            assertNull(queue.take())
+            assertEquals(ReaderPageQueueAdmission.Closed, queue.offer(pages.first(), ReaderPageRequestPriority.RETRY))
+        }
+    }
+
     private fun page(index: Int) = ReaderPage(index)
 }

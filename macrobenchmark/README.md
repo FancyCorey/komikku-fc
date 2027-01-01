@@ -6,6 +6,6 @@ For more information on baseline profiles, read [this document](https://develope
 
 > Note: The baseline profile needs to be re-generated for release builds that touch code which changes app startup.
 
-To generate the baseline profile, select the `devBenchmark` build variant and run the
-`BaselineProfileGenerator` benchmark test on an AOSP Android Emulator.
+To generate the baseline profile, select the `benchmark` build variant and run the
+`BaselineProfileGenerator` test against `app.komikku.benchmark` on an AOSP Android emulator.
 Then copy the resulting baseline profile from the emulator to [`app/src/main/baseline-prof.txt`](../app/src/main/baseline-prof.txt).

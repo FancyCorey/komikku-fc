@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -531,7 +533,20 @@ internal fun LocalTrackChapterEditor(
         onDismissRequest,
         { Text(stringResource(KMR.strings.local_tracking_chapter_dialog_title)) },
         {
-            Column {
+            // KMK: leave the input and dialog actions reachable above the keyboard on short screens.
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = chapterText,
+                    onValueChange = { value ->
+                        chapterText = value
+                        validationMessage = null
+                    },
+                    label = { Text(stringResource(MR.strings.chapters)) },
+                    supportingText = validationMessage?.let { message -> { Text(message) } },
+                    isError = validationMessage != null,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                )
                 Text(
                     text = stringResource(KMR.strings.local_tracking_chapter_picker_hint),
                     style = MaterialTheme.typography.bodyMedium,
@@ -547,17 +562,6 @@ internal fun LocalTrackChapterEditor(
                             validationMessage = null
                         }
                     },
-                )
-                OutlinedTextField(
-                    value = chapterText,
-                    onValueChange = { value ->
-                        chapterText = value
-                        validationMessage = null
-                    },
-                    label = { Text(stringResource(MR.strings.chapters)) },
-                    supportingText = validationMessage?.let { message -> { Text(message) } },
-                    isError = validationMessage != null,
-                    singleLine = true,
                 )
             }
         },

@@ -140,9 +140,19 @@ class LocalTrackerBackupRestorer(
                 } ?: true
             }
 
-            val blockedAggregate = row.sources.any {
+            // KMK: older rows may carry only a status change. Keep the chapter fields together,
+            // while allowing a current backup to explicitly clear progress.
+            val omittedProgress = !row.hasSourceProgress && row.sourceProgress.isEmpty() &&
+                !row.hasLastChapterNumber && !isPresentSourceId(row.lastChapterSource, row.hasLastChapterSource) &&
+                row.lastChapterUrl.isBlank() && row.lastChapterLabel.isBlank() && row.lastProgressAt == 0L
+            val blockedAggregate = omittedProgress || row.sources.any {
                 it.source == row.lastChapterSource && it.source to it.url in exclusions
             }
+            // A detail missing from the backup never erases the one on this device.
+            val startDate = row.startDate.takeIf { row.hasStartDate }
+                ?: existing?.startDate?.takeIf { !row.hasFinishDate || it <= row.finishDate }
+            val finishDate = row.finishDate.takeIf { row.hasFinishDate }
+                ?: existing?.finishDate?.takeIf { status == LocalTrackedWorkStatus.COMPLETED && (startDate == null || startDate <= it) }
             try {
                 repository.upsertWork(
                     LocalTrackedWork(
@@ -155,9 +165,9 @@ class LocalTrackerBackupRestorer(
                         lastChapterUrl = if (blockedAggregate) existing?.lastChapterUrl else row.lastChapterUrl.takeIf(String::isNotBlank),
                         lastChapterLabel = if (blockedAggregate) existing?.lastChapterLabel else row.lastChapterLabel.takeIf(String::isNotBlank),
                         lastProgressAt = if (blockedAggregate) existing?.lastProgressAt else row.lastProgressAt.takeIf { it > 0L },
-                        score = if (row.hasScore) normalizeScore(row) else null,
-                        startDate = row.startDate.takeIf { row.hasStartDate },
-                        finishDate = row.finishDate.takeIf { row.hasFinishDate },
+                        score = if (row.hasScore) normalizeScore(row) else existing?.score,
+                        startDate = startDate,
+                        finishDate = finishDate,
                         createdAt = existing?.createdAt ?: row.createdAt,
                         updatedAt = row.updatedAt,
                     ),

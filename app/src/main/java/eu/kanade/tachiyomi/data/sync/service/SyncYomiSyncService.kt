@@ -12,6 +12,8 @@ import eu.kanade.tachiyomi.network.PUT
 import eu.kanade.tachiyomi.network.await
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -72,6 +74,14 @@ class SyncYomiSyncService(
             val contentUrl = "${syncPreferences.clientHost.get()}/api/sync/content"
             val auth = Headers.Builder().add("X-API-Token", syncPreferences.clientAPIKey.get()).build()
             val remote = pullSyncData(contentUrl, auth)
+            if (remote == null && optional != null) {
+                throw SyncYomiException("SyncYomi cannot safely create a backup with optional sync enabled.")
+            }
+            if ((optional != null || remote?.backup?.hasOptionalSyncSections() == true) &&
+                remote?.revision?.let(strongHttpSyncEtag::matches) != true
+            ) {
+                throw SyncYomiException("SyncYomi did not provide a strong ETag for optional sync.")
+            }
             val result = transfer(syncData, tasteProfile, remote) { upload, etag ->
                 if (!pushSyncData(upload, etag, contentUrl, auth, tasteProfile)) {
                     throw SyncYomiException(context.getString(R.string.sync_error))
@@ -98,7 +108,7 @@ class SyncYomiSyncService(
 
     private suspend fun pullSyncData(contentUrl: String, auth: Headers): SyncRemoteSnapshot? =
         readHttpSyncSnapshot(
-            lastEtag = syncPreferences.lastSyncEtag.get(),
+            lastEtag = if (optional != null) "" else syncPreferences.lastSyncEtag.get(),
             fetch = { etag ->
                 val headers = auth.newBuilder()
                 etag?.let { headers.add("If-None-Match", it) }
@@ -118,6 +128,7 @@ class SyncYomiSyncService(
         tasteProfile: Boolean,
     ): Boolean {
         val backup = checkNotNull(syncData.backup)
+        val requiresRestoreReplay = optional != null || backup.hasOptionalSyncSections()
         val headers = auth.newBuilder().apply {
             if (eTag == null) {
                 add("If-None-Match", "*")
@@ -145,14 +156,20 @@ class SyncYomiSyncService(
             }
         }
         check(!tasteProfile || syncPreferences.tasteProfileSyncEnabled().get()) { "Taste profile sync was turned off" }
+        // Keep the next read eligible for ordinary restore even if this PUT succeeds and apply fails.
+        if (requiresRestoreReplay) check(syncPreferences.lastSyncEtag.commit(""))
+        currentCoroutineContext().ensureActive()
+        optional?.checkConsent()
         client.newCall(uploadRequest).await()
             // KMK -->
             .use { response ->
                 // KMK <--
                 if (response.isSuccessful) {
-                    val newETag = response.headers["ETag"]
-                        .takeIf { it?.isNotEmpty() == true } ?: throw SyncYomiException("Missing ETag")
-                    syncPreferences.lastSyncEtag.set(newETag)
+                    if (!requiresRestoreReplay) {
+                        val newETag = response.headers["ETag"]
+                            .takeIf { it?.isNotEmpty() == true } ?: throw SyncYomiException("Missing ETag")
+                        syncPreferences.lastSyncEtag.set(newETag)
+                    }
                     logcat(LogPriority.DEBUG) { "SyncYomi sync completed" }
                     return true
                 } else if (response.code == HttpStatus.SC_PRECONDITION_FAILED) {

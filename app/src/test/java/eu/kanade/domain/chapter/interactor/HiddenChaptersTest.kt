@@ -161,6 +161,8 @@ class HiddenChaptersTest {
         }
         execute("DROP TABLE hidden_chapters")
         execute("DROP TABLE page_bookmarks")
+        listOf("earlier_local_tracking_values", "earlier_tracker_values", "earlier_replaced_tracker_values").forEach { execute("DROP TRIGGER $it") }
+        execute("DROP TABLE earlier_tracking_values")
 
         Database.Schema.migrate(driver, 84L, Database.Schema.version)
 
@@ -169,6 +171,6 @@ class HiddenChaptersTest {
         number("SELECT totalCount FROM libraryView WHERE _id = 1") shouldBe 3
         number("SELECT count(*) FROM updatesView WHERE mangaId = 1") shouldBe 3
         number("SELECT count(*) FROM historyView") shouldBe 0
-        Database.Schema.version shouldBe 86L
+        Database.Schema.version shouldBe 87L
     }
 }

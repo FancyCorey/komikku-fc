@@ -4,20 +4,20 @@ The in-app **What’s new in Komikku FC** screen keeps the version history. Use 
 
 ## Release status
 
-[Download the latest stable release](https://github.com/FancyCorey/komikku-fc/releases/latest). For Fix 1, see [v0.9.6-fix1](releases/v0.9.6-fix1.md). For previous releases, see [v0.9.6](releases/v0.9.6.md), [v0.9.5](releases/v0.9.5.md) or [earlier releases](https://github.com/FancyCorey/komikku-fc/releases).
+[Download the latest stable release](https://github.com/FancyCorey/komikku-fc/releases/latest). Read the [v0.9.7 installation and sync notes](releases/v0.9.7.md#download-and-update). For previous releases, see [v0.9.6-fix1](releases/v0.9.6-fix1.md), [v0.9.6](releases/v0.9.6.md), [v0.9.5](releases/v0.9.5.md) or [earlier releases](https://github.com/FancyCorey/komikku-fc/releases).
 
 In the app, open **More > About** and look under **What’s new in Komikku FC** for the version listed here. The **Version** row shows the Android build version.
 
 <p align="center"><img src="visual-guide/v0.9.6-fix1/about.png" width="280" alt="Find the feature version under What’s new in Komikku FC."></p>
 <p align="center"><em>v0.9.6-fix1 Dev · Find the feature version under What’s new in Komikku FC.</em></p>
 
-## Preview of v0.9.7
-
-[v0.9.7 is being built](releases/v0.9.7.md) and isn’t released yet.
+## What changed in v0.9.7
 
 ### Library and chapters
 
 - **[Library search](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#search-and-saved-searches).** Search by category, tracker or reading status. A title you renamed still turns up under its original name.
+- **[Tracked manga sync](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#choose-what-to-sync).** Tap **Sync now**, then review your tracked manga. If two devices disagree, choose which changes to keep.
+- **[Saved For You pages](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#choose-what-to-sync).** Save the manga visible in For You and open the list on another device without replacing its recommendations.
 - **[CSV export](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#sub-categories).** Export your whole library, one category with its sub-categories, or only uncategorized manga.
 - **[Chapter alerts](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#tidy-the-chapter-list).** With **Show each chapter once** on, another translation of the same chapter won’t alert you again.
 - **[Covers](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#search-and-saved-searches).** When a cover link expires, Komikku FC asks the source for a new one.
@@ -29,10 +29,12 @@ In the app, open **More > About** and look under **What’s new in Komikku FC** 
 - **[Chapter list](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#tidy-the-chapter-list).** Hide chapters you don’t want to see, or turn on **Show each chapter once** when several groups release the same chapter.
 - **[Read again](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#read-a-manga-again).** Once you’ve read every chapter, you can start a manga over. Your history and ratings stay.
 - **[Library and History](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#history-and-sorting).** Both open faster when you’ve opened thousands of manga. History can be filtered by category.
+- **[Tracking sheet](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker).** Your progress comes first, and services you haven’t added share one compact area. Choose **Show first** in a tracker’s menu to move it up.
+- **[Tracking dates](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/local-tracking.md#connect-an-external-tracker).** Your original start date is kept when you add a tracker or read a manga again. If a new tracker has no start date, it gets the oldest one the app knows.
 
 ### Find manga
 
-- **[On AniList](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#on-anilist).** At the end of For You, see what’s trending, popular and top rated on AniList. You don’t need an account.
+- **[Popular on trackers](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#popular-on-trackers).** At the end of For You, see what’s trending, popular and top rated on AniList. You can add Kitsu, MangaUpdates, MangaBaka and Shikimori, put the lists between any two sources or hide them. You don’t need an account.
 - **[Sequels and prequels](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#sequels-and-prequels).** If a manga is linked to AniList, its page can list the stories that come before and after it.
 - **[MangaBaka library](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#import-a-mangabaka-library).** Import your list from a file. The app looks for each title in your sources, and you choose what to add.
 - **[Search](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/library.md#search-and-saved-searches).** Search only the sources in one category. Press and hold a saved search to rename or delete it.
@@ -45,9 +47,16 @@ In the app, open **More > About** and look under **What’s new in Komikku FC** 
 - **[Space used by downloads](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md#free-up-space).** See which manga take the most space and delete their downloads.
 - **[Save mobile data](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/reading.md#loading-and-storage).** Load only the next 2 pages ahead when you’re not on Wi-Fi.
 - **[Extension problems](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/extensions.md#if-an-extension-cannot-load).** When an installed extension doesn’t work, the top of the Extensions list says why.
+- **[Download cleanup](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md#free-up-space).** **Delete downloads outside library** now shows how many downloads it found and asks before deleting.
+- **[Site checks](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md).** When a site wants to check you’re human, the message says so and **Open site** takes you there.
+- **[Download counts](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md#recheck-downloaded-chapters).** Counts of downloaded chapters appear soon after the library opens, and checking your download folder takes much less time.
 - **[Smaller download](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/downloads.md#app-size).** The app no longer includes debugging data that you never use.
 - **[Orphaned extensions](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/extensions.md#if-an-extension-cannot-load).** Extensions are no longer marked as orphaned when you’re offline or a repository is down.
-- **[Google Drive](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#google-drive-sync).** An interrupted sync no longer blocks the next one. The app continues from the last sync that finished.
+- **[Reading from Best Version](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/versions.md#preview-pages).** After you tap **Read** on another version, use the pin to make it your main version or the heart to save it to your library.
+- **[Background data](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/recommendations.md#where-you-find-it).** When you switch apps, queued chapter checks wait and For You skips extra manga details.
+- **[Source loading](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md#a-source-cannot-load).** A source that makes a second request to the same site no longer gets stuck waiting for the site check.
+- **[Sensitive settings](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#protect-your-backup).** New backups leave out Discord sign-in details unless you include sensitive settings.
+- **[Google Drive](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/backups.md#google-drive-sync).** An interrupted sync no longer blocks the next one. Tap **Sync now** to retry and review any conflicting changes. If you sync more than one device, update all of them to v0.9.7, because older versions can’t read what it saves.
 - **[Notifications](https://github.com/FancyCorey/komikku-fc/blob/master/docs/kmk/feature-guides/troubleshooting.md#notifications).** Tapping a notification opens the page it’s about.
 
 ## What changed in v0.9.6-fix1
@@ -96,7 +105,7 @@ If two devices change reading mode or chapter sorting for the same manga, [Googl
 
 Choose an APK for your device on the [Releases page](https://github.com/FancyCorey/komikku-fc/releases). Published releases share one signing certificate, so a newer APK installs over your current app. Back up your library before updating. You can [back up and restore locally](feature-guides/backups.md) on any supported device.
 
-<p align="center"><a href="diagrams/guide-flows/release-notes/app-updates.svg"><img src="diagrams/guide-flows/release-notes/app-updates.svg" width="279" alt="Diagram for App Updates"></a></p>
+<p align="center"><a href="diagrams/guide-flows/release-notes/app-updates.svg"><img src="diagrams/guide-flows/release-notes/app-updates.svg" width="279" alt="Back up first, install the newer APK over the existing app and check your library and progress."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.3/more-about.png" width="280" alt="Open Data and storage in More to create a backup"></p>
 <p align="center"><em>v0.9.3 · Open Data and storage in More to create a backup.</em></p>
@@ -269,7 +278,7 @@ Find new manga by tag, compare chapters across sources and link your local readi
 <p align="center"><img src="visual-guide/v0.9.3/whats-new.png" width="280" alt="The list of Komikku FC changes is visible in What&#x27;s New"></p>
 <p align="center"><em>v0.9.3 · Open What’s New to read the release highlights.</em></p>
 
-<p align="center"><a href="diagrams/guide-flows/release-notes/upstream-komikku-updates.svg"><img src="diagrams/guide-flows/release-notes/upstream-komikku-updates.svg" width="238" alt="Diagram for Upstream Komikku updates"></a></p>
+<p align="center"><a href="diagrams/guide-flows/release-notes/upstream-komikku-updates.svg"><img src="diagrams/guide-flows/release-notes/upstream-komikku-updates.svg" width="238" alt="Open What’s New in About to review changes."></a></p>
 
 ## What changed in v0.9.2
 
@@ -374,7 +383,7 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 - **[Repeat history](feature-guides/recommendations.md#why-repeated-cards-can-move-lower).** In **Recommendation Settings > For You feed**, see the manga For You has shown before. Clear one or all of them to show them normally again, with **Undo**.
 - **[Check sources automatically](feature-guides/source-evaluation.md#automatic-check).** In **Find new sources**, turn on a scheduled check of whether For You can still find manga on your installed sources. **Skip sources that find nothing** lets For You stop searching sources that keep coming up empty.
 
-<p align="center"><a href="diagrams/recommendation-settings/navigation.svg"><img src="diagrams/recommendation-settings/navigation.svg" width="259" alt="Find recommendation controls by task."></a></p>
+<p align="center"><a href="diagrams/recommendation-settings/navigation.svg"><img src="diagrams/recommendation-settings/navigation.svg" width="259" alt="Open Recommendations in Settings, then choose a feature."></a></p>
 
 <p align="center"><img src="visual-guide/v0.9.0/tracked-manga-groups.png" width="280" alt="Search for a tracked group in the Library."></p>
 <p align="center"><em>v0.9.0 development build · Search for a tracked group in the Library.</em></p>
@@ -410,7 +419,7 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 - **[Search text in downloads](feature-guides/ocr.md#entry-and-indexing).** Formerly OCR Search Downloads. Use **Make downloads searchable** to start, **More options > Manage searchable text** to read pages again or clear text, and a result’s **More actions** to clear one chapter or manga.
 - **Extension updates.** An update must match the installed extension’s package and signing key, update rows show which store offers it, and the app warns you when a saved store changes its signing key.
 
-<p align="center"><a href="diagrams/source-evaluation/automatic-check.svg"><img src="diagrams/source-evaluation/automatic-check.svg" width="270" alt="See when an automatic check is ready to run."></a></p>
+<p align="center"><a href="diagrams/source-evaluation/automatic-check.svg"><img src="diagrams/source-evaluation/automatic-check.svg" width="336" alt="A source can be skipped after an empty check and three empty refreshes if another source remains."></a></p>
 
 <p align="center"><img src="visual-guide/v0.8.25/find-new-sources-page.png" width="280" alt="Earlier layout of the source discovery settings."></p>
 <p align="center"><em>v0.8.25 development build · Earlier layout of the source discovery settings.</em></p>
@@ -449,7 +458,7 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 <p align="center"><img src="visual-guide/v0.9.0/tracked-manga-groups.png" width="280" alt="Tracked manga groups has a display control and status filters"></p>
 <p align="center"><em>v0.9.0 development build · Filter groups by status or rating.</em></p>
 
-<p align="center"><a href="diagrams/guide-flows/release-notes/smaller-changes.svg"><img src="diagrams/guide-flows/release-notes/smaller-changes.svg" width="275" alt="Diagram for Smaller changes"></a></p>
+<p align="center"><a href="diagrams/guide-flows/release-notes/smaller-changes.svg"><img src="diagrams/guide-flows/release-notes/smaller-changes.svg" width="275" alt="Filter tracked groups by status or rating and open a matching group."></a></p>
 
 ### Known limitations in v0.9.0
 
@@ -459,7 +468,7 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 <p align="center"><img src="visual-guide/v0.9.3-dev/storage-top.png" width="280" alt="Data and storage shows the current storage location"></p>
 <p align="center"><em>v0.9.3 development build · Later screenshot showing where to check the download folder.</em></p>
 
-<p align="center"><a href="diagrams/guide-flows/release-notes/known-limitations-in-v0-9-0.svg"><img src="diagrams/guide-flows/release-notes/known-limitations-in-v0-9-0.svg" width="275" alt="Diagram for Known limitations in v0.9.0"></a></p>
+<p align="center"><a href="diagrams/guide-flows/release-notes/known-limitations-in-v0-9-0.svg"><img src="diagrams/guide-flows/release-notes/known-limitations-in-v0-9-0.svg" width="275" alt="Review older shared download folders and leave unidentified files in place."></a></p>
 
 ## What changed in v0.8.25
 
@@ -512,7 +521,7 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 <p align="center"><img src="visual-guide/backup-and-restore.png" width="280" alt="Data and storage offers Create backup and Restore backup"></p>
 <p align="center"><em>From the v0.8.20-fix5 guide · Use Create backup before updating.</em></p>
 
-<p align="center"><a href="diagrams/guide-flows/release-notes/known-limitations-in-v0-8-25.svg"><img src="diagrams/guide-flows/release-notes/known-limitations-in-v0-8-25.svg" width="267" alt="Diagram for Known limitations in v0.8.25"></a></p>
+<p align="center"><a href="diagrams/guide-flows/release-notes/known-limitations-in-v0-8-25.svg"><img src="diagrams/guide-flows/release-notes/known-limitations-in-v0-8-25.svg" width="267" alt="Back up, update the app and verify your library."></a></p>
 
 ## What changed in v0.8.24 and earlier
 
@@ -523,7 +532,7 @@ Includes Komikku 1.14.2 and later fixes from Komikku’s main branch:
 <p align="center"><img src="visual-guide/v0.8.25/about-original-komikku.png" width="280" alt="Original Komikku section in the Komikku FC About screen shows What’s new"></p>
 <p align="center"><em>v0.8.25 development build · In Komikku FC, open More &gt; About &gt; Original Komikku &gt; What’s new for the upstream release notes.</em></p>
 
-<p align="center"><a href="diagrams/guide-flows/release-notes/upstream-komikku-changes-in-v0-8-24.svg"><img src="diagrams/guide-flows/release-notes/upstream-komikku-changes-in-v0-8-24.svg" width="268" alt="Diagram for Upstream Komikku changes in v0.8.24"></a></p>
+<p align="center"><a href="diagrams/guide-flows/release-notes/upstream-komikku-changes-in-v0-8-24.svg"><img src="diagrams/guide-flows/release-notes/upstream-komikku-changes-in-v0-8-24.svg" width="268" alt="Find the original Komikku release notes in About."></a></p>
 
 ### Added in v0.8.24
 
@@ -593,7 +602,7 @@ Some older releases compare Komikku's version rather than the Komikku FC feature
 <p align="center"><img src="visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="280" alt="Alternate-source chooser offers to search more sources when it has no usable match"></p>
 <p align="center"><em>v0.8.25 development build · Later layout of the fallback choices when the reader finds no usable alternate source.</em></p>
 
-<p align="center"><a href="diagrams/guide-flows/release-notes/fix-one-updates-in-v0-8-23-1.svg"><img src="diagrams/guide-flows/release-notes/fix-one-updates-in-v0-8-23-1.svg" width="273" alt="Diagram for Fix one updates in v0.8.23.1"></a></p>
+<p align="center"><a href="diagrams/guide-flows/release-notes/fix-one-updates-in-v0-8-23-1.svg"><img src="diagrams/guide-flows/release-notes/fix-one-updates-in-v0-8-23-1.svg" width="273" alt="Search more sources or compare editions if the alternate chapter is unavailable."></a></p>
 
 ## Komikku FC feature overview
 This overview covers features introduced across multiple releases. Each topic links to a guide with the current steps.
@@ -745,7 +754,7 @@ The v0.8.24 release included Komikku v1.14.1 and subsequent upstream changes thr
 <p align="center"><img src="visual-guide/v0.9.0/library-get-started.png" width="280" alt="Empty Komikku FC Library shows a checklist and the regular library tabs"></p>
 <p align="center"><em>v0.9.0 development build · Komikku FC uses Komikku’s library and setup flows.</em></p>
 
-<p align="center"><a href="diagrams/guide-flows/release-notes/compatibility-with-komikku.svg"><img src="diagrams/guide-flows/release-notes/compatibility-with-komikku.svg" width="271" alt="Diagram for Compatibility with Komikku"></a></p>
+<p align="center"><a href="diagrams/guide-flows/release-notes/compatibility-with-komikku.svg"><img src="diagrams/guide-flows/release-notes/compatibility-with-komikku.svg" width="271" alt="FC uses Komikku’s library and reader and adds recommendations, comparisons and local tracking."></a></p>
 
 ## Fork identity
 
@@ -754,7 +763,7 @@ Komikku FC is an independent fork. It has its own app logo, uses the package nam
 <p align="center"><img src="visual-guide/v0.9.3-fix2/about.png" width="280" alt="About identifies the Komikku FC build and has a Check for updates action"></p>
 <p align="center"><em>v0.9.3-fix2 · The feature version and update check are in More &gt; About.</em></p>
 
-<p align="center"><a href="diagrams/guide-flows/release-notes/fork-identity.svg"><img src="diagrams/guide-flows/release-notes/fork-identity.svg" width="264" alt="Diagram for Fork identity"></a></p>
+<p align="center"><a href="diagrams/guide-flows/release-notes/fork-identity.svg"><img src="diagrams/guide-flows/release-notes/fork-identity.svg" width="264" alt="Open About to check the Komikku FC feature version."></a></p>
 
 ## Limitations recorded in earlier releases
 

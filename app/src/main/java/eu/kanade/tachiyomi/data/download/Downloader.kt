@@ -201,7 +201,11 @@ class Downloader(
     }
 
     /** Only UI or enqueue requests schedule work. A stale worker cannot reopen admission. */
-    internal suspend fun startFromWorker(isStopped: () -> Boolean, isNetworkUsable: () -> Boolean): Boolean {
+    internal suspend fun startFromWorker(
+        isStopped: () -> Boolean,
+        onStarted: (Job) -> Unit = {},
+        isNetworkUsable: () -> Boolean,
+    ): Boolean {
         val generation = synchronized(queueLock) {
             if (!workerStartsAllowed || isStopped()) return false
             startGeneration
@@ -214,7 +218,10 @@ class Downloader(
             if (!isNetworkUsable()) return@synchronized false
             val retryErrors = retryAllErrorsOnStart
             retryAllErrorsOnStart = true
-            start(retryErrors)
+            // KMK: capture this exact session before a pause or replacement can acquire the lock.
+            if (!start(retryErrors)) return@synchronized false
+            onStarted(checkNotNull(downloaderJob))
+            true
         }
     }
 
@@ -240,20 +247,24 @@ class Downloader(
         val pending = queueState.value.filter {
             it.status != Download.State.DOWNLOADED && (retryErrors || it.status != Download.State.ERROR)
         }
+        if (pending.isEmpty()) return false
         pending.forEach { if (it.status != Download.State.QUEUE) it.status = Download.State.QUEUE }
 
         isPaused = false
 
         launchDownloaderJob()
 
-        return pending.isNotEmpty()
+        return true
     }
 
     /**
      * Stops the downloader.
      */
-    fun stop(reason: String? = null) {
+    fun stop(reason: String? = null) = stopSession(reason, null)
+
+    internal fun stopSession(reason: String?, session: Job?) {
         synchronized(queueLock) {
+            if (session != null && session !== downloaderJob) return
             cancelPendingStart()
             cancelDownloaderJob()
         }
@@ -290,6 +301,11 @@ class Downloader(
         startGeneration++
         workerStartsAllowed = false
         pendingPromotion?.cancel()
+    }
+
+    // A worker being replaced must never pause its successor.
+    internal fun pauseSession(session: Job) = synchronized(queueLock) {
+        if (session === downloaderJob) pauseActiveDownloads()
     }
 
     private fun pauseActiveDownloads() {

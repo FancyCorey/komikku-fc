@@ -13,8 +13,10 @@ class TrackPreferences(
     private val preferenceStore: PreferenceStore,
 ) {
 
-    fun trackUsername(tracker: Tracker) = preferenceStore.getString(
-        Preference.privateKey("pref_mangasync_username_${tracker.id}"),
+    fun trackUsername(tracker: Tracker) = usernameForId(tracker.id)
+
+    private fun usernameForId(id: Long) = preferenceStore.getString(
+        Preference.privateKey("pref_mangasync_username_$id"),
         "",
     )
 
@@ -28,7 +30,16 @@ class TrackPreferences(
         false,
     )
 
+    // KMK: device-only session identity survives process death but never travels in a backup.
+    private fun queueSession(id: Long) = preferenceStore.getString(Preference.appStateKey("tracking_queue_session_$id"), "")
+
+    internal fun queueOwner(id: Long): String {
+        val account = usernameForId(id).get()
+        return queueSession(id).get() + ":" + account
+    }
+
     fun setCredentials(tracker: Tracker, username: String, password: String) {
+        queueSession(tracker.id).set(java.util.UUID.randomUUID().toString())
         trackUsername(tracker).set(username)
         trackPassword(tracker).set(password)
         trackAuthExpired(tracker).set(false)
@@ -77,6 +88,9 @@ class TrackPreferences(
 
     // KMK: Allow readers to turn off sending local edits.
     fun sendLocalEditsToTrackers() = preferenceStore.getBoolean("send_local_edits_to_trackers", true)
+
+    /** The tracker shown first in the tracking sheet, or 0. Kept while it's signed out. */
+    fun firstShownTracker() = preferenceStore.getLong("tracking_sheet_first_tracker", 0L)
 
     fun autoSyncLocalTrackingFromTrackers() = preferenceStore.getBoolean(
         "pref_auto_sync_local_tracking_from_trackers_key",

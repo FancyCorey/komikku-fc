@@ -278,7 +278,14 @@ internal object DriveMerge {
                         if (records.drop(1).any { !first.hasSameRemoteEntry(it.getTrackImpl()) }) {
                             throw DriveFailure(DriveIssue.TRACKER)
                         }
-                        records.maxBy { it.lastChapterRead }
+                        // The further record wins, but its blank dates never erase dates the other device has.
+                        val furthest = records.maxBy { it.lastChapterRead }
+                        furthest.copy(
+                            startedReadingDate = furthest.startedReadingDate.takeIf { it > 0L }
+                                ?: records.map { it.startedReadingDate }.filter { it > 0L }.minOrNull() ?: 0L,
+                            finishedReadingDate = furthest.finishedReadingDate.takeIf { it > 0L }
+                                ?: records.map { it.finishedReadingDate }.filter { it > 0L }.minOrNull() ?: 0L,
+                        )
                     }
                 }
                 row

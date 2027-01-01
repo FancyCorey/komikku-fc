@@ -485,6 +485,19 @@ class LocalTrackerBackupRestorerTest {
         assertEquals(null, repository.works["legacy"]?.score)
         assertEquals(null, repository.works["legacy"]?.startDate)
         assertEquals(null, repository.works["legacy"]?.finishDate)
+
+        // An older backup of the same work has no score or dates. The ones on this device stay.
+        val legacyCopy = BackupLocalTrackedWork(
+            id = "metadata",
+            title = "Metadata",
+            normalizedTitle = "metadata",
+            status = "COMPLETED",
+            createdAt = 1L,
+            updatedAt = 3L,
+        )
+        assertTrue(restorer.restore(listOf(legacyCopy)).isEmpty())
+        val kept = checkNotNull(repository.works["metadata"])
+        assertEquals(Triple(8.5, 10L, 20L), Triple(kept.score, kept.startDate, kept.finishDate))
     }
 
     @Test
@@ -671,6 +684,50 @@ class LocalTrackerBackupRestorerTest {
         assertTrue(errors.isEmpty())
         assertEquals(setOf("/keep"), repository.sources.values.map { it.url }.toSet())
         assertEquals(setOf("/keep"), repository.sourceProgresses.map { it.url }.toSet())
+    }
+
+    @Test
+    fun `legacy status update retains chapter details but a current reset clears them`() = kotlinx.coroutines.test.runTest {
+        val original = LocalTrackedWork(
+            id = "local",
+            title = "Local",
+            normalizedTitle = "local",
+            status = tachiyomi.domain.tracker.model.LocalTrackedWorkStatus.READING,
+            lastChapterSource = 0L,
+            lastChapterNumber = 4.5,
+            lastChapterUrl = "local/4",
+            lastChapterLabel = "Extra",
+            lastProgressAt = 2L,
+            createdAt = 1L,
+            updatedAt = 2L,
+        )
+        val repository = FakeLocalTrackerRepository(original)
+        val restorer = LocalTrackerBackupRestorer(repository)
+        val incoming = BackupLocalTrackedWork(
+            id = original.id,
+            title = original.title,
+            normalizedTitle = original.normalizedTitle,
+            status = "ON_HOLD",
+            createdAt = 1L,
+            updatedAt = 3L,
+        )
+        assertTrue(restorer.restore(listOf(incoming)).isEmpty())
+        val retained = original.copy(status = tachiyomi.domain.tracker.model.LocalTrackedWorkStatus.ON_HOLD, updatedAt = 3L)
+        assertEquals(retained, repository.works[original.id])
+
+        val cleared = incoming.copy(hasSources = true, hasLists = true, hasSourceProgress = true, updatedAt = 4L)
+        assertTrue(restorer.restore(listOf(cleared)).isEmpty())
+        assertEquals(
+            retained.copy(
+                lastChapterSource = null,
+                lastChapterNumber = null,
+                lastChapterUrl = null,
+                lastChapterLabel = null,
+                lastProgressAt = null,
+                updatedAt = 4L,
+            ),
+            repository.works[original.id],
+        )
     }
 
     @Test

@@ -6,7 +6,7 @@ Open **Settings > Recommendations**, then choose **Find new sources > Suggested 
 
 ## Find a source to try
 
-Open **Browse > Extensions** and look for **Suggested sources for you**. It shows up to five suggestions rated **Strong fit** or **Worth trying**. **See all** opens the full list. In **Best fit** order, strong fits come first.
+For the quickest route, open **Browse > Extensions** and look for **Suggested sources for you**. It shows up to five suggestions rated **Strong fit** or **Worth trying**. **See all** opens the full list. In **Best fit** order, strong fits come first.
 
 Tap **Check new sources** to try extensions you haven’t checked. **Recheck sources** opens the refresh choices for earlier checks. Choose **Recheck with my current ratings** if your taste has changed. A reminder appears when the number of manga you’ve rated changes by 20% from the last check, rounded up. With 2 rated manga, that takes 1 more rating. With 100, it takes 20.
 
@@ -23,9 +23,9 @@ Use the search field to find a name, language, or repository. Search filters the
 When the list is shortened, use **Show more** to see the remaining suggestions. If a search finds nothing, clear the search. If there are no suggestions at all, check your languages, filters, repositories, and dismissed suggestions.
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/suggested-extensions.png" width="280" alt="Suggested for you section in Browse Extensions with a Strong fit suggestion and See all"></p>
-<p align="center"><em>v0.9.3 development build · Scroll to Suggested for you in Extensions. Tap See all for the full list.</em></p>
+<p align="center"><em>v0.9.3 · Suggested for you is now called Suggested sources for you. Tap See all for the full list.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/sources/find-a-source-to-try.svg"><img src="../diagrams/guide-flows/sources/find-a-source-to-try.svg" width="475" alt="Diagram for Find a source to try"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/sources/find-a-source-to-try.svg"><img src="../diagrams/guide-flows/sources/find-a-source-to-try.svg" width="458" alt="Compare a source with your taste or review it for installation"></a></p>
 
 ## Install deliberately
 
@@ -50,7 +50,7 @@ Cancellation does not guarantee that completed installs were reversed. A failed 
 
 After installation, open **For You feed** to see whether the source is enabled. If it has an eligible saved check, use [Source match](source-evaluation.md#source-match) under **Your taste** to check its For You searches. See [Extensions](extensions.md) for installation and trust.
 
-<p align="center"><a href="../diagrams/guide-flows/sources/install-deliberately.svg"><img src="../diagrams/guide-flows/sources/install-deliberately.svg" width="433" alt="Diagram for Install deliberately"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/sources/install-deliberately.svg"><img src="../diagrams/guide-flows/sources/install-deliberately.svg" width="433" alt="Review installation results before retrying any failed extensions."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-detail.png" width="280" alt="The separate Check new sources page shows Install next to an evaluated extension."></p>
 <p align="center"><em>v0.9.3 development build · The separate Check new sources page shows Install next to an evaluated extension.</em></p>
@@ -68,7 +68,7 @@ A higher-priority source is considered earlier. It does not bypass your manga fi
 
 The **Higher priority** badge identifies sources at the top of your enabled order. **Great fit** describes fit evidence. **Top Picks** counts past contributions, and **Shown** counts matches from the latest refresh. **Preview For You** shows your last saved results. See [Recommendation settings](recommendation-settings.md) and [Recommendations](recommendations.md).
 
-<p align="center"><a href="../diagrams/guide-flows/sources/set-the-priority-of-installed-sources.svg"><img src="../diagrams/guide-flows/sources/set-the-priority-of-installed-sources.svg" width="480" alt="Diagram for Set the priority of installed sources"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/sources/set-the-priority-of-installed-sources.svg"><img src="../diagrams/guide-flows/sources/set-the-priority-of-installed-sources.svg" width="480" alt="Turn sources on or off, then arrange enabled ones manually or use automatic ordering."></a></p>
 
 ## Filter manga within a source
 
@@ -76,7 +76,7 @@ Tap the arrow on a source row in **For You** to browse that source. Komikku appl
 
 Recommendation searches use a source's selector only when its label identifies a **genre**, **tag**, **category**, or **theme**. Format and status selectors are left unchanged. Unmatched labels are not guessed as genre filters; the requested terms remain in the source-search text.
 
-<p align="center"><a href="../diagrams/guide-flows/sources/filter-manga-within-a-source.svg"><img src="../diagrams/guide-flows/sources/filter-manga-within-a-source.svg" width="480" alt="Diagram for Filter manga within a source"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/sources/filter-manga-within-a-source.svg"><img src="../diagrams/guide-flows/sources/filter-manga-within-a-source.svg" width="480" alt="Reopen a source from For You if its saved filters are unavailable."></a></p>
 
 ## Rate a source
 
@@ -85,7 +85,7 @@ In **Browse > Extensions** or the source list in **Settings > Recommendations > 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/extension-menu.png" width="280" alt="Rate a source — Choose how you feel about a source"></p>
 <p align="center"><em>v0.9.3 development build · Choose how you feel about a source.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/sources/rate-a-source.svg"><img src="../diagrams/guide-flows/sources/rate-a-source.svg" width="480" alt="Diagram for Rate a source"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/sources/rate-a-source.svg"><img src="../diagrams/guide-flows/sources/rate-a-source.svg" width="480" alt="Love searches first. Like boosts Top Picks. Dislike excludes the source. Not interested hides its suggestion."></a></p>
 
 ## Keep preference and quality separate
 
@@ -107,4 +107,4 @@ For information you should check before sharing a screenshot or export, see [Sha
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-menu.png" width="280" alt="Checked source menu with Mark source as poor and Mark source as too explicit"></p>
 <p align="center"><em>v0.9.3 development build · Open the checked source’s menu to mark its catalogue as poor or too explicit.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/sources/keep-preference-and-quality-separate.svg"><img src="../diagrams/guide-flows/sources/keep-preference-and-quality-separate.svg" width="480" alt="Diagram for Keep preference and quality separate"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/sources/keep-preference-and-quality-separate.svg"><img src="../diagrams/guide-flows/sources/keep-preference-and-quality-separate.svg" width="480" alt="A rating, a quality mark, dismissing a suggestion and enabling a source serve different purposes."></a></p>

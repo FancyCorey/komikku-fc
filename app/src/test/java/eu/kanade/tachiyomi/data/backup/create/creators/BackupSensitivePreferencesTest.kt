@@ -64,6 +64,7 @@ class BackupSensitivePreferencesTest {
         sync.googleDriveAccount.set("example@example.invalid")
         sync.googleDriveAccessToken.set("dummy-drive-access")
         sync.googleDriveRefreshToken.set("dummy-drive-refresh")
+        store.getString("discord_accounts").set("sample-account")
         val tracker = Preference.privateKey("dummy_tracker_token")
         store.getString(tracker).set("dummy-tracker-token")
         store.getString("ordinary_setting").set("ordinary")
@@ -79,10 +80,15 @@ class BackupSensitivePreferencesTest {
 
         assertEquals(setOf("ordinary_setting"), decoded(false).map { it.key }.toSet())
         val optedIn = decoded(true)
+        // A peer may already have uploaded a backup with sensitive settings or legacy keys.
+        assertEquals(decoded(false), optedIn.withPrivatePreferences(include = false, appPreferences = true))
+        assertEquals(optedIn, optedIn.withPrivatePreferences(include = true, appPreferences = true))
+        assertEquals(true, optedIn.withPrivatePreferences(include = false).any { it.key == "discord_accounts" })
         assertEquals(
             mapOf(
                 "connection_sync_client_api_key" to "dummy-sync-key",
                 "connection_webdav_password" to "dummy-webdav-password",
+                "discord_accounts" to "sample-account",
                 tracker to "dummy-tracker-token",
                 "ordinary_setting" to "ordinary",
             ),

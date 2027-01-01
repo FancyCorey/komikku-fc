@@ -151,6 +151,20 @@ class MangaBakaApi(
             val url = "$LIBRARY_API_URL/${track.remote_id}"
             // PUT replaces the full entry, including privacy. A bulk follow-up cannot safely do this.
             check(currentCoroutineContext()[AutomaticTrackerBind] == null) { "MangaBaka updates require manual sync" }
+            // KMK --> The replacement would erase a date that is only blank here, so send back what MangaBaka has.
+            val keepStart = !track.start_date_changed && track.started_reading_date <= 0
+            val keepFinish = !track.finish_date_changed && track.finished_reading_date <= 0
+            val saved = if (keepStart || keepFinish) {
+                with(json) {
+                    authClient.newCall(GET(url, cache = CacheControl.FORCE_NETWORK))
+                        .awaitSuccess()
+                        .parseAs<MangaBakaListResult>()
+                        .data
+                }
+            } else {
+                null
+            }
+            // KMK <--
             val body = buildJsonObject {
                 put("state", track.toApiStatus())
                 put("is_private", track.private)
@@ -167,12 +181,12 @@ class MangaBakaApi(
                 if (track.started_reading_date > 0) {
                     put("start_date", track.started_reading_date.toLocalDate().toString())
                 } else {
-                    put("start_date", null)
+                    put("start_date", saved?.startDate?.takeIf { keepStart }?.substringBefore("T"))
                 }
                 if (track.finished_reading_date > 0) {
                     put("finish_date", track.finished_reading_date.toLocalDate().toString())
                 } else {
-                    put("finish_date", null)
+                    put("finish_date", saved?.finishDate?.takeIf { keepFinish }?.substringBefore("T"))
                 }
             }
                 .toString()

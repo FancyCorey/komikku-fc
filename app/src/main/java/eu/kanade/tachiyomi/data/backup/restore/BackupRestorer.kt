@@ -52,6 +52,7 @@ import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.tracker.repository.EarlierTrackingValueRepository
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
@@ -288,6 +289,20 @@ class BackupRestorer(
             restoreLocalTracker(backup)
         }
 
+        // After the manga and local tracking they belong to
+        val earlierValues = backup.backupEarlierTrackingValues
+            .filter { if (it.trackerId == 0L) options.localTracker else options.libraryEntries }
+            .mapNotNull { it.toSaved() }
+        if (earlierValues.isNotEmpty()) {
+            try {
+                Injekt.get<EarlierTrackingValueRepository>().restore(earlierValues)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                recordError(context.stringResource(MR.strings.unknown_error))
+            }
+        }
+
         // OCR rows are deliberately not part of backups. Remove only rows whose restored
         // manga/chapter identity no longer exists; settings-only restores keep the index intact.
         if (options.libraryEntries) {
@@ -376,6 +391,7 @@ class BackupRestorer(
         val failed = preferenceRestorer.restoreApp(
             preferences,
             categories,
+            exact = applyingDrive,
         )
 
         recordPreferenceRestore(MR.strings.app_settings, failed)

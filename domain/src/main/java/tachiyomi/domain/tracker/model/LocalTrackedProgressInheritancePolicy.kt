@@ -84,6 +84,13 @@ object LocalTrackedProgressInheritancePolicy {
         else -> LocalTrackedProgressInheritanceDecision.APPLY
     }
 
+    /**
+     * The start date once something was read at [progressAt]. Only the first progress says when reading started. A work that
+     * already had some was started earlier, on a day nobody knows, so its empty date stays empty.
+     */
+    fun startDateAfterProgress(before: LocalTrackedWork, progressAt: Long): Long? =
+        before.startDate ?: progressAt.takeIf { before.lastChapterNumber == null && before.lastChapterUrl == null }
+
     /** Whether a source-specific progress row may advance independently of the shared work row. */
     fun acceptsSourceProgress(
         existing: LocalTrackedWorkSourceProgress?,
@@ -119,7 +126,7 @@ object LocalTrackedProgressInheritancePolicy {
             lastChapterLabel = update.targetLabel,
             lastProgressAt = update.progressAt,
             finishDate = target.finishDate.takeIf { statusAfterProgress(target.status) == LocalTrackedWorkStatus.COMPLETED },
-            startDate = target.startDate ?: update.progressAt,
+            startDate = startDateAfterProgress(target, update.progressAt),
             updatedAt = maxOf(target.updatedAt, update.progressAt),
         )
         else -> null

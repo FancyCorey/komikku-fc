@@ -1,4 +1,7 @@
 flowchart TB
-  S["Suggested for you"] --> I["Choose extensions to install"]
-  C["Check new sources against your taste"] --> E["Evaluate a new extension"]
-  I --> M["Check an installed source’s match for For You"]
+    A["Suggested sources for you"] --> B{"What do you need?"}
+    B -->|Compare first| C["Check sources against your taste"]
+    B -->|Ready to install| D["Review the extension"]
+    C --> E["Compare the results"]
+    E --> D
+    D --> F["Install if you trust it"]

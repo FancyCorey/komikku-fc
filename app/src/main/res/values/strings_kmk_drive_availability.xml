@@ -34,4 +34,7 @@
     <string name="kmk_drive_size">Sync data exceeds 32 MB. Choose fewer items in Sync options.</string>
     <string name="kmk_drive_notes">Sync paused. The same manga has different notes on your devices. Check both copies before syncing.</string>
     <string name="kmk_drive_tracker">Sync paused. The same manga links to different tracker entries. Review the links or turn off tracker sync.</string>
+    <string name="kmk_tracking_review">Review tracked manga in Choose what to sync</string>
+    <string name="kmk_saved_full">Saved pages could not sync. Check your saved pages on both devices.</string>
+    <string name="kmk_tracking_deferred">Tracked manga could not sync. Check that every device is up to date.</string>
 </resources>

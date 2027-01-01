@@ -29,6 +29,29 @@ class NewGroupDraftTest {
     }
 
     @Test
+    fun selectAllPicksWhatIsShownWithOrWithoutASearch() {
+        exh.recs.TestInjektSupport.ensureCustomMangaInfoBound()
+        fun titled(source: Long, title: String) =
+            NewGroupPick(Manga.create().copy(id = source, source = source, url = "/manga/$source", ogTitle = title), "Source $source")
+        val lantern = titled(4, "Evening Lanterns")
+        val color = titled(5, "evening lanterns (Color)")
+        val grouped = titled(6, "Evening Lanterns")
+        val draft = NewGroupDraftState(
+            picks = listOf(first),
+            library = listOf(first, second, lantern, color, grouped),
+            grouped = mapOf(grouped.key to "existing"),
+        )
+        assertEquals(listOf(first, second, lantern, color), draft.pickAll().selection)
+        assertFalse(draft.copy(library = null).canPickAll)
+        val searched = draft.copy(libraryQuery = " evening ")
+        assertEquals(listOf(lantern, color), searched.libraryMatches)
+        val picked = searched.pickAll()
+        assertEquals(listOf(first, lantern, color), picked.selection)
+        assertFalse(picked.canPickAll)
+        assertFalse(draft.copy(libraryQuery = "nothing like it").canPickAll)
+    }
+
+    @Test
     fun reviewRequiresAnExplicitSecondEditionAndFreezesItsSelection() {
         val draft = NewGroupDraftState(step = NewGroupStep.MATCHES, origin = first)
         assertSame(draft, draft.review())

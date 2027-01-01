@@ -44,6 +44,34 @@ class RecommendationSourceSelectorTest {
     private val ja1 = source(4L, "ja")
     private val local = source(0L, "all") // Local Source id=0
 
+    @Test
+    fun `reordering sources while changing languages and availability keeps the displayed priorities`() {
+        repeat(32) { seed ->
+            val random = kotlin.random.Random(seed)
+            val installed = listOf(en1, en2, en3, ja1, local)
+            val disabled = mutableSetOf<Long>()
+            var order = listOf(4L, 1L, 3L, 2L)
+            var languages = setOf("en")
+            var limit = 0
+            repeat(80) { step ->
+                val id = random.nextLong(1L, 5L)
+                when (random.nextInt(5)) {
+                    0 -> if (!disabled.add(id)) disabled.remove(id)
+                    1 -> order = listOf(id) + (order - id)
+                    2 -> order = installed.filter { it.id > 0 }.map { it.id }
+                    3 -> languages = listOf(setOf("en"), setOf("ja"), setOf("en", "ja")).random(random)
+                    else -> limit = random.nextInt(5)
+                }
+                val available = installed.shuffled(random).drop(random.nextInt(3))
+                val expected = order.filter { key ->
+                    key !in disabled && available.any { it.id == key && it.lang in languages }
+                }.take(if (limit == 0) installed.size else limit)
+                val result = RecommendationSourceSelector.select(available, languages, order, disabled, limit)
+                assertEquals(expected, result.map { it.id }, "seed=$seed step=$step")
+            }
+        }
+    }
+
     // ---- Language filtering ----
 
     @Test

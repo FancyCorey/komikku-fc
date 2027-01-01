@@ -26,6 +26,7 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.AlternateSourceBridgeBa
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CrossSourceGroupPrimaryRestorePolicy
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CrossSourceIdentityBackupPolicy
 import eu.kanade.tachiyomi.data.sync.SyncBackupPolicy
+import eu.kanade.tachiyomi.data.sync.optional.OptionalSync
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
@@ -53,6 +54,8 @@ abstract class SyncService(
     val json: Json,
     val syncPreferences: SyncPreferences,
 ) {
+    internal var optional: OptionalSync? = null
+
     abstract suspend fun doSync(syncData: SyncData, tasteProfile: Boolean): SyncResult?
 
     internal suspend fun transfer(
@@ -70,7 +73,9 @@ abstract class SyncService(
         // A run started with consent may have spent time waiting for the remote read.
         check(!tasteProfile || syncPreferences.tasteProfileSyncEnabled().get()) { "Taste profile sync was turned off" }
         currentCoroutineContext().ensureActive()
-        push(syncData.copy(backup = upload), remote?.revision)
+        // KMK: Drive prepares at its conditional write, after journal reconciliation.
+        val wire = if (this is GoogleDriveSyncService) upload else optional?.prepare(upload, previous) ?: upload
+        push(syncData.copy(backup = wire), remote?.revision)
         return SyncResult(upload, mergeOrdinary)
     }
 

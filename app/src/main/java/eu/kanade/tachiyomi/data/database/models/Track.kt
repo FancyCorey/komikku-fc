@@ -30,6 +30,20 @@ interface Track : Serializable {
 
     var finished_reading_date: Long
 
+    // KMK --> Not saved. Trackers keep their own dates unless one was deliberately changed here.
+    /** The start date was set, filled in or cleared here and must be sent. */
+    var start_date_changed: Boolean
+
+    /** The finish date was set, filled in or cleared here and must be sent. */
+    var finish_date_changed: Boolean
+
+    /** The tracker has a start date without a day or month, which reads as blank here. */
+    var start_date_partial: Boolean
+
+    /** The tracker has a finish date without a day or month, which reads as blank here. */
+    var finish_date_partial: Boolean
+    // KMK <--
+
     var tracking_url: String
 
     var private: Boolean
@@ -40,6 +54,12 @@ interface Track : Serializable {
         status = other.status
         started_reading_date = other.started_reading_date
         finished_reading_date = other.finished_reading_date
+        // KMK -->
+        start_date_partial = other.start_date_partial
+        finish_date_partial = other.finish_date_partial
+        start_date_changed = false
+        finish_date_changed = false
+        // KMK <--
         if (copyRemotePrivate) private = other.private
     }
 

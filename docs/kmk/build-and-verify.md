@@ -26,6 +26,10 @@ The public app's package ID is `app.komikku.kmk`; the debug app uses `app.komikk
 <p align="center"><img src="visual-guide/v0.9.3-dev/about.png" width="280" alt="About shows Debug under the installed app version"></p>
 <p align="center"><em>v0.9.3 development build · In More &gt; About, check that the installed build says Debug.</em></p>
 
+For a local build, MangaBaka and Comick need your own registered client IDs. Set `kmk.mangabaka.clientId` and `kmk.comick.clientId` in your user Gradle properties file. Keep credentials out of the repository.
+
+Drive sync starts off in debug builds. To test it, register the debug package and signing certificate as an Android OAuth client, enable the Drive API and build with `-Pkmk.googleDrive.debug.enabled=true`. See [Signing and Google Drive sync](release-channels.md#signing-and-google-drive-sync).
+
 ## Verify
 
 Run the formatting and unit tests before sharing a code change:
@@ -52,7 +56,7 @@ The `CI` workflow runs on pushes to `master` and manual requests. It checks form
 
 The inherited `PR build check` workflow runs on pull requests, including Markdown-only changes. It checks dependencies and formatting, assembles a preview build, and runs debug unit tests. Same-repository pull requests can use configured Google service files, enable the updater, and sign preview APKs; pull requests from another repository do not take those conditional steps. A preview artifact is not the public `app.komikku.kmk` release. Check that workflow before relying on it for a particular change; it does not run the exact debug/local-source command above.
 
-Stable release tags match the Komikku FC feature version in `KmkRecsReleaseNotes`, such as `v0.8.25` or the earlier numeric follow-up `v0.8.23.1`. The workflow also accepts `-fixNUMBER` and `-fc-bridge` tag formats. These feature versions are separate from Android's `versionName`, currently `1.14.2`. Android's `versionCode` must increase for each public update.
+Stable release tags match the Komikku FC feature version in `KmkRecsReleaseNotes`, such as `v0.9.6` and `v0.9.6-fix1`. The workflow also accepts `-fixNUMBER` and `-fc-bridge` tag formats. These feature versions are separate from Android's `versionName`, currently `1.14.2`. Android's `versionCode` must increase for each public update.
 
 The release workflow builds `kmkPublicTest` with the updater enabled, then signs the APKs using `SIGNING_KEY`, `ALIAS`, `KEY_STORE_PASSWORD`, and `KEY_PASSWORD`. These GitHub secrets must use the same signing identity as the previous public release. The workflow enables Drive sync for the signed public build. Register the Android application ID and its release signing certificate in the Google Cloud project that owns the Drive data. Enable Drive API access in that project and allow the test account to consent.
 

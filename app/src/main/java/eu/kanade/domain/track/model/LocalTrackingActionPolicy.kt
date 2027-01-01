@@ -1,6 +1,7 @@
 package eu.kanade.domain.track.model
 
 import dev.icerock.moko.resources.StringResource
+import tachiyomi.domain.tracker.model.LocalTrackedProgressInheritancePolicy
 import tachiyomi.domain.tracker.model.LocalTrackedWork
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.i18n.MR
@@ -31,7 +32,23 @@ object LocalTrackingActionPolicy {
         LocalTrackedWorkStatus.DROPPED -> MR.strings.dropped
     }
 
+    /** Starting to read sets the start date, unless some was read before: then it was started on an earlier, unknown day. */
+    fun startDateForStatus(status: LocalTrackedWorkStatus, now: Long, before: LocalTrackedWork): Long? =
+        if (status == LocalTrackedWorkStatus.PLANNED) {
+            before.startDate
+        } else {
+            LocalTrackedProgressInheritancePolicy.startDateAfterProgress(before, now)
+        }
+
     /** A finish date describes the current Completed state, not historical completion. */
-    fun finishDateForStatus(status: LocalTrackedWorkStatus, now: Long): Long? =
-        now.takeIf { status == LocalTrackedWorkStatus.COMPLETED }
+    fun finishDateForStatus(status: LocalTrackedWorkStatus, now: Long, before: LocalTrackedWork? = null): Long? = when {
+        status != LocalTrackedWorkStatus.COMPLETED -> null
+        // Choosing Completed again doesn't finish it again
+        before?.status == LocalTrackedWorkStatus.COMPLETED -> before.finishDate
+        else -> now
+    }
+
+    /** Without a day it was read, something added as already Completed was finished on an unknown day. */
+    fun finishDateWhenAdded(status: LocalTrackedWorkStatus, now: Long, firstReadAt: Long?): Long? =
+        finishDateForStatus(status, now).takeIf { firstReadAt != null }
 }

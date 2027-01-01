@@ -20,12 +20,12 @@ import eu.kanade.tachiyomi.util.system.activeNetworkState
 import eu.kanade.tachiyomi.util.system.networkStateFlow
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combineTransform
-import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.i18n.R
 import uy.kohesive.injekt.Injekt
@@ -60,7 +60,8 @@ class DownloadJob(private val context: Context, workerParams: WorkerParameters) 
     }
 
     override suspend fun doWork(): Result {
-        var active = downloadManager.downloaderStart({ isStopped }) {
+        lateinit var session: Job
+        val active = downloadManager.downloaderStart({ isStopped }, { session = it }) {
             checkNetworkState(
                 applicationContext.activeNetworkState(),
                 downloadPreferences.downloadOnlyOverWifi.get(),
@@ -71,38 +72,29 @@ class DownloadJob(private val context: Context, workerParams: WorkerParameters) 
             return Result.failure()
         }
 
-        setForegroundSafely()
-        var networkCheck = true
-
-        coroutineScope {
-            combineTransform(
+        monitorDownloadSession(session, downloadManager::pauseDownloadSession) {
+            setForegroundSafely()
+            combine(
                 applicationContext.networkStateFlow(),
                 downloadPreferences.downloadOnlyOverWifi.changes(),
-                transform = { a, b -> emit(checkNetworkState(a, b)) },
-            )
-                .onEach { networkCheck = it }
-                .launchIn(this)
+            ) { state, wifiOnly -> state to wifiOnly }
+                .collect { (state, wifiOnly) -> checkNetworkState(state, wifiOnly, session) }
         }
-
-        // Keep the worker running when needed
-        while (active) {
-            active = !isStopped && downloadManager.isRunning && networkCheck
-        }
-
         return Result.success()
     }
 
-    private fun checkNetworkState(state: NetworkState, requireWifi: Boolean): Boolean {
+    private fun checkNetworkState(state: NetworkState, requireWifi: Boolean, session: Job? = null): Boolean {
         return if (state.isOnline) {
             val noWifi = requireWifi && !state.isWifi
             if (noWifi) {
-                downloadManager.downloaderStop(
+                downloadManager.stopDownloadSession(
                     applicationContext.getString(R.string.download_notifier_text_only_wifi),
+                    session,
                 )
             }
             !noWifi
         } else {
-            downloadManager.downloaderStop(applicationContext.getString(R.string.download_notifier_no_network))
+            downloadManager.stopDownloadSession(applicationContext.getString(R.string.download_notifier_no_network), session)
             false
         }
     }
@@ -136,5 +128,16 @@ class DownloadJob(private val context: Context, workerParams: WorkerParameters) 
                 .asFlow()
                 .map { list -> list.count { it.state == WorkInfo.State.RUNNING } == 1 }
         }
+    }
+}
+
+// KMK: an endless network flow must not keep a finished or paused download worker alive.
+internal suspend fun monitorDownloadSession(session: Job, pause: (Job) -> Unit, observe: suspend () -> Unit) = coroutineScope {
+    val monitor = launch { observe() }
+    try {
+        session.join()
+    } finally {
+        monitor.cancel()
+        if (session.isActive) pause(session)
     }
 }

@@ -100,6 +100,32 @@ abstract class BaseTracker(
         }
     }
 
+    // KMK -->
+    /** Today's date, only when the tracker has no start date at all. */
+    protected suspend fun fillBlankStartDate(track: Track) {
+        if (track.started_reading_date != 0L || hasPartialDate(track, start = true)) return
+        track.started_reading_date = System.currentTimeMillis()
+        track.start_date_changed = true
+    }
+
+    /** Today's date, only when the tracker has no finish date at all. */
+    protected suspend fun fillBlankFinishDate(track: Track) {
+        if (track.finished_reading_date != 0L || hasPartialDate(track, start = false)) return
+        track.finished_reading_date = System.currentTimeMillis()
+        track.finish_date_changed = true
+    }
+
+    /** Whether a date that reads as blank here is really a year or month the tracker holds. */
+    protected open suspend fun hasPartialDate(track: Track, start: Boolean): Boolean =
+        if (start) track.start_date_partial else track.finish_date_partial
+    // KMK <--
+
+    // KMK: unlike the ordinary Complete action, this must not also send the final chapter.
+    override suspend fun setRemoteStatusOnly(track: Track, status: Long) {
+        track.status = status
+        updateRemote(track, importStatus = true)
+    }
+
     override suspend fun setRemoteStatus(track: Track, status: Long) {
         track.status = status
         if (track.status == getCompletionStatus() && track.total_chapters != 0L) {
@@ -119,7 +145,7 @@ abstract class BaseTracker(
         track.last_chapter_read = chapterNumber.toDouble()
         if (track.total_chapters != 0L && track.last_chapter_read.toLong() == track.total_chapters) {
             track.status = getCompletionStatus()
-            track.finished_reading_date = System.currentTimeMillis()
+            fillBlankFinishDate(track)
         }
         return updateRemote(track)
     }
@@ -131,11 +157,13 @@ abstract class BaseTracker(
 
     override suspend fun setRemoteStartDate(track: Track, epochMillis: Long) {
         track.started_reading_date = epochMillis
+        track.start_date_changed = true // KMK
         updateRemote(track)
     }
 
     override suspend fun setRemoteFinishDate(track: Track, epochMillis: Long) {
         track.finished_reading_date = epochMillis
+        track.finish_date_changed = true // KMK
         updateRemote(track)
     }
 

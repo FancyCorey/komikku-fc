@@ -4,13 +4,15 @@ Start with the action that failed and the message on that page. A source is the 
 
 ## A source cannot load
 
+If you see **Open site**, tap it and complete the site’s check. Return to the manga and tap **Retry**. In the reader, you keep your place in the chapter.
+
 Check your connection and open the source's website. If the website opens but the app still shows an error, check **Browse > Extensions** for an update, then use **Retry** when the failing page offers it. If the error persists, try another source or [report the problem](#the-app-closes-or-an-action-stops-partway-through).
 
 The app temporarily avoids repeated calls to a recently failed source. This does not uninstall or permanently disable the extension. A retry can still fail if the underlying problem has not changed.
 
 Source evaluation has a separate restriction for extensions associated with a detected crash during evaluation. A normal connection failure and an evaluation crash restriction are not the same thing. Follow the message on the evaluation page rather than repeatedly forcing the source to run.
 
-<p align="center"><a href="../diagrams/guide-flows/troubleshooting/a-source-cannot-load.svg"><img src="../diagrams/guide-flows/troubleshooting/a-source-cannot-load.svg" width="415" alt="Diagram for A source cannot load"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/a-source-cannot-load.svg"><img src="../diagrams/guide-flows/troubleshooting/a-source-cannot-load.svg" width="415" alt="Check the connection and source website before updating an extension or retrying."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/review-extensions.png" width="280" alt="Review the trust warning for an installed extension the app has not loaded."></p>
 <p align="center"><em>v0.9.3 development build with sample data · Review the trust warning for an installed extension the app has not loaded.</em></p>
@@ -23,7 +25,7 @@ On other screens, Komikku FC may try the saved image address if it can reach the
 
 Open **Library > Tracked manga groups** and check the group's versions. If you want to read from the missing source again, check **Browse > Extensions** for its extension.
 
-<p align="center"><a href="../diagrams/guide-flows/troubleshooting/a-cover-is-missing-after-removing-an-extension.svg"><img src="../diagrams/guide-flows/troubleshooting/a-cover-is-missing-after-removing-an-extension.svg" width="381" alt="Diagram for A cover is missing after removing an extension"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/a-cover-is-missing-after-removing-an-extension.svg"><img src="../diagrams/guide-flows/troubleshooting/a-cover-is-missing-after-removing-an-extension.svg" width="381" alt="Open an available group version or check the removed extension in Browse."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/group-list.png" width="280" alt="Tracked manga groups with a placeholder on one group"></p>
 <p align="center"><em>v0.9.3 development build · Sample groups. The book icon shows what an unavailable cover looks like.</em></p>
@@ -35,7 +37,7 @@ Open **Library > Tracked manga groups** and check the group's versions. If you w
 3. Read each source row's message, then refresh For You after changing a setting.
 4. If results are still missing, use **Check source** when offered, or open **Settings > Recommendations > Troubleshooting** to see the loading problem and its options.
 
-<p align="center"><a href="../diagrams/guide-flows/troubleshooting/for-you-shows-few-or-no-manga.svg"><img src="../diagrams/guide-flows/troubleshooting/for-you-shows-few-or-no-manga.svg" width="413" alt="Diagram for For You shows few or no manga"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/for-you-shows-few-or-no-manga.svg"><img src="../diagrams/guide-flows/troubleshooting/for-you-shows-few-or-no-manga.svg" width="413" alt="Check enabled sources and filters. Review empty results separately from failed searches."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.24/for-you-feed-sources.png" width="260" alt="For You feed source list with enabled switches"></p>
 <p align="center"><em>v0.8.24 · Check which sources are enabled under For You feed.</em></p>
@@ -65,7 +67,7 @@ For You can retry a slow source up to three times per refresh while online. If i
 
 An ordinary image or page-list failure does not automatically suppress every later download from that source. Open **More > Download queue**. If the queue is paused, tap **Resume**. If chapters failed, check their messages and use the source menu to retry failed chapters. A broken or incompatible extension can still hold back reading and downloading; it may need an update or replacement. See [Extensions](extensions.md).
 
-<p align="center"><a href="../diagrams/guide-flows/troubleshooting/a-large-download-stops-partway.svg"><img src="../diagrams/guide-flows/troubleshooting/a-large-download-stops-partway.svg" width="361" alt="Diagram for A large download stops partway"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/a-large-download-stops-partway.svg"><img src="../diagrams/guide-flows/troubleshooting/a-large-download-stops-partway.svg" width="361" alt="Resume a paused queue. Check the error before retrying failed chapters."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/more.png" width="280" alt="More screen showing a paused Download queue with three chapters remaining"></p>
 <p align="center"><em>v0.9.3 development build · Tap Download queue to check the paused chapters.</em></p>
@@ -87,7 +89,7 @@ If alternate-source switching cannot find the matching chapter, check the chapte
 
 For downloaded-page text searches, check that the pages are still downloaded and process those pages again if old results no longer open. See [Search downloaded pages](ocr.md).
 
-<p align="center"><a href="../diagrams/guide-flows/troubleshooting/preview-or-reader-pages-fail.svg"><img src="../diagrams/guide-flows/troubleshooting/preview-or-reader-pages-fail.svg" width="354" alt="Diagram for Preview or reader pages fail"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/preview-or-reader-pages-fail.svg"><img src="../diagrams/guide-flows/troubleshooting/preview-or-reader-pages-fail.svg" width="354" alt="Identify whether the chapter list, comparison or reader failed before retrying."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/reader-alternate-source-compare-versions.png" width="280" alt="If the reader cannot find an alternate source, use Compare versions to check other editions."></p>
 <p align="center"><em>v0.8.25 development build · If the reader cannot find an alternate source, use Compare versions to check other editions.</em></p>
@@ -120,7 +122,7 @@ Check screenshots and logs before sharing: logs can contain source names and tec
 
 For interrupted restores and supported Undo actions, see [Backups](backups.md) and [Links, Undo, and file safety](safety.md). Cancellation is not a promise that all completed work was reversed.
 
-<p align="center"><a href="../diagrams/guide-flows/troubleshooting/the-app-closes-or-an-action-stops-partway-throug.svg"><img src="../diagrams/guide-flows/troubleshooting/the-app-closes-or-an-action-stops-partway-throug.svg" width="480" alt="Diagram for The app closes or an action stops partway through"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/troubleshooting/the-app-closes-or-an-action-stops-partway-throug.svg"><img src="../diagrams/guide-flows/troubleshooting/the-app-closes-or-an-action-stops-partway-throug.svg" width="480" alt="Reopen the app, check saved work and report repeat failures with steps to reproduce them."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/advanced.png" width="280" alt="The app closes or an action stops partway through — Find Share crash logs under Advanced"></p>
 <p align="center"><em>v0.9.3 development build · Find Share crash logs under Advanced.</em></p>

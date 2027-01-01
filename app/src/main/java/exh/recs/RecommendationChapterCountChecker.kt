@@ -14,7 +14,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.source.service.SourceManager
@@ -66,8 +65,9 @@ class RecommendationChapterCountChecker(
             return coroutineScope {
                 manga.filter { it.id > 0 }.distinctBy { it.id }.map { item ->
                     async {
-                        slots.withPermit {
-                            if (!mayLoad()) return@withPermit null
+                        // Wait outside the network timeout. A queued card may be stale by the time we return.
+                        ForYouVisibility.process.withVisibleSlot(slots) {
+                            if (!mayLoad()) return@withVisibleSlot null
                             val count = try {
                                 withTimeoutOrNull(ForYouChapterCountCheck.CHECK_TIMEOUT_MS) { (loadCount ?: ::loadFromSource)(item) }
                             } catch (e: CancellationException) {

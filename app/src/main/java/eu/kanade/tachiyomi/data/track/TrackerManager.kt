@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 class TrackerManager {
 
     companion object {
+        const val MYANIMELIST = 1L // KMK
         const val ANILIST = 2L
         const val KITSU = 3L
         const val KAVITA = 8L

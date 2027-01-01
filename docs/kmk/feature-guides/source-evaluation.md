@@ -19,7 +19,7 @@ Open **Settings > Recommendations** and choose the check you need.
 <p align="center"><img src="../visual-guide/v0.9.0/find-new-sources.png" width="300" alt="Find new sources with shortcuts for checking new sources and viewing suggestions"></p>
 <p align="center"><em>Find new sources in the v0.9.0 development build.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/where-you-find-it.svg"><img src="../diagrams/guide-flows/source-evaluation/where-you-find-it.svg" width="452" alt="Diagram for Where you find it"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/where-you-find-it.svg"><img src="../diagrams/guide-flows/source-evaluation/where-you-find-it.svg" width="452" alt="Open Recommendations, then Find new sources or Your taste."></a></p>
 
 <a id="before-starting-a-check"></a>
 
@@ -48,7 +48,7 @@ If **Check N sources** is disabled, read the message below it or check for an ex
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-sources.png" width="280" alt="Start a check — Choose a batch size and check whether any sources are eligible"></p>
 <p align="center"><em>v0.9.3 development build · Choose a batch size and check whether any sources are eligible.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/start-a-check.svg"><img src="../diagrams/guide-flows/source-evaluation/start-a-check.svg" width="300" alt="Diagram for Start a check"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/start-a-check.svg"><img src="../diagrams/guide-flows/source-evaluation/start-a-check.svg" width="300" alt="Choose sources, review the installation warning and check the result when the batch finishes."></a></p>
 
 <a id="reassess-results"></a>
 <a id="update-results"></a>
@@ -68,9 +68,9 @@ Results appear in **Check new sources**, and **Suggested sources for you** may c
 When a previously checked extension has a newer version, the evaluation page offers **Check newer extension versions**. Tap it to open **Refresh suggestions** and review the available checks.
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/find-new.png" width="280" alt="Find new sources with Refresh suggestions directly below Suggested for you"></p>
-<p align="center"><em>v0.9.3 development build · Open Refresh suggestions below Suggested for you.</em></p>
+<p align="center"><em>v0.9.3 · Refresh suggestions appears below the list, now called Suggested sources for you.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/refresh-suggestions.svg"><img src="../diagrams/guide-flows/source-evaluation/refresh-suggestions.svg" width="476" alt="Diagram for Refresh suggestions"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/refresh-suggestions.svg"><img src="../diagrams/guide-flows/source-evaluation/refresh-suggestions.svg" width="476" alt="Choose which suggestions to recheck according to what changed."></a></p>
 
 ## Source match
 
@@ -83,7 +83,7 @@ In **Your taste**, find **Source match** above **Languages for recommendations**
 
 When a source's search works but most of its results come without genres, the check cannot tell whether it matches your taste. It then says **Can’t judge: results have no genres** instead of Weak, and the source is not skipped by the automatic check.
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/source-match.svg"><img src="../diagrams/guide-flows/source-evaluation/source-match.svg" width="300" alt="Diagram for Source match"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/source-match.svg"><img src="../diagrams/guide-flows/source-evaluation/source-match.svg" width="300" alt="Source match checks search results against saved evaluations for eligible extensions."></a></p>
 
 ## What an evaluation means
 
@@ -91,7 +91,7 @@ An evaluation samples popular and recent manga and compares their tags with your
 
 For a source that keeps failing in For You, [Check source](recommendations.md#when-a-source-fails) checks the first page of Popular. Use **Source match** for the separate For You search check. See [Read one source’s result](#read-one-sources-result) for an example.
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/what-an-evaluation-means.svg"><img src="../diagrams/guide-flows/source-evaluation/what-an-evaluation-means.svg" width="447" alt="Diagram for What an evaluation means"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/what-an-evaluation-means.svg"><img src="../diagrams/guide-flows/source-evaluation/what-an-evaluation-means.svg" width="447" alt="Compare the sample of manga with how well the source handles For You searches."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-detail.png" width="280" alt="An expanded result shows Catalogue and For You search separately."></p>
 <p align="center"><em>v0.9.3 development build · An expanded result shows Catalogue and For You search separately.</em></p>
@@ -111,7 +111,7 @@ With **Skip sources that find nothing** on, For You skips a source only when two
 
 **Settings > Recommendations > Troubleshooting** lists sources skipped by this setting. Turn **Skip sources that find nothing** off to stop this automatic skipping. Your other source choices and content filters still apply. If skipping would leave no sources at all, the app keeps them available.
 
-<p align="center"><a href="../diagrams/source-evaluation/automatic-check.svg"><img src="../diagrams/source-evaluation/automatic-check.svg" width="270" alt="Automatic check: wait for requirements, check sources, then decide whether For You may skip a source."></a></p>
+<p align="center"><a href="../diagrams/source-evaluation/automatic-check.svg"><img src="../diagrams/source-evaluation/automatic-check.svg" width="336" alt="A source can be skipped after an empty check and three empty refreshes if another source remains."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.9.3-dev/find-schedule.png" width="280" alt="Automatic check settings with an interval, network and battery conditions, and automatic skipping"></p>
 <p align="center"><em>v0.9.3 development build · The earlier layout shows the options now under Automatic checks.</em></p>
@@ -132,7 +132,7 @@ With **Skip sources that find nothing** on, For You skips a source only when two
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-running.png" width="300" alt="Progress and result states — The counter shows how much of the batch has finished"></p>
 <p align="center"><em>v0.9.3 development build · The counter shows how much of the batch has finished.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/progress-and-result-states.svg"><img src="../diagrams/guide-flows/source-evaluation/progress-and-result-states.svg" width="475" alt="Diagram for Progress and result states"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/progress-and-result-states.svg"><img src="../diagrams/guide-flows/source-evaluation/progress-and-result-states.svg" width="475" alt="After a check stops, review saved results and resume only the unfinished work."></a></p>
 
 ## Why Great fit can show only a few manga
 
@@ -145,7 +145,7 @@ If too few manga appear, check your minimum chapter count, blocked tags, languag
 <p align="center"><img src="../visual-guide/v0.9.3-dev/arrange-automatically.png" width="280" alt="Arrange sources rows showing Great fit badges, Top Picks counts and Shown counts"></p>
 <p align="center"><em>v0.9.3 development build · Read the Great fit badge and earlier Top Picks count alongside the latest Shown count.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/why-great-fit-can-show-only-a-few-manga.svg"><img src="../diagrams/guide-flows/source-evaluation/why-great-fit-can-show-only-a-few-manga.svg" width="480" alt="Diagram for Why Great fit can show only a few manga"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/why-great-fit-can-show-only-a-few-manga.svg"><img src="../diagrams/guide-flows/source-evaluation/why-great-fit-can-show-only-a-few-manga.svg" width="480" alt="Great fit reflects past results. The number shown now depends on filters and duplicates."></a></p>
 
 ## Taste and source-quality diagnostics
 
@@ -156,7 +156,7 @@ If too few manga appear, check your minimum chapter count, blocked tags, languag
 
 Source-quality marks describe the source's collection, not your opinion of one manga. Use source actions to change those marks; see [Sources](sources.md) for their location and effects. Showing quality-marked results on the evaluation page does not remove the marks. These choices are separate from rating manga. The check is not a security audit or a guarantee that an extension is safe to install.
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/taste-and-source-quality-diagnostics.svg"><img src="../diagrams/guide-flows/source-evaluation/taste-and-source-quality-diagnostics.svg" width="479" alt="Diagram for Taste and source-quality diagnostics"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/taste-and-source-quality-diagnostics.svg"><img src="../diagrams/guide-flows/source-evaluation/taste-and-source-quality-diagnostics.svg" width="479" alt="Check ratings and tag coverage before changing a source quality mark."></a></p>
 
 ## Show and sort past results
 
@@ -169,7 +169,7 @@ Sort by Best fit, Newest, Source name, Extension name, For You compatibility, or
 <p align="center"><img src="../visual-guide/v0.9.3-dev/check-sort.png" width="280" alt="Show and sort past results — Choose how to sort the checked sources"></p>
 <p align="center"><em>v0.9.3 development build · Choose how to sort the checked sources.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/show-and-sort-past-results.svg"><img src="../diagrams/guide-flows/source-evaluation/show-and-sort-past-results.svg" width="470" alt="Diagram for Show and sort past results"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/show-and-sort-past-results.svg"><img src="../diagrams/guide-flows/source-evaluation/show-and-sort-past-results.svg" width="470" alt="Show and sort saved results or confirm Clear all to remove them."></a></p>
 
 ## Reset and clear
 
@@ -187,7 +187,7 @@ None of these actions repairs an unavailable source or guarantees that new recom
 <p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Troubleshooting scrolled far enough to show the first Reset and clear actions"></p>
 <p align="center"><em>v0.8.25 · Scroll below Source diagnostics for Reset and clear.</em></p>
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/reset-and-clear.svg"><img src="../diagrams/guide-flows/source-evaluation/reset-and-clear.svg" width="300" alt="Diagram for Reset and clear"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/reset-and-clear.svg"><img src="../diagrams/guide-flows/source-evaluation/reset-and-clear.svg" width="300" alt="Read what the reset clears. Cancel to keep your current choices."></a></p>
 
 ## Diagnostics
 
@@ -207,7 +207,7 @@ If a source-loading warning appears under Source diagnostics, open **Details**. 
 
 Not every problem offers every action. Retry does not remove the separate saved safety restrictions described below.
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/diagnostics.svg"><img src="../diagrams/guide-flows/source-evaluation/diagnostics.svg" width="480" alt="Diagram for Diagnostics"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/diagnostics.svg"><img src="../diagrams/guide-flows/source-evaluation/diagnostics.svg" width="480" alt="Review source errors, copy a diagnostic report or read the installation warning."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Open Troubleshooting to see problems that need attention."></p>
 <p align="center"><em>v0.8.25 development build · Open Troubleshooting to see problems that need attention.</em></p>
@@ -225,7 +225,7 @@ In the blocked list, **Allow again** appears for entries that can be removed. It
 
 Check the lists after a clear or allow action. If a previously crashing extension is still installed, allowing it again can cause another crash. Cancel a confirmation to keep the restrictions.
 
-<p align="center"><a href="../diagrams/guide-flows/source-evaluation/quarantined-and-blocked-extensions.svg"><img src="../diagrams/guide-flows/source-evaluation/quarantined-and-blocked-extensions.svg" width="480" alt="Diagram for Quarantined and blocked extensions"></a></p>
+<p align="center"><a href="../diagrams/guide-flows/source-evaluation/quarantined-and-blocked-extensions.svg"><img src="../diagrams/guide-flows/source-evaluation/quarantined-and-blocked-extensions.svg" width="480" alt="Review quarantined and blocked extensions separately in Troubleshooting."></a></p>
 
 <p align="center"><img src="../visual-guide/v0.8.25/troubleshooting.png" width="280" alt="Open Safety diagnostics from Troubleshooting to find the saved restrictions."></p>
 <p align="center"><em>v0.8.25 development build · Open Safety diagnostics from Troubleshooting to find the saved restrictions.</em></p>

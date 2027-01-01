@@ -845,7 +845,9 @@ class LibraryScreenModel(
             getLibraryManga.subscribe(),
             getLibraryItemPreferencesFlow(),
             downloadCache.changes,
-        ) { libraryManga, preferences, _ ->
+            // KMK: names and icons are known once extensions load. Don't wait for the downloads to be listed.
+            combine(sourceManager.sources, sourceManager.isSourceMapReady) { _, ready -> ready },
+        ) { libraryManga, preferences, _, sourcesReady ->
             // KMK: Batch merged references once per emission instead of querying per badge.
             val mergedChildren = if (preferences.downloadBadge) {
                 getMergedMangaById.awaitMany(
@@ -891,7 +893,8 @@ class LibraryScreenModel(
                     },
                     // KMK -->
                     useLangIcon = preferences.useLangIcon,
-                    source = if (preferences.sourceBadge) {
+                    // Until extensions have loaded a source isn't missing, only not known yet: show no icon rather than a wrong one
+                    source = if (preferences.sourceBadge && sourcesReady) {
                         DomainSource(
                             source.id,
                             source.lang,

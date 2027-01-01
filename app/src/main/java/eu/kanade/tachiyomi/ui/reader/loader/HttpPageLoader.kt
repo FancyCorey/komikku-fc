@@ -49,7 +49,7 @@ import kotlin.math.min
 @OptIn(DelicateCoroutinesApi::class)
 internal class HttpPageLoader(
     private val chapter: ReaderChapter,
-    private val source: HttpSource,
+    val source: HttpSource,
     private val chapterCache: ChapterCache = Injekt.get(),
     // SY -->
     private val readerPreferences: ReaderPreferences = Injekt.get(),

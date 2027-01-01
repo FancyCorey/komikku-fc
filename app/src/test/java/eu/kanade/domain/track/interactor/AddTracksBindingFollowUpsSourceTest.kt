@@ -1,10 +1,14 @@
 package eu.kanade.domain.track.interactor
 
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerRegistrationResult
 import eu.kanade.tachiyomi.data.track.checkAutomaticBind
+import exh.util.FakePreferenceStore
+import exh.util.TrackWriteField
+import exh.util.TrackWriteReceiptJournal
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -18,7 +22,13 @@ import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.domain.track.repository.TrackRepository
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.InjektScope
+import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.registry.default.DefaultRegistrar
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.coroutines.EmptyCoroutineContext
 
 class AddTracksBindingFollowUpsSourceTest {
@@ -86,6 +96,93 @@ class AddTracksBindingFollowUpsSourceTest {
         coVerify(exactly = 0) { remote.setRemoteStartDate(any(), any()) }
         coVerify(exactly = expectedUploads) { remote.setRemoteLastChapterRead(any(), any()) }
         coVerify(exactly = expectedUploads) { sync.await(any(), any(), any()) }
+    }
+
+    private fun linkWithBlankStart(
+        read: Boolean = true,
+        remoteStatus: Long = 1L,
+        remoteChapter: Double = 1.0,
+        known: LocalDate? = LocalDate.of(2021, 5, 12),
+        prepare: Track.() -> Unit = {},
+    ): Pair<Tracker, GetKnownStartDate> {
+        val previousInjekt = Injekt
+        Injekt = InjektScope(DefaultRegistrar()).apply { addSingleton(SourcePreferences(FakePreferenceStore())) }
+        try {
+            TrackWriteReceiptJournal.clear()
+            val service = mockk<Tracker> {
+                every { id } returns 2L
+                every { isLoggedIn } returns true
+                every { signInRevision } returns 12L
+                every { supportsReadingDates } returns true
+                every { getReadingStatus() } returns 1L
+                every { getCompletionStatus() } returns 2L
+                every { getRereadingStatus() } returns 6L
+            }
+            coEvery { service.bind(any(), any()) } answers { firstArg<Track>() }
+            coEvery { service.setRemoteLastChapterRead(any(), any()) } answers { firstArg<Track>() }
+            coEvery { service.setRemoteStartDate(any(), any()) } returns Unit
+            val item = Track.create(2L).apply {
+                manga_id = 10L
+                remote_id = 42L
+                title = "Fixture"
+                status = remoteStatus
+                last_chapter_read = remoteChapter
+                prepare()
+            }
+            val saved = checkNotNull(item.toDomainTrack(idRequired = false)).copy(id = 7L)
+            val repository = mockk<TrackRepository>()
+            coEvery { repository.getTracksByMangaId(10L) } returns listOf(saved)
+            coEvery { repository.getTracksByRemoteId(2L, 42L) } returns listOf(saved)
+            val chapters = mockk<GetChaptersByMangaId>()
+            coEvery { chapters.await(10L) } returns
+                listOf(Chapter.create().copy(mangaId = 10L, read = read, chapterNumber = 4.0))
+            val sync = mockk<SyncChapterProgressWithTrack>()
+            coEvery { sync.await(any(), any(), any()) } returns null
+            val starts = mockk<GetKnownStartDate>()
+            coEvery { starts.await(10L, 2L, any()) } returns known
+            val writer = AddTracks(mockk(relaxUnitFun = true), sync, chapters, mockk(), null, starts)
+            val scope = BatchProgressScope(repository, 10L, 2L, 42L, setOf(10L)) { true }
+            assertEquals(
+                TrackerRegistrationResult.Linked,
+                runBlocking(scope) { writer.bind(service, item, 10L, setOf(10L), 12L) },
+            )
+            return service to starts
+        } finally {
+            Injekt = previousInjekt
+        }
+    }
+
+    @Test
+    fun `a blank start date is filled with the oldest known one and can be undone`() {
+        val day = LocalDate.of(2021, 5, 12).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+        val (withProgress) = linkWithBlankStart()
+        coVerify(exactly = 1) {
+            withProgress.setRemoteLastChapterRead(match { it.started_reading_date == day && it.start_date_changed }, 4)
+        }
+        coVerify(exactly = 0) { withProgress.setRemoteStartDate(any(), any()) }
+        val receipt = TrackWriteReceiptJournal.snapshot().single()
+        assertEquals(TrackWriteField.START_DATE to 0L, receipt.field to receipt.previousStartDate)
+
+        // Being read on the tracker is enough, for example after moving to a new phone
+        val (onlyDate) = linkWithBlankStart(read = false, remoteChapter = 40.0)
+        coVerify(exactly = 1) { onlyDate.setRemoteStartDate(any(), day) }
+        coVerify(exactly = 0) { onlyDate.setRemoteLastChapterRead(any(), any()) }
+    }
+
+    @Test
+    fun `a start date is never replaced or guessed when linking`() {
+        val exact = linkWithBlankStart(remoteChapter = 40.0) { started_reading_date = 1000L }
+        val partialStart = linkWithBlankStart(remoteChapter = 40.0) { start_date_partial = true }
+        val partialFinish = linkWithBlankStart(remoteChapter = 40.0) { finish_date_partial = true }
+        val onlyPlanned = linkWithBlankStart(read = false, remoteStatus = 5L)
+        for ((service, starts) in listOf(exact, partialStart, partialFinish, onlyPlanned)) {
+            coVerify(exactly = 0) { starts.await(any(), any(), any()) }
+            coVerify(exactly = 0) { service.setRemoteStartDate(any(), any()) }
+        }
+        val (unknown) = linkWithBlankStart(known = null)
+        coVerify(exactly = 1) { unknown.setRemoteLastChapterRead(match { it.started_reading_date == 0L && !it.start_date_changed }, 4) }
+        assertTrue(TrackWriteReceiptJournal.isEmpty())
     }
 
     @Test
@@ -175,16 +272,16 @@ class AddTracksBindingFollowUpsSourceTest {
     fun `start date is resolved first and sent with the progress upload, separately only when no progress is due`() {
         val adoption = bindSource.indexOf("bindContext is AutomaticTrackerBind && bindContext.existingEntry")
         val stop = bindSource.indexOf("return@runTrackerBindingFollowUps", adoption)
-        val startDate = bindSource.indexOf("val startDate = if (track.startDate <= 0) {")
+        val startDate = bindSource.indexOf("val startDate = knownStartDate(tracker, track, boundItem, mangaId, hasReadChapters)")
         val withStartDate = bindSource.indexOf("val withStartDate = startDate?.let { track.copy(startDate = it) } ?: track")
-        val progress = bindSource.indexOf(
-            "tracker.setRemoteLastChapterRead(withStartDate.toDbTrack(), latestLocalReadChapterNumber.toInt())",
-        )
+        val progress = bindSource.indexOf("tracker.setRemoteLastChapterRead(")
         val onlyDate = bindSource.indexOf("} else if (startDate != null) {")
         val dateUpload = bindSource.indexOf("tracker.setRemoteStartDate(track.toDbTrack(), startDate)")
 
         assertTrue(adoption >= 0 && stop in adoption until startDate)
         assertTrue(startDate in 0 until withStartDate && withStartDate < progress)
+        assertTrue(bindSource.indexOf("withStartDate.toDbTrack().also {") in progress until onlyDate)
+        assertTrue(bindSource.indexOf("it.start_date_changed = startDate != null") in progress until onlyDate)
         assertTrue(progress < onlyDate && onlyDate < dateUpload)
         assertTrue(Regex.fromLiteral("tracker.setRemoteStartDate(").findAll(bindSource).count() == 1)
         assertTrue(Regex.fromLiteral("tracker.setRemoteLastChapterRead(").findAll(bindSource).count() == 1)

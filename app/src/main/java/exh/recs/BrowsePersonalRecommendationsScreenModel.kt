@@ -73,7 +73,6 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
@@ -1059,6 +1058,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
         if (disposed || pendingAutoGroup == null || autoGroupJob?.isActive == true || autoGroupUndoRunning.value) return
         autoGroupJob = screenModelScope.launch(start = CoroutineStart.LAZY) {
             while (!autoGroupUndoRunning.value) {
+                ForYouVisibility.process.awaitVisible()
+                if (autoGroupUndoRunning.value) break
                 val (generation, cards) = pendingAutoGroup ?: break
                 pendingAutoGroup = null
                 val limit = FOR_YOU_AUTO_GROUP_LIMIT - autoGroupedNow.value.size
@@ -1167,6 +1168,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             // Only a pause: the retry itself starts through requestLoad on the load dispatcher.
             automaticRetryJob = screenModelScope.launch {
                 delay(ForYouAutomaticRetryPolicy.delayMillis(attempt))
+                ForYouVisibility.process.awaitVisible()
                 synchronized(loadLaunchLock) {
                     val current = mutableState.value
                     if (disposed || current.resultGeneration != generation || current.isOffline || current.loadFailed) {
@@ -2292,8 +2294,8 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 }
                 val workers = candidateSources.map { source ->
                     launch {
-                        slots.withPermit {
-                            if (enoughRows.get()) return@withPermit
+                        ForYouVisibility.process.withVisibleSlot(slots) {
+                            if (enoughRows.get()) return@withVisibleSlot
 
                             // Register this source in the UI as Loading when its search actually starts
                             val initialContext = searchContextFor(source)
@@ -2313,7 +2315,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                             // so a stopped source never leaves a spinner behind (see stopUnfinishedSources).
                             if (enoughRows.get()) {
                                 stopUnfinishedSources(refreshGeneration, setOf(source.id), priorErrors)
-                                return@withPermit
+                                return@withVisibleSlot
                             }
                             outcomeChannel.send(searchOne(source, retryOnly != null))
                         }
@@ -2508,9 +2510,9 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
                 val checks = kotlinx.coroutines.SupervisorJob(coroutineContext[Job])
                 val checkScope = kotlinx.coroutines.CoroutineScope(coroutineContext + checks)
                 for (source in settled.restingSources.filter { it.id !in held }.take(MAX_QUIET_CHECKS)) {
-                    if (!isActive || !isOnline()) break
+                    if (!isActive || !isOnline() || !ForYouVisibility.process.isVisible) break
                     val outcome = try {
-                        slots.withPermit { checkScope.searchOne(source, true) }
+                        ForYouVisibility.process.withVisibleSlot(slots) { checkScope.searchOne(source, true) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
@@ -5281,6 +5283,7 @@ class BrowsePersonalRecommendationsScreenModel internal constructor(
             while (isActive) {
                 val batch = mutableListOf(shownCards.receive())
                 kotlinx.coroutines.delay(ForYouChapterCountCheck.SHOWN_CARD_BATCH_MS)
+                ForYouVisibility.process.awaitVisible()
                 while (true) batch += shownCards.tryReceive().getOrNull() ?: break
                 val generation = mutableState.value.resultGeneration
                 val cards = batch.filter { it.generation == generation }.map { it.manga }

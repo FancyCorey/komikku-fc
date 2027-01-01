@@ -27,6 +27,12 @@ class ReaderRouteRestoreSourceTest {
         assertTrue(init.contains("requireExactChapter = restoredMangaId != null"))
         assertTrue(init.contains("ocrTarget = ocrTarget?.takeIf { restoredMangaId == null && it.chapterId == requestedChapterId }"))
         assertTrue(init.contains("(restoredMangaId != null || requestedChapterId != initialChapterId)"))
-        assertTrue(init.contains("replacement = replaceReaderRoute(mangaId, initialChapterId, page, preview = preview, ocrTarget = ocrTarget)"))
+        val fallback = init.substringAfter("replacement = replaceReaderRoute(").substringAfter("replacement = replaceReaderRoute(")
+        assertTrue(fallback.trimStart().startsWith("mangaId,"))
+        assertTrue(fallback.contains("initialChapterId,"))
+        assertTrue(fallback.contains("preview = preview,"))
+        assertTrue(fallback.contains("ocrTarget = ocrTarget,"))
+        assertTrue(fallback.contains("requireExactChapter = comparisonOriginId != null,"))
+        assertTrue(fallback.contains("comparisonOriginId = comparisonOriginId,"))
     }
 }

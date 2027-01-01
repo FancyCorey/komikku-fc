@@ -1,5 +1,4 @@
-flowchart TB
-  D["Choose Google Drive and sign in"] --> S["Sync selected backup categories"]
-  S --> F["Private app-data folder in Drive"]
-  D --> X["Disconnect to stop syncing from this device"]
-  F --> C["Clear Sync Data to delete the Drive copy"]
+flowchart LR
+    A["Sync selected data"] --> B["Sign in to Drive and<br/>choose what to sync"]
+    C["Stop on this device"] --> D["Disconnect Google Drive<br/>Your Drive copy stays"]
+    E["Delete the Drive copy"] --> F["Clear Sync Data<br/>from Google Drive"]

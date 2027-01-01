@@ -103,8 +103,9 @@ class KitsuApi(private val client: OkHttpClient, interceptor: KitsuInterceptor) 
                         put("status", track.toApiStatus())
                         put("progress", track.last_chapter_read.toInt())
                         put("ratingTwenty", track.toApiScore())
-                        put("startedAt", KitsuDateHelper.convert(track.started_reading_date))
-                        put("finishedAt", KitsuDateHelper.convert(track.finished_reading_date))
+                        // KMK: a date left out stays as it is on Kitsu
+                        if (track.start_date_changed) put("startedAt", KitsuDateHelper.convert(track.started_reading_date))
+                        if (track.finish_date_changed) put("finishedAt", KitsuDateHelper.convert(track.finished_reading_date))
                         if (!automatic) put("private", track.private)
                     }
                 }

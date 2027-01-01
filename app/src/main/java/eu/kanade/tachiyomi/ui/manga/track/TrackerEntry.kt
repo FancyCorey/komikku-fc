@@ -24,13 +24,14 @@ sealed interface TrackerEntry {
     companion object {
         /**
          * Builds the ordered, bounded list of rows [eu.kanade.presentation.track.TrackInfoDialogHome]
-         * displays: every [External] tracker in [trackItems]' order, followed by exactly one [Local]
-         * row (present even when [localWork] is `null`, so the local-tracking action is always
-         * offered). [Local] and [External] entries are structurally independent -- constructing this
+         * displays: exactly one [Local] row, then every [External] tracker in [trackItems]' order, with
+         * [firstTrackerId] ahead of the others. The order is only for showing: it never decides whose
+         * details are used. The [Local] row is present even when [localWork] is `null`, so the local-tracking action is always
+         * offered. [Local] and [External] entries are structurally independent -- constructing this
          * list never reads or mutates either side based on the other.
          */
-        fun build(trackItems: List<TrackItem>, localWork: LocalTrackedWork?): List<TrackerEntry> =
-            trackItems.map(::External) + Local(localWork)
+        fun build(trackItems: List<TrackItem>, localWork: LocalTrackedWork?, firstTrackerId: Long = 0L): List<TrackerEntry> =
+            listOf(Local(localWork)) + trackItems.sortedByDescending { it.tracker.id == firstTrackerId }.map(::External)
     }
 }
 // KMK <--

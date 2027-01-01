@@ -48,8 +48,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.track.model.LocalTrackingActionPolicy
 import eu.kanade.presentation.components.AppBar
@@ -63,6 +67,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.tracker.model.LocalTrackedWorkStatus
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -129,6 +134,8 @@ internal fun NewGroupFlow(
         }
     }
     val visibleGroup = loadedGroup?.takeIf { it.first == groupToView }?.second
+    // Nothing has been searched yet, so the page itself says what to do and offers the way back.
+    val beforeSearch = state.step == NewGroupStep.SEARCH && state.searchCount == null && !state.searching && !state.error
     val title = when {
         groupToView != null -> visibleGroup?.primaryTitle ?: stringResource(R.string.new_group_view_group)
         state.step == NewGroupStep.SEARCH -> stringResource(R.string.new_group_search_sources)
@@ -178,12 +185,12 @@ internal fun NewGroupFlow(
             )
         },
         bottomBar = {
-            if (groupToView == null) {
+            if (groupToView == null && !beforeSearch) {
                 val label = when {
                     state.saving -> R.string.new_group_saving
                     state.step == NewGroupStep.REVIEW && startTracking -> R.string.new_group_create_track
                     state.step == NewGroupStep.REVIEW -> R.string.new_group_create
-                    state.step == NewGroupStep.SEARCH -> R.string.new_group_done
+                    state.step == NewGroupStep.SEARCH -> R.string.new_group_back_library
                     state.step == NewGroupStep.PICKS && state.picks.size == 1 -> R.string.new_group_find_versions
                     state.step == NewGroupStep.PICKS && state.picks.isEmpty() -> R.string.new_group_select_title
                     else -> R.string.new_group_review
@@ -271,19 +278,32 @@ internal fun NewGroupFlow(
                 }
                 when (state.step) {
                     NewGroupStep.PICKS -> {
-                        if (state.picks.isNotEmpty()) item { NewGroupNote(stringResource(R.string.new_group_picked)) }
+                        if (state.picks.isEmpty() && state.libraryQuery.isBlank()) item { NewGroupNote(stringResource(R.string.new_group_explanation)) }
+                        if (state.picks.isNotEmpty()) {
+                            item {
+                                NewGroupHeader(stringResource(R.string.new_group_picked), stringResource(KMR.strings.action_deselect_all), draft::clearPicks)
+                            }
+                        }
                         items(state.picks, key = { "picked-${it.key}" }) {
                             PickRow(it, true, null, onPick = { draft.toggle(it) }, viewGroup = { id -> groupToView = id })
                         }
-                        val filtered = state.library.orEmpty().filter {
-                            it.key !in state.grouped && state.picks.none { pick -> pick.key == it.key } &&
-                                (
-                                    it.manga.title.contains(state.libraryQuery.trim(), ignoreCase = true) ||
-                                        it.manga.ogTitle.contains(state.libraryQuery.trim(), ignoreCase = true)
+                        val filtered = state.libraryMatches
+                        if (state.picks.isEmpty() || filtered.isNotEmpty() || (state.libraryQuery.isNotBlank() && !state.allMatchesPicked)) {
+                            item {
+                                if (state.canPickAll) {
+                                    NewGroupHeader(
+                                        if (state.libraryQuery.isBlank()) {
+                                            stringResource(R.string.new_group_library)
+                                        } else {
+                                            pluralStringResource(R.plurals.new_group_matches, filtered.size, filtered.size)
+                                        },
+                                        stringResource(MR.strings.action_select_all),
+                                        draft::pickAll,
                                     )
-                        }
-                        if (state.picks.isEmpty() || filtered.isNotEmpty() || state.libraryQuery.isNotBlank()) {
-                            item { NewGroupNote(stringResource(R.string.new_group_library)) }
+                                } else {
+                                    NewGroupNote(stringResource(R.string.new_group_library))
+                                }
+                            }
                             if (state.library == null) item { CircularProgressIndicator(Modifier.padding(MaterialTheme.padding.medium)) }
                             if (state.library != null && filtered.isEmpty()) {
                                 item {
@@ -307,6 +327,24 @@ internal fun NewGroupFlow(
                                 }
                             }
                         }
+                        if (beforeSearch) {
+                            item(key = "before_search") {
+                                Column(
+                                    Modifier.fillMaxWidth().padding(MaterialTheme.padding.large),
+                                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(stringResource(R.string.new_group_before_search), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                                    Text(
+                                        stringResource(R.string.new_group_before_search_explanation),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    OutlinedButton(onClick = draft::back) { Text(stringResource(R.string.new_group_back_library)) }
+                                }
+                            }
+                        }
                         if (count != null) {
                             item(key = "progress") {
                                 val failed = rows.count { it.result is SameMangaCandidateResult.Error }
@@ -316,7 +354,7 @@ internal fun NewGroupFlow(
                                     (count - finished).takeIf { it > 0 }?.let { stringResource(R.string.new_group_searching_count, it) },
                                     failed.takeIf { it > 0 }?.let { stringResource(R.string.new_group_failed_count, it) },
                                 ).joinToString(" · ")
-                                NewGroupNote(text)
+                                NewGroupNote(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                             }
                         }
                         val picks = if (matches) state.matches else state.picks
@@ -391,7 +429,10 @@ internal fun NewGroupFlow(
                             if (!tracking?.startable.isNullOrEmpty()) {
                                 ListItem(
                                     headlineContent = { Text(stringResource(R.string.new_group_start_option)) },
-                                    trailingContent = { Switch(startTracking, { startTracking = it }, enabled = !state.saving) },
+                                    modifier = Modifier.toggleable(startTracking, enabled = !state.saving, role = Role.Switch) {
+                                        startTracking = it
+                                    },
+                                    trailingContent = { Switch(startTracking, onCheckedChange = null, enabled = !state.saving) },
                                 )
                                 if (startTracking) NewGroupStatusChoice(status, enabled = !state.saving) { status = it }
                             }
@@ -457,13 +498,21 @@ internal fun NewGroupFlow(
 }
 
 @Composable
-private fun NewGroupNote(text: String) {
+private fun NewGroupNote(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(MaterialTheme.padding.medium),
+        modifier = modifier.padding(MaterialTheme.padding.medium),
     )
+}
+
+@Composable
+private fun NewGroupHeader(text: String, actionLabel: String, action: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(end = MaterialTheme.padding.small), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { NewGroupNote(text) }
+        TextButton(onClick = action) { Text(actionLabel) }
+    }
 }
 
 @Composable

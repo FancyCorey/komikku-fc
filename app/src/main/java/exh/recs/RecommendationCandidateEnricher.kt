@@ -106,7 +106,7 @@ internal class RecommendationCandidateEnricher(
         smangaByUrl: Map<String, SManga>,
         limit: Int,
     ): List<Manga> {
-        if (limit <= 0) return candidates
+        if (limit <= 0 || !ForYouVisibility.process.isVisible) return candidates
         // KMK v0.9.0: the allowance is shared by every step of this source's search when the search carries one
         val budget = currentCoroutineContext()[EnrichmentBudget]
         val wanted = candidates.filter { it.needsEnrichment() && smangaByUrl.containsKey(it.url) }
@@ -130,7 +130,8 @@ internal class RecommendationCandidateEnricher(
         var enrichCount = 0
 
         for (manga in wanted) {
-            if (enrichCount >= limit) break
+            // Optional details share the source deadline. Keep the list entry instead of waiting in the background.
+            if (enrichCount >= limit || !ForYouVisibility.process.isVisible) break
             val smanga = smangaByUrl[manga.url] ?: continue
             if (budget != null && !budget.take()) break
 

@@ -1025,7 +1025,7 @@ class ReaderViewModel @JvmOverloads constructor(
     private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading.get()
 
     // KMK: groupId is null while the two sources aren't grouped yet; Use as main then asks "Treat these as the same manga?"
-    internal data class MainSourceChoice(val groupId: String?, val session: AlternateSourceReaderSession)
+    internal data class MainSourceChoice(val groupId: String?, val session: ReaderMainPair)
 
     internal data class SameMangaPrompt(
         val choice: MainSourceChoice,
@@ -1050,14 +1050,12 @@ class ReaderViewModel @JvmOverloads constructor(
     internal fun takeMainForExit(): Long? {
         val chosen = chosenMainId ?: return null
         chosenMainId = null
-        return chosen.takeIf { mainSourceSession()?.currentRoute?.mangaId == it }
+        return chosen.takeIf { mainSourceSession()?.targetId == it }
     }
 
     init {
         alternateSourceReaderState
             .onEach { machineState ->
-                mutableAlternateSourceContextActions.value =
-                    AlternateSourceReaderPresentationPolicy.contextActions(machineState)
                 refreshMainSourceAction()
                 val retainFailedEntryChoice = machineState.phase == AlternateSourceReaderPhase.DEGRADED &&
                     machineState.failureReason == AlternateSourceReaderFailureReason.ROUTE_UNAVAILABLE &&
@@ -1227,6 +1225,7 @@ class ReaderViewModel @JvmOverloads constructor(
         page: Int?,
         ocrTarget: OcrReaderTarget? = null,
         preview: Boolean = false,
+        comparisonOriginId: Long? = null,
     ): Result<Boolean> {
         if (!needsInit()) return Result.success(true)
         val recoveryId = savedState.get<Long>(KEY_ROUTE_MANGA_ID) ?: mangaId
@@ -1249,13 +1248,22 @@ class ReaderViewModel @JvmOverloads constructor(
             preview = preview,
             // The OCR target names one page; after moving on, restore the saved chapter without it.
             ocrTarget = ocrTarget?.takeIf { restoredMangaId == null && it.chapterId == requestedChapterId },
-            requireExactChapter = restoredMangaId != null,
+            requireExactChapter = restoredMangaId != null || comparisonOriginId != null,
+            comparisonOriginId = comparisonOriginId.takeIf { restoredMangaId == null },
         )
         if (replacement is ReaderRouteReplacementResult.Failed &&
             (restoredMangaId != null || requestedChapterId != initialChapterId)
         ) {
             // The restored edition or chapter cannot reopen; reopen what the intent asked for.
-            replacement = replaceReaderRoute(mangaId, initialChapterId, page, preview = preview, ocrTarget = ocrTarget)
+            replacement = replaceReaderRoute(
+                mangaId,
+                initialChapterId,
+                page,
+                preview = preview,
+                ocrTarget = ocrTarget,
+                requireExactChapter = comparisonOriginId != null,
+                comparisonOriginId = comparisonOriginId,
+            )
         }
         // KMK <--
         return when (replacement) {
@@ -1284,6 +1292,7 @@ class ReaderViewModel @JvmOverloads constructor(
         page: Int?,
         preview: Boolean = false,
         ocrTarget: OcrReaderTarget? = null,
+        comparisonOriginId: Long? = null,
     ): Result<Boolean> {
         return when (
             val replacement = replaceReaderRoute(
@@ -1292,6 +1301,8 @@ class ReaderViewModel @JvmOverloads constructor(
                 page,
                 preview = preview,
                 ocrTarget = ocrTarget,
+                requireExactChapter = comparisonOriginId != null,
+                comparisonOriginId = comparisonOriginId,
             )
         ) {
             is ReaderRouteReplacementResult.Applied -> {
@@ -1321,6 +1332,7 @@ class ReaderViewModel @JvmOverloads constructor(
         ocrTarget: OcrReaderTarget? = null,
         checkAlternatePage: Boolean = false,
         requireExactChapter: Boolean = false,
+        comparisonOriginId: Long? = null,
         canCommit: () -> Boolean = { true },
     ): ReaderRouteReplacementResult {
         // KMK: counted until the new route is committed or discarded; see removeFinishedDownloadsOnce.
@@ -1328,7 +1340,7 @@ class ReaderViewModel @JvmOverloads constructor(
         try {
             return replaceReaderRouteNow(
                 mangaId, requestedChapterId, page, restoredPage, preview, ocrTarget, checkAlternatePage,
-                requireExactChapter, canCommit,
+                requireExactChapter, comparisonOriginId, canCommit,
             )
         } finally {
             routesBeingBuilt.decrementAndGet()
@@ -1344,6 +1356,7 @@ class ReaderViewModel @JvmOverloads constructor(
         ocrTarget: OcrReaderTarget?,
         checkAlternatePage: Boolean,
         requireExactChapter: Boolean,
+        comparisonOriginId: Long?,
         canCommit: () -> Boolean,
     ): ReaderRouteReplacementResult {
         var presetValues: Map<String, String> = emptyMap()
@@ -1360,7 +1373,16 @@ class ReaderViewModel @JvmOverloads constructor(
                     requireExactChapter,
                 )
                 try {
-                    if (checkAlternatePage && candidate.selectedChapterId == requestedChapterId) {
+                    // KMK: keep the comparison local to the winning route. It is not a chapter bridge.
+                    if (comparisonOriginId != null && !preview && comparisonOriginId != mangaId) {
+                        candidate.comparison = ReaderMainPair.fromComparison(
+                            getManga.await(comparisonOriginId),
+                            candidate.manga,
+                            generation,
+                            preview,
+                        )
+                    }
+                    if ((checkAlternatePage || comparisonOriginId != null) && candidate.selectedChapterId == requestedChapterId) {
                         candidate.viewerChapters?.currChapter?.let { chapter ->
                             // A changed page list must not turn a stale preview position into chapter completion.
                             chapter.requestedPage = ReaderInitialChapterPolicy.resolveAlternatePage(
@@ -2280,16 +2302,31 @@ class ReaderViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Explicitly keeps the currently read alternate source in the user's library. */
-    private fun mainSourceSession() = AlternateSourceReaderPresentationPolicy.mainSourceSession(
-        alternateSourceReaderState.value,
-        activeRoute?.manga?.id,
-        activeRoute?.preview != false,
-    )
+    private fun currentComparison(): ReaderMainPair? {
+        val route = activeRoute ?: return null
+        val state = alternateSourceReaderState.value
+        if (route.preview || state.phase != AlternateSourceReaderPhase.PRIMARY || state.session != null) return null
+        return route.comparison?.takeIf { it.generation == route.generation && it.targetId == route.manga.id }
+    }
 
-    private suspend fun confirmedMainGroup(session: AlternateSourceReaderSession): String? {
-        val origin = session.primaryResumeRoute.record
-        val target = session.currentRoute.record
+    internal fun returnToLibraryAfterComparison(chosen: Long?, migrateFrom: Long?): Boolean {
+        val pair = currentComparison() ?: return false
+        return migrateFrom == null && (pair.targetId == chosen || pair.targetId in mutableAddedToLibraryHere.value)
+    }
+
+    private fun mainSourceSession(): ReaderMainPair? {
+        val route = activeRoute ?: return null
+        val session = AlternateSourceReaderPresentationPolicy.mainSourceSession(
+            alternateSourceReaderState.value,
+            route.manga.id,
+            route.preview,
+        )
+        return if (session != null) ReaderMainPair.fromAlternate(session, route.generation) else currentComparison()
+    }
+
+    private suspend fun confirmedMainGroup(session: ReaderMainPair): String? {
+        val origin = session.bridgeKey.primary
+        val target = session.bridgeKey.alternate
         val group = getCrossSourceMangaLinks.awaitBySourceUrl(origin.source, origin.url)?.groupId ?: return null
         if (getCrossSourceMangaLinks.awaitBySourceUrl(target.source, target.url)?.groupId != group) return null
         if (!crossSourceIdentityAuthorizationResolver.isConfirmed(origin.source, origin.url, target.source, target.url)) return null
@@ -2297,6 +2334,8 @@ class ReaderViewModel @JvmOverloads constructor(
     }
 
     private fun refreshMainSourceAction() {
+        val actions = AlternateSourceReaderPresentationPolicy.contextActions(alternateSourceReaderState.value)
+        mutableAlternateSourceContextActions.value = if (currentComparison() != null) actions.copy(addToLibrary = true) else actions
         mainSourceLookup?.cancel()
         mutableMainSourceGroup.value = null
         if (savingMainSource) return
@@ -2310,7 +2349,7 @@ class ReaderViewModel @JvmOverloads constructor(
                     return@launch
                 }
                 val stored = groupPrimaries.awaitByGroupId(group)
-                val target = session.currentRoute.record
+                val target = session.bridgeKey.alternate
                 if (stored?.source == target.source && stored.url == target.url) return@launch
                 currentCoroutineContext().ensureActive()
                 if (mainSourceSession() == session) mutableMainSourceGroup.value = MainSourceChoice(group, session)
@@ -2331,8 +2370,8 @@ class ReaderViewModel @JvmOverloads constructor(
         if (savingMainSource || mutableMainSourceGroup.value != choice || mainSourceSession() != choice.session) return
         viewModelScope.launch {
             val session = choice.session
-            val origin = getManga.await(session.primaryResumeRoute.mangaId) ?: return@launch
-            val target = getManga.await(session.currentRoute.mangaId) ?: return@launch
+            val origin = getManga.await(session.originId) ?: return@launch
+            val target = getManga.await(session.targetId) ?: return@launch
             fun label(source: Long) = if (sourcePreferencesForRatingPrompt.evaluationMode().get()) {
                 EvaluationModeFormatter.sourceLabel(source)
             } else {
@@ -2356,8 +2395,8 @@ class ReaderViewModel @JvmOverloads constructor(
         runMainSourceSave(session) {
             val result = alternateSourceReaderCoordinator.confirmPair(session.bridgeKey) { originId, targetId ->
                 withUIContext {
-                    mainSourceSession() == session && originId == session.primaryResumeRoute.mangaId &&
-                        targetId == session.currentRoute.mangaId
+                    mainSourceSession() == session && originId == session.originId &&
+                        targetId == session.targetId
                 }
             }
             if (result == AlternateSourceReaderCommandResult.PairConfirmed) confirmedMainGroup(session) else null
@@ -2371,10 +2410,10 @@ class ReaderViewModel @JvmOverloads constructor(
         runMainSourceSave(session) { group }
     }
 
-    private fun runMainSourceSave(session: AlternateSourceReaderSession, resolveGroup: suspend () -> String?) {
+    private fun runMainSourceSave(session: ReaderMainPair, resolveGroup: suspend () -> String?) {
         savingMainSource = true
         mutableMainSourceGroup.value = null
-        val target = session.currentRoute.record
+        val target = session.bridgeKey.alternate
         var undoEntryId: String? = null
         var addedMangaId: Long? = null
         viewModelScope.launch {
@@ -2397,7 +2436,7 @@ class ReaderViewModel @JvmOverloads constructor(
                     },
                     updateLibrary = {
                         updateLibraryForNewMain(session) { addedMangaId = it }.also { libraryReady ->
-                            if (libraryReady) chosenMainId = session.currentRoute.mangaId
+                            if (libraryReady) chosenMainId = session.targetId
                         }
                     },
                 )
@@ -2455,10 +2494,10 @@ class ReaderViewModel @JvmOverloads constructor(
 
     internal fun takeMigrateFromForExit(): Long? = migrateFromForExit.also { migrateFromForExit = null }
 
-    private suspend fun updateLibraryForNewMain(session: AlternateSourceReaderSession, onAdded: (Long) -> Unit): Boolean {
+    private suspend fun updateLibraryForNewMain(session: ReaderMainPair, onAdded: (Long) -> Unit): Boolean {
         migrateFromForExit = null
-        val target = getManga.await(session.currentRoute.mangaId) ?: return false
-        val origin = getManga.await(session.primaryResumeRoute.mangaId)
+        val target = getManga.await(session.targetId) ?: return false
+        val origin = getManga.await(session.originId)
         if (origin?.favorite == true && origin.id != target.id) {
             migrateFromForExit = origin.id
             return true
@@ -2475,17 +2514,19 @@ class ReaderViewModel @JvmOverloads constructor(
 
     fun addCurrentMangaToLibrary() {
         val currentManga = manga ?: return
-        val alternateState = alternateSourceReaderState.value
-        if (alternateState.phase != AlternateSourceReaderPhase.ALTERNATE &&
-            alternateState.phase != AlternateSourceReaderPhase.DEGRADED
-        ) {
-            return
-        }
-        val session = alternateState.session ?: return
-        if (session.currentRoute.role != AlternateSourceReaderRouteRole.ALTERNATE ||
-            session.currentRoute.mangaId != currentManga.id
-        ) {
-            return
+        if (currentComparison()?.targetId != currentManga.id) {
+            val alternateState = alternateSourceReaderState.value
+            if (alternateState.phase != AlternateSourceReaderPhase.ALTERNATE &&
+                alternateState.phase != AlternateSourceReaderPhase.DEGRADED
+            ) {
+                return
+            }
+            val session = alternateState.session ?: return
+            if (session.currentRoute.role != AlternateSourceReaderRouteRole.ALTERNATE ||
+                session.currentRoute.mangaId != currentManga.id
+            ) {
+                return
+            }
         }
         val id = currentManga.id
         if (currentManga.favorite || !pendingLibraryAdds.add(id)) return

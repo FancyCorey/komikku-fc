@@ -256,11 +256,13 @@ class DownloadProvider(
         val claims = ownership.snapshot() ?: return false
         val root = downloadsDir
         if (root != null) {
+            // KMK: most known sources have no folder. Looking for each one held back the saved download counts at every start.
+            val onDisk = root.listAtOnce(context)?.mapTo(hashSetOf()) { it.name.lowercase() }
             val missing = (observed + inferred).map { it.source }.distinct().flatMap { sourceId ->
                 val keys = claims.sources.filter { it.source == sourceId && claims.sourceClaimants(it.name) == setOf(sourceId) }
                     .map { it.name }.toSet()
-                val titles = keys.flatMap { key ->
-                    root.findFile(key)?.listFiles().orEmpty().filter { it.isDirectory }
+                val titles = keys.filter { onDisk == null || it.lowercase() in onDisk }.flatMap { key ->
+                    root.findFile(key)?.listFolders(context).orEmpty()
                         .mapNotNull { it.name }.filterNot { claims.isTitleClaimed(sourceId, it) }
                 }.associateBy { it.lowercase() }
                 if (titles.isEmpty()) return@flatMap emptyList()
@@ -1178,10 +1180,12 @@ class DownloadProvider(
 }
 
 /** Shared by the index scan and live chapter-status reads. */
-internal fun UniFile.chapterIndexName(name: String): String? = when {
+internal fun UniFile.chapterIndexName(name: String): String? = chapterIndexName(name, { isDirectory }, { isFile })
+
+internal inline fun chapterIndexName(name: String, isDirectory: () -> Boolean, isFile: () -> Boolean): String? = when {
     name.endsWith(Downloader.TMP_DIR_SUFFIX) -> null
-    isDirectory -> name
-    name.endsWith(".cbz") && isFile -> name.removeSuffix(".cbz")
+    isDirectory() -> name
+    name.endsWith(".cbz") && isFile() -> name.removeSuffix(".cbz")
     else -> null
 }
 

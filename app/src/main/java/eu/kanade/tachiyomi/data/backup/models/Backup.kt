@@ -49,6 +49,11 @@ data class Backup(
     // Drive sync only. Each removal identifies the exact revision observed before the clear.
     @ProtoNumber(635) val backupRatingClears: List<BackupRatingClear> = emptyList(),
     @ProtoNumber(636) val backupGroupUnlinks: List<BackupGroupUnlink> = emptyList(),
+    // Backups only, not Drive sync: replaced tracking details
+    @ProtoNumber(637) val backupEarlierTrackingValues: List<BackupEarlierTrackingValue> = emptyList(),
+    // Sync only. These independently versioned sections must never trigger a backup restore.
+    @ProtoNumber(638) val syncedTracking: String? = null,
+    @ProtoNumber(639) val savedForYou: String? = null,
     // KMK <--
     // KMK <--
     // KMK <--

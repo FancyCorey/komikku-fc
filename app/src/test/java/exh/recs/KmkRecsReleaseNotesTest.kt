@@ -706,12 +706,18 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `cleanup guidance identifies the immediate action and its result`() {
+    fun `cleanup guidance distinguishes current confirmation from immediate deletion in v093`() {
         val guide = File("../docs/kmk/feature-guides/downloads.md").readText()
         val draft = File("../docs/kmk/releases/v0.9.3.md").readText()
-        for (text in listOf(sectionBodies().first { it.first == "v0.9.3" }.second, draft, guide)) {
+        val original = sectionBodies().first { it.first == "v0.9.3" }.second
+        for (text in listOf(original, draft, guide)) {
             assertTrue("Data and storage > Storage cleanup" in text)
             assertTrue("Delete downloads outside library" in text)
+        }
+        val cleanup = guide.substringAfter("**Delete downloads outside library**").substringBefore("\n## ")
+        assertTrue("Check the count and confirm before cleanup starts" in cleanup)
+        assertFalse("starts immediately" in cleanup)
+        for (text in listOf(original, draft)) {
             assertTrue("starts immediately" in text)
             assertTrue("how many" in text)
         }
@@ -743,13 +749,19 @@ class KmkRecsReleaseNotesTest {
     }
 
     @Test
-    fun `v097 notes say the same in the app, the release page and the preview, and their guide links exist`() {
+    fun `v097 notes say the same in the app, the release page and the public changelog, and their guide links exist`() {
         val file = File("../docs/kmk/releases/v0.9.7.md").readText()
         val app = sectionBodies().first { it.first == "v0.9.7" }.second
-        val preview = publicReleaseNotes.substringAfter("## Preview of v0.9.7").substringBefore("\n## ")
+        val changelog = publicReleaseNotes.substringAfter("## What changed in v0.9.7").substringBefore("\n## ")
         val bullets = file.lines().filter { it.startsWith("- ") }
-        assertEquals(26, bullets.size)
-        assertEquals(bullets, preview.lines().filter { it.startsWith("- ") })
+        assertEquals(37, bullets.size)
+        assertTrue(bullets.any { "[Reading from Best Version]" in it })
+        assertTrue(bullets.any { "[Background data]" in it })
+        assertTrue(bullets.any { "[Source loading]" in it })
+        assertTrue(bullets.any { "[Sensitive settings]" in it })
+        assertTrue(bullets.any { "[Tracked manga sync]" in it })
+        assertTrue(bullets.any { "[Saved For You pages]" in it })
+        assertEquals(bullets, changelog.lines().filter { it.startsWith("- ") })
         for (bullet in bullets) {
             val url = bullet.substringAfter("](").substringBefore(")")
             assertTrue(url in app, bullet)

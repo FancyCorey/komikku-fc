@@ -17,4 +17,6 @@ data class SyncSettings(
     val savedSearchesFeeds: Boolean = true,
     // SY <--
     val tasteProfile: Boolean = false,
+    val trackedManga: Boolean = false,
+    val savedPages: Boolean = false,
 )

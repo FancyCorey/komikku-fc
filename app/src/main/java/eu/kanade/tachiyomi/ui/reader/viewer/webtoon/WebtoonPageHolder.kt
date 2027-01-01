@@ -17,8 +17,9 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
-import eu.kanade.tachiyomi.ui.webview.WebViewActivity
+import eu.kanade.tachiyomi.ui.reader.viewer.bindPageWebViewAction
 import eu.kanade.tachiyomi.util.system.dpToPx
+import exh.recs.RecommendationErrorClassifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -302,17 +303,9 @@ class WebtoonPageHolder(
             }
         }
 
-        val imageUrl = page?.imageUrl
-        errorLayout?.actionOpenInWebView?.isVisible = imageUrl != null
-        if (imageUrl != null) {
-            if (imageUrl.startsWith("http", true)) {
-                errorLayout?.actionOpenInWebView?.setOnClickListener {
-                    val sourceId = viewer.activity.viewModel.manga?.source
-
-                    val intent = WebViewActivity.newIntent(context, imageUrl, sourceId)
-                    context.startActivity(intent)
-                }
-            }
+        val siteCheck = error != null && RecommendationErrorClassifier.isSiteCheck(error)
+        errorLayout?.actionOpenInWebView?.apply {
+            bindPageWebViewAction(page, siteCheck, this@WebtoonPageHolder.viewer.activity.viewModel.manga?.source)
         }
 
         errorLayout?.errorMessage?.text = with(context) { error?.readerErrorMessage }

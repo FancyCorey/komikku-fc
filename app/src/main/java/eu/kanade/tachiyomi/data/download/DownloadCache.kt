@@ -117,6 +117,11 @@ class DownloadCache(
     // Protected by the DownloadCache monitor, like renewalJob.
     private var renewalNeedsRegistration = false
 
+    // KMK --> Protected by the monitor too. A screen asking for counts must not start a full listing before the saved one is read.
+    private var savedListPending = true
+    private var renewalWaitingForSavedList = false
+    // KMK <--
+
     private val _isInitializing = MutableStateFlow(false)
     val isInitializing = _isInitializing
         .debounce(1000L) // Don't notify if it finishes quickly enough
@@ -158,6 +163,8 @@ class DownloadCache(
                                 indexRevision++
                                 lastRenew = System.currentTimeMillis()
                                 // KMK -->
+                                // Screens already showing counts read them again. The file itself hasn't changed.
+                                _changes.trySend(Unit)
                                 checkSavedList()
                                 // KMK <--
                             } else {
@@ -170,6 +177,12 @@ class DownloadCache(
                 throw e
             } catch (e: Exception) {
                 logCacheFailure("disk read", e)
+                // KMK -->
+                // Like a missing list: nothing else would replace a damaged one until a screen asks again.
+                renewCache(force = true)
+            } finally {
+                savedListRead()
+                // KMK <--
             }
         }
 
@@ -197,6 +210,14 @@ class DownloadCache(
     }
 
     // KMK -->
+    /** From here on, screens may start a listing. One asked for while the saved list was being read starts if it's still needed. */
+    @Synchronized
+    private fun savedListRead() {
+        savedListPending = false
+        if (renewalWaitingForSavedList) renewCache()
+        renewalWaitingForSavedList = false
+    }
+
     /**
      * The saved list can be older than the folder: files added or restored while the app was closed, or a chapter that finished
      * just before it closed. Reading it also restarts the renewal interval, so short visits would never look again. Look once,
@@ -243,9 +264,17 @@ class DownloadCache(
         registration: DownloadProvider.SourceFolderRegistration,
     ): Boolean {
         repeat(3) {
-            val revision = rootDownloadsDirMutex.withLock { indexRevision }
+            val title = provider.getMangaDirName(manga.ogTitle)
+            val (revision, indexedParent) = rootDownloadsDirMutex.withLock {
+                indexRevision to rootDownloadsDir.sourceDirs[manga.source]?.dir
+            }
             val folder = provider.findMangaDir(manga, source)
-            val names = folder?.listFiles().orEmpty().mapNotNullTo(mutableSetOf()) { file -> file.name?.let(file::chapterIndexName) }
+            // KMK: a transient failed lookup is not proof of deletion. Verify against the indexed parent.
+            if (folder == null) {
+                val siblings = indexedParent?.listFolders(context, requireComplete = true) ?: return false
+                if (siblings.any { it.name.equals(title, ignoreCase = true) }) return false
+            }
+            val names = folder?.listChapterNames(context, requireComplete = true) ?: mutableSetOf()
             rootDownloadsDirMutex.withLock {
                 if (indexRevision != revision) return@repeat
                 // A folder that couldn't be looked up says nothing about its contents.
@@ -253,7 +282,6 @@ class DownloadCache(
                 // Without a listing there is nothing to correct: the first one finds everything.
                 val mapping = rootDownloadsDir.folderMapping ?: return false
                 if (rootDownloadsDir.dir?.uri != storageManager.getDownloadsDirectory()?.uri) return false
-                val title = provider.getMangaDirName(manga.ogTitle)
                 val sourceDir = rootDownloadsDir.sourceDirs[manga.source]
                 val listed = sourceDir?.mangaDirs?.get(title)
                 if (listed?.chapterDirs.orEmpty() == names) return false
@@ -548,6 +576,12 @@ class DownloadCache(
 
     @Synchronized
     private fun renewCache(force: Boolean = false) {
+        // KMK -->
+        if (!force && savedListPending) {
+            renewalWaitingForSavedList = true
+            return
+        }
+        // KMK <--
         if (renewalJob?.isActive == true ||
             (!force && (renewInterval < 0L || lastRenew + renewInterval >= System.currentTimeMillis()))
         ) {
@@ -558,6 +592,7 @@ class DownloadCache(
             val renewal = currentCoroutineContext()
             try {
                 var scan: CacheScan? = null
+                var supersededScans = 0
                 while (true) {
                     val registration = synchronized(this@DownloadCache) {
                         renewal.ensureActive()
@@ -570,26 +605,39 @@ class DownloadCache(
                     val sourceMap = getSourceMap()
                     if (provider.currentSourceFolderRegistration !== registration) continue
 
-                    val published = rootDownloadsDirMutex.withLock {
-                        val root = storageManager.getDownloadsDirectory()
-                        if (root == null) {
-                            // An unavailable root gives us no evidence about its contents.
-                            synchronized(this@DownloadCache) {
-                                renewal.ensureActive()
-                                lastRenew = 0L
-                            }
-                            return@launch
+                    // KMK: never make a newly downloaded chapter wait behind a complete storage scan.
+                    val revision = rootDownloadsDirMutex.withLock { indexRevision }
+                    val root = storageManager.getDownloadsDirectory()
+                    if (root == null) {
+                        // An unavailable root gives us no evidence about its contents.
+                        synchronized(this@DownloadCache) {
+                            renewal.ensureActive()
+                            lastRenew = 0L
                         }
-                        val updated = scan?.takeIf {
-                            it.sources == sourceMap && it.root.dir?.uri == root.uri && it.revision == indexRevision
-                        } ?: run {
-                            synchronized(this@DownloadCache) {
-                                renewal.ensureActive()
-                                if (lastRenew == 0L) _isInitializing.value = true
-                            }
-                            CacheScan(sourceMap, scanDownloads(root, sourceMap), indexRevision).also { scan = it }
+                        return@launch
+                    }
+                    val updated = scan?.takeIf {
+                        it.sources == sourceMap && it.root.dir?.uri == root.uri && it.revision == revision
+                    } ?: run {
+                        synchronized(this@DownloadCache) {
+                            renewal.ensureActive()
+                            if (lastRenew == 0L) _isInitializing.value = true
                         }
+                        CacheScan(sourceMap, scanDownloads(root, sourceMap), revision).also { scan = it }
+                    }
 
+                    val published = rootDownloadsDirMutex.withLock {
+                        if (revision != indexRevision) {
+                            // Do not repeatedly rescan a busy download queue. Keep the live index.
+                            if (++supersededScans >= 2) {
+                                synchronized(this@DownloadCache) {
+                                    renewal.ensureActive()
+                                    if (lastRenew == 0L) retryInitialListing(renewal[Job])
+                                }
+                                return@launch
+                            }
+                            return@withLock false
+                        }
                         synchronized(this@DownloadCache) {
                             renewal.ensureActive()
                             provider.withCurrentSourceFolders(registration) {
@@ -629,12 +677,31 @@ class DownloadCache(
         job.start()
     }
 
+    // KMK: without a saved index, manual renewal still needs one complete initial listing.
+    // Wait for a quiet interval outside the lock. A reset or newer scan supersedes this retry.
+    private fun retryInitialListing(previous: Job?) {
+        scope.launch {
+            var revision = rootDownloadsDirMutex.withLock { indexRevision }
+            while (true) {
+                delay(SAVED_LIST_CHECK_DELAY)
+                val current = rootDownloadsDirMutex.withLock { indexRevision }
+                synchronized(this@DownloadCache) {
+                    if (renewalJob !== previous || lastRenew != 0L) return@launch
+                    if (revision == current) {
+                        renewCache(force = true)
+                        return@launch
+                    }
+                }
+                revision = current
+            }
+        }
+    }
+
     private data class CacheScan(val sources: Map<String, Long>, val root: RootDirectory, val revision: Long)
 
     private suspend fun scanDownloads(root: UniFile, sourceMap: Map<String, Long>): RootDirectory = coroutineScope {
         val result = RootDirectory(root, folderMapping = FolderMapping(sourceMap))
-        result.sourceDirs = root.listFiles().orEmpty()
-            .filter { it.isDirectory && !it.name.isNullOrBlank() }
+        result.sourceDirs = awaitFolderListing { root.listFolders(context, requireComplete = true) }
             .mapNotNull { dir ->
                 val sourceId = sourceMap[dir.name!!.lowercase()]
                 sourceId?.let { it to SourceDirectory(dir) }
@@ -645,15 +712,14 @@ class DownloadCache(
         result.sourceDirs.values.map { sourceDir ->
             async {
                 scanSlots.withPermit {
-                    sourceDir.mangaDirs = sourceDir.dir?.listFiles().orEmpty()
-                        .filter { it.isDirectory && !it.name.isNullOrBlank() }
+                    sourceDir.mangaDirs = awaitFolderListing { sourceDir.dir?.listFolders(context, requireComplete = true) }.orEmpty()
                         .associate { it.name!! to MangaDirectory(it) }
 
                     sourceDir.mangaDirs.values.forEach { mangaDir ->
                         ensureActive()
-                        mangaDir.chapterDirs = mangaDir.dir?.listFiles().orEmpty()
-                            .mapNotNull { file -> file.name?.let(file::chapterIndexName) }
-                            .toMutableSet()
+                        mangaDir.chapterDirs = awaitFolderListing {
+                            mangaDir.dir?.listChapterNames(context, requireComplete = true)
+                        } ?: mutableSetOf()
                     }
                 }
             }

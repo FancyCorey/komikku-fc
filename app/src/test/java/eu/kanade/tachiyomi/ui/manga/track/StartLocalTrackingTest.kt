@@ -66,6 +66,7 @@ class StartLocalTrackingTest {
 
         var evaluation = false
         val enqueued = mutableListOf<Pair<Long, String>>()
+        val chapters = mockk<GetChaptersByMangaId>().also { coEvery { it.await(any()) } returns emptyList() }
         val start = StartLocalTracking(
             enqueue = { id, work -> enqueued += id to work },
             localTrackerRepository = repository,
@@ -76,7 +77,7 @@ class StartLocalTrackingTest {
             confirmedMangaGroupTargets = targets,
             confirmedGroupLocalTrackingPropagator = if (useRealPropagation) propagator else mockk(relaxed = true),
             getHistory = mockk<GetHistory>().also { coEvery { it.await(any()) } returns emptyList() },
-            getChaptersByMangaId = mockk<GetChaptersByMangaId>().also { coEvery { it.await(any()) } returns emptyList() },
+            getChaptersByMangaId = chapters,
             getTracks = cached,
             trackerManager = manager,
             sourceManager = mockk<SourceManager>(relaxed = true),
@@ -164,6 +165,36 @@ class StartLocalTrackingTest {
         masked.evaluation = true
         masked.start.start(masked.origin, LocalTrackedWorkStatus.READING)
         assertTrue(masked.enqueued.isEmpty())
+    }
+
+    @Test
+    fun `chapters read on an unknown day don't make today the start date`() = runTest {
+        suspend fun startDate(read: Boolean, status: LocalTrackedWorkStatus = LocalTrackedWorkStatus.READING): Long? {
+            val f = BatchFixture(propagationEnabled = false)
+            if (read) {
+                coEvery { f.chapters.await(f.origin.id) } returns listOf(
+                    tachiyomi.domain.chapter.model.Chapter.create().copy(id = 1L, mangaId = f.origin.id, read = true, chapterNumber = 4.0),
+                )
+            }
+            f.start.start(f.origin, status)
+            return f.works.getValue(f.sourceIds.getValue(f.origin.source to f.origin.url)).startDate
+        }
+        assertEquals(null, startDate(read = true))
+        assertTrue(checkNotNull(startDate(read = false)) > 0L)
+        assertEquals(null, startDate(read = false, status = LocalTrackedWorkStatus.PLANNED))
+    }
+
+    @Test
+    fun `tracking starts without a guessed date when the trackers can't be looked up`() = runTest {
+        val f = BatchFixture(propagationEnabled = false)
+        val track = mockk<Track> { every { trackerId } returns 1L }
+        val service = mockk<Anilist> { every { id } returns 1L }
+        every { f.manager.loggedInTrackers() } returns listOf(service)
+        coEvery { f.cached.await(f.origin.id) } throws IllegalStateException("tracks") andThen listOf(track)
+        f.start.create(f.origin, LocalTrackedWorkStatus.READING)
+        val work = f.works.getValue(f.sourceIds.getValue(f.origin.source to f.origin.url))
+        assertEquals(LocalTrackedWorkStatus.READING, work.status)
+        assertNull(work.startDate)
     }
 
     @Test
@@ -412,7 +443,8 @@ class StartLocalTrackingTest {
         assertEquals(true, f.start.resumeStart(f.origin, pending))
         coVerify(exactly = 1) { f.sync.importForBatch(first, any(), a, any()) }
         coVerify(exactly = 2) { f.sync.importForBatch(second, any(), b, any()) }
-        coVerify(exactly = 2) { f.cached.await(f.origin.id) }
+        // Once for the start date, then once for each import
+        coVerify(exactly = 3) { f.cached.await(f.origin.id) }
         coVerify(exactly = 2) { f.sync.synchronizeFor(f.origin) }
         coVerify(exactly = 0) { f.links.awaitBySourceUrl(any(), any()) }
     }
@@ -436,7 +468,7 @@ class StartLocalTrackingTest {
         coEvery { f.sharing.resumeTrackedVersions("group", members, pending.sharingProgress, any()) } returns
             ConfirmedGroupJoinSynchronizer.JoinOutcome(true)
         assertEquals(true, f.start.resumeStart(f.origin, pending))
-        coVerify(exactly = 1) { f.cached.await(f.origin.id) }
+        coVerify(exactly = 2) { f.cached.await(f.origin.id) }
         coVerify(exactly = 1) { f.sync.synchronizeForCapturedVersions(listOf(f.origin, f.sibling), any()) }
         coVerify(exactly = 4) { f.sharing.resumeTrackedVersions("group", members, pending.sharingProgress, any()) }
     }

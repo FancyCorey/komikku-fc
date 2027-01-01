@@ -60,6 +60,10 @@ class SyncPreferences(
 
     fun tasteProfileSyncEnabled() = preferenceStore.getBoolean(TASTE_PROFILE_SYNC_KEY, false)
 
+    fun trackedMangaSyncEnabled(): Preference<Boolean> = preferenceStore.getBoolean(TRACKED_MANGA_SYNC_KEY, false)
+
+    fun savedPagesSyncEnabled(): Preference<Boolean> = preferenceStore.getBoolean(SAVED_PAGES_SYNC_KEY, false)
+
     fun getSyncSettings(): SyncSettings {
         return SyncSettings(
             libraryEntries = preferenceStore.getBoolean("sync_library_entries", true).get(),
@@ -78,11 +82,15 @@ class SyncPreferences(
             savedSearchesFeeds = preferenceStore.getBoolean("sync_savedSearchesFeeds", true).get(),
             // SY <--
             tasteProfile = tasteProfileSyncEnabled().get(),
+            trackedManga = trackedMangaSyncEnabled().get(),
+            savedPages = savedPagesSyncEnabled().get(),
         )
     }
 
     fun setSyncSettings(syncSettings: SyncSettings) {
         tasteProfileSyncEnabled().set(syncSettings.tasteProfile)
+        trackedMangaSyncEnabled().set(syncSettings.trackedManga)
+        savedPagesSyncEnabled().set(syncSettings.savedPages)
         preferenceStore.getBoolean("sync_library_entries", true).set(syncSettings.libraryEntries)
         preferenceStore.getBoolean("sync_categories", true).set(syncSettings.categories)
         preferenceStore.getBoolean("sync_chapters", true).set(syncSettings.chapters)
@@ -130,6 +138,8 @@ class SyncPreferences(
             key == DRIVE_ACCOUNT_KEY || key == DRIVE_ACCESS_TOKEN_KEY || key == DRIVE_REFRESH_TOKEN_KEY
 
         internal val TASTE_PROFILE_SYNC_KEY = Preference.appStateKey("sync_taste_profile")
+        internal val TRACKED_MANGA_SYNC_KEY = Preference.appStateKey("sync_tracked_manga")
+        internal val SAVED_PAGES_SYNC_KEY = Preference.appStateKey("sync_saved_pages")
     }
 
     val showSyncingProgressBanner: Preference<Boolean> = preferenceStore.getBoolean(
